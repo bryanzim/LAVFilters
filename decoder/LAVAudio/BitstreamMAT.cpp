@@ -371,12 +371,13 @@ HRESULT CLAVAudio::BitstreamTrueHD(const BYTE *p, int buffsize, HRESULT *hrDeliv
 
             int const currentOffset = TrueHDOutputInputOffset(output_timing, frame_samples, frame_time);
             int const nominalSpacing = static_cast<int>(frame_samples) * bytesPerSample;
+            // previousPadding already includes any unpaid size vs the last access unit. Do not also
+            // subtract paddingDebt here — that debt is the same overrun and would short the splice pad.
             int const previousPadding = (m_TrueHDMATState.prev_mat_framesize != 0U)
                                              ? (nominalSpacing - static_cast<int>(m_TrueHDMATState.prev_mat_framesize))
                                              : 0;
-            int const timingPadding =
+            int const totalPadding =
                 previousPadding + ((m_TrueHDMATState.nOutputTimeOffset - currentOffset) * bytesPerSample);
-            int const totalPadding = timingPadding - m_TrueHDMATState.paddingDebt;
 
             // A negative result is time we could not pull forward. Keep it as debt when it is only an
             // overrun, so later spare padding can repay it. A multi-frame timing word is not a real gap.
@@ -398,6 +399,9 @@ HRESULT CLAVAudio::BitstreamTrueHD(const BYTE *p, int buffsize, HRESULT *hrDeliv
             }
             else
             {
+                // The timing word is not a recoverable slot gap. Drop stale debt so later frames
+                // are not kept short after the splice.
+                m_TrueHDMATState.paddingDebt = 0;
                 DbgLog((LOG_TRACE, 10, _T("BitstreamTrueHD(): Ignoring discontinuity padding %d (offset %d -> %d)"),
                         totalPadding, m_TrueHDMATState.nOutputTimeOffset, currentOffset));
             }

@@ -28,10 +28,14 @@
 #include <cstring>
 #include <vector>
 
-
 #ifdef _WIN32
 #include <MMReg.h>
 #endif
+
+extern "C"
+{
+#include "libavformat/spdif.h"
+}
 
 
 #define LAV_BITSTREAM_BUFFER_SIZE 4096
@@ -54,6 +58,32 @@ constexpr int kDTSHDMasterRate441{ kDTSCarrier441 * 4 };
 {
     return (period == 512) || (period == 1024) || (period == 2048) || (period == 4096) || (period == 8192) ||
            (period == 16384);
+}
+
+// IEC 61937-5 type IV subtype from the repetition period in IEC 60958 frames.
+[[nodiscard]] static int DTSHDTypeIVSubtype(int periodFrames) noexcept
+{
+    switch (periodFrames)
+    {
+    case 512: return 0x0;
+    case 1024: return 0x1;
+    case 2048: return 0x2;
+    case 4096: return 0x3;
+    case 8192: return 0x4;
+    case 16384: return 0x5;
+    default: return -1;
+    }
+}
+
+[[nodiscard]] static int DTSCoreDataType(DWORD sampleCount) noexcept
+{
+    switch (sampleCount)
+    {
+    case 512U: return IEC61937_DTS1;
+    case 1024U: return IEC61937_DTS2;
+    case 2048U: return IEC61937_DTS3;
+    default: return -1;
+    }
 }
 
 // Byte length of one IEC 61937 type IV burst, or 0 when that rate cannot land on a legal period.
@@ -435,6 +465,7 @@ void CLAVAudio::ActivateDTSHDMuxing()
         DbgLog((LOG_TRACE, 20, L"-> But downstream doesn't want DTS-HD, sticking to DTS core"));
         m_DTSBitstreamMode = DTS_Core;
         m_bForceDTSCore = TRUE;
+        av_opt_set_int(m_avBSContext->priv_data, "dtshd_rate", 0, 0);
     }
     else
     {
@@ -452,11 +483,37 @@ void CLAVAudio::ActivateDTSHDMuxing()
 
     const DWORD sampleCount{ 32U * m_bsParser.m_DTSHeader.Blocks };
     const DWORD sampleRate{ m_bsParser.m_DTSHeader.SampleRate };
-    const int periodBytes{ (m_DTSBitstreamMode == DTS_Core)
+    const bool coreMode{ m_DTSBitstreamMode == DTS_Core };
+    const int periodBytes{ coreMode
                                ? DTSCorePeriodBytes(sampleCount, sampleRate)
                                : LegalDTSHDPeriodBytes(DTSHDTransmissionRate(sampleRate, m_DTSBitstreamMode == DTS_HDMA),
                                                        sampleCount, sampleRate) };
-    if (periodBytes <= 0)
+    if ((periodBytes <= 0) || (periodBytes < BURST_HEADER_SIZE))
+    {
+        return S_FALSE;
+    }
+
+    int dataType{ -1 };
+    int lengthCode{ 0 };
+    if (coreMode)
+    {
+        dataType = DTSCoreDataType(sampleCount);
+        // Types I-III store the payload length in bits. An empty hold keeps Pa on the period.
+        lengthCode = 0;
+    }
+    else
+    {
+        const int periodFrames{ periodBytes / 4 };
+        const int subtype{ DTSHDTypeIVSubtype(periodFrames) };
+        if (subtype < 0)
+        {
+            return S_FALSE;
+        }
+        dataType = IEC61937_DTSHD | (subtype << 8);
+        // Type IV stores length in bytes. Match ffmpeg's (out_bytes + 8) alignment with an empty payload.
+        lengthCode = 8;
+    }
+    if (dataType < 0)
     {
         return S_FALSE;
     }
@@ -466,11 +523,20 @@ void CLAVAudio::ActivateDTSHDMuxing()
         return E_OUTOFMEMORY;
     }
 
-    std::memset(m_bsOutput.Ptr(), 0, static_cast<std::size_t>(periodBytes));
+    // Raw zeros alone keep the byte clock but skip Pa for a full period. IEC 61937-5 wants the next
+    // Pa one frame later, so write a LE burst header (same endianness as the spdif muxer) and pad.
+    BYTE * const p{ m_bsOutput.Ptr() };
+    std::memset(p, 0, static_cast<std::size_t>(periodBytes));
+    AV_WL16(p + 0, SYNCWORD1);
+    AV_WL16(p + 2, SYNCWORD2);
+    AV_WL16(p + 4, static_cast<unsigned>(dataType));
+    AV_WL16(p + 6, static_cast<unsigned>(lengthCode));
+
     m_bsParser.m_dwBlocks = m_bsParser.m_DTSHeader.Blocks;
     m_bsParser.m_dwSampleRate = sampleRate;
     m_bsParser.m_dwSamples = sampleCount;
-    DbgLog((LOG_TRACE, 10, L"::HoldDroppedDTSPeriod(): inserted %d silent bytes to keep the HDMI period", periodBytes));
+    DbgLog((LOG_TRACE, 10, L"::HoldDroppedDTSPeriod(): inserted %d silent IEC bytes to keep the HDMI period",
+            periodBytes));
     return S_OK;
 }
 
@@ -683,6 +749,19 @@ HRESULT CLAVAudio::DeliverBitstream(AVCodecID codec, const BYTE *buffer, DWORD d
 
     CMediaType mt = CreateBitstreamMediaType(codec, m_bsParser.m_dwSampleRate);
 
+    // Decide DTS-HD acceptance before touching timestamps or flushing the allocator. A reject after
+    // those updates used to advance one period here and again in the caller's core hold.
+    if ((codec == AV_CODEC_ID_DTS) && (m_DTSBitstreamMode != DTS_Core) && (mt != m_pOutput->CurrentMediaType()))
+    {
+        if (m_pOutput->GetConnected()->QueryAccept(&mt) != S_OK)
+        {
+            DbgLog((LOG_TRACE, 1, L"DTS-HD Media Type rejected before delivery, falling back to DTS core"));
+            m_bForceDTSCore = TRUE;
+            UpdateBitstreamContext();
+            return VFW_E_TYPE_NOT_ACCEPTED;
+        }
+    }
+
     if (FAILED(hr = ReconnectOutput(dwSize, mt)))
     {
         return hr;
@@ -694,6 +773,13 @@ HRESULT CLAVAudio::DeliverBitstream(AVCodecID codec, const BYTE *buffer, DWORD d
     {
         return E_FAIL;
     }
+
+    // Snapshot timing state so a late DTS-HD reject can unwind without a double advance.
+    REFERENCE_TIME const rtStartBefore{ m_rtStart };
+    double const dStartOffsetBefore{ m_dStartOffset };
+    BOOL const bDiscontinuityBefore{ m_bDiscontinuity };
+    BOOL const bResyncBefore{ m_bResyncTimestamp };
+    REFERENCE_TIME const rtBitstreamCacheBefore{ m_rtBitstreamCache };
 
     if (m_bResyncTimestamp && (rtStartInput != AV_NOPTS_VALUE || m_rtBitstreamCache != AV_NOPTS_VALUE))
     {
@@ -781,9 +867,14 @@ HRESULT CLAVAudio::DeliverBitstream(AVCodecID codec, const BYTE *buffer, DWORD d
     if (hr == S_OK)
     {
         hr = m_pOutput->GetConnected()->QueryAccept(&mt);
-        if ((hr == S_FALSE) && (m_nCodecId == AV_CODEC_ID_DTS) && (m_DTSBitstreamMode != DTS_Core))
+        if ((hr != S_OK) && (m_nCodecId == AV_CODEC_ID_DTS) && (m_DTSBitstreamMode != DTS_Core))
         {
             DbgLog((LOG_TRACE, 1, L"DTS-HD Media Type failed with %0#.8x, trying fallback to DTS core", hr));
+            m_rtStart = rtStartBefore;
+            m_dStartOffset = dStartOffsetBefore;
+            m_bDiscontinuity = bDiscontinuityBefore;
+            m_bResyncTimestamp = bResyncBefore;
+            m_rtBitstreamCache = rtBitstreamCacheBefore;
             m_bForceDTSCore = TRUE;
             UpdateBitstreamContext();
             SafeRelease(&pOut);
