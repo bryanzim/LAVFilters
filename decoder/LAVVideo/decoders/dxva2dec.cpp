@@ -1436,31 +1436,30 @@ HRESULT CDecDXVA2::ReInitDXVA2Decoder(AVCodecContext *c)
             GUID input;
             FindVideoServiceConversion(c->codec_id, c->profile, get_dxva_surface_format(m_pAVCtx), &input, &m_eSurfaceFormat);
 
-            // Drop our extra ref first. While we hold the displayed sample,
-            // Decommit never finishes and Commit skips allocating the new size.
-            // The renderer still holds that sample, so the picture stays until
-            // the flush below asks it to let go. The new surfaces are a
-            // different set and are the only ones color-filled.
-            ReleasePresentedFrame();
-
-            // Re-Commit the allocator (creates surfaces and new decoder)
+            // Decommit while our ref is still held, so the old surface stays
+            // alive and GetBuffer starts failing. Then tell the renderer to
+            // stop scanning it. MadVR often drops the sample before it stops
+            // using the surface; releasing our ref first made every sample
+            // look free and destroyed that surface immediately.
             hr = m_pDXVA2Allocator->Decommit();
-            if (m_pDXVA2Allocator->DecommitInProgress())
+            CBasePin *const pOutput = m_pCallback->GetOutputPin();
+            if (pOutput != nullptr)
             {
-                DbgLog((LOG_TRACE, 10, L"WARNING! DXVA2 Allocator is still busy, trying to flush downstream"));
-                m_pCallback->ReleaseAllDXVAResources();
-                m_pCallback->GetOutputPin()->GetConnected()->BeginFlush();
-                m_pCallback->GetOutputPin()->GetConnected()->EndFlush();
-                if (m_pDXVA2Allocator->DecommitInProgress())
+                IPin *const pDownstream = pOutput->GetConnected();
+                if (pDownstream != nullptr)
                 {
-                    DbgLog(
-                        (LOG_TRACE, 10, L"WARNING! Flush had no effect, decommit of the allocator still not complete"));
-                }
-                else
-                {
-                    DbgLog((LOG_TRACE, 10, L"Flush was successful, decommit completed!"));
+                    m_pCallback->ReleaseAllDXVAResources();
+                    pDownstream->BeginFlush();
+                    pDownstream->EndFlush();
                 }
             }
+            ReleasePresentedFrame();
+            if (m_pDXVA2Allocator->DecommitInProgress())
+            {
+                DbgLog((LOG_TRACE, 10, L"WARNING! DXVA2 Allocator is still busy after the renderer flush"));
+            }
+
+            // Re-Commit the allocator (creates surfaces and new decoder)
             hr = m_pDXVA2Allocator->Commit();
         }
         else if (!m_bNative)
