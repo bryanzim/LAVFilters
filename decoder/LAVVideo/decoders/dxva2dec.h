@@ -95,7 +95,7 @@ class CDecDXVA2 : public CDecAvcodec
     HRESULT InitD3D(UINT lAdapter);
     HRESULT InitD3DEx(UINT lAdapter);
     HRESULT InitD3DAdapterIdentifier(UINT lAdapter);
-    STDMETHODIMP DestroyDecoder(bool bFull, bool bNoAVCodec = false);
+    STDMETHODIMP DestroyDecoder(bool bFull, bool bNoAVCodec = false, bool bKeepPresented = false);
     STDMETHODIMP FreeD3DResources();
     STDMETHODIMP LoadDXVA2Functions();
 
@@ -106,7 +106,7 @@ class CDecDXVA2 : public CDecAvcodec
     HRESULT FindDecoderConfiguration(const GUID &input, const DXVA2_VideoDesc *pDesc,
                                      DXVA2_ConfigPictureDecode *pConfig);
 
-    HRESULT CreateDXVA2Decoder(int nSurfaces = 0, IDirect3DSurface9 **ppSurfaces = nullptr);
+    HRESULT CreateDXVA2Decoder(int nSurfaces = 0, IDirect3DSurface9 **ppSurfaces = nullptr, bool bKeepPresented = false);
     HRESULT SetD3DDeviceManager(IDirect3DDeviceManager9 *pDevManager);
     HRESULT DXVA2NotifyEVR();
     HRESULT RetrieveVendorId(IDirect3DDeviceManager9 *pDevManager);
@@ -123,6 +123,7 @@ class CDecDXVA2 : public CDecAvcodec
     STDMETHODIMP FlushFromAllocator();
 
     void ReleasePresentedFrame();
+    void SetSurfaceUsed(IDirect3DSurface9 *pSurface, bool bUsed);
     void WaitForGPU(IDirect3DSurface9 *pSurface);
 
   private:

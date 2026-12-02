@@ -2016,6 +2016,16 @@ STDMETHODIMP CLAVVideo::Deliver(LAVFrame *pFrame)
         }
     }
 
+    // A zero-length sample is not presented. madVR then drops it and, at the
+    // end of the stream, clears to its empty color.
+    if (pFrame->rtStop <= pFrame->rtStart)
+    {
+        REFERENCE_TIME const frameDuration = ((m_rtAvgTimePerFrame > 0) && (m_rtAvgTimePerFrame != AV_NOPTS_VALUE))
+                                                 ? m_rtAvgTimePerFrame
+                                                 : 1;
+        pFrame->rtStop = pFrame->rtStart + frameDuration;
+    }
+
 #if defined(DEBUG) && DEBUG_FRAME_TIMINGS
     DbgLog((LOG_TRACE, 10,
             L"Frame, rtStart: %I64d, dur: %I64d, diff: %I64d, key: %d, type: %C, repeat: %d, interlaced: %d, tff: %d",
@@ -2039,7 +2049,9 @@ STDMETHODIMP CLAVVideo::Deliver(LAVFrame *pFrame)
         if (pFrame->rtStop <= 0)
         {
             ReleaseFrame(&pFrame);
-            return S_OK;
+            // S_OK would look like a delivered frame and release the hardware
+            // surface still on screen.
+            return S_FALSE;
         }
         pFrame->rtStart = 0;
     }

@@ -1050,7 +1050,8 @@ send_packet:
         // A concealed frame from the end-of-stream drain is what replaces the last
         // picture with an empty hardware surface. Keep the previous picture instead.
         if ((avpkt == nullptr) &&
-            (((m_pFrame->flags & AV_FRAME_FLAG_CORRUPT) != 0) || (m_pFrame->decode_error_flags != 0)))
+            (((m_pFrame->flags & AV_FRAME_FLAG_CORRUPT) != 0) ||
+             ((m_pFrame->flags & AV_FRAME_FLAG_DISCARD) != 0) || (m_pFrame->decode_error_flags != 0)))
         {
             DbgLog((LOG_TRACE, 10, L"::Decode(): dropping corrupt frame produced while draining"));
             if (m_pAVCtx->thread_count > 0)

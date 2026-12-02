@@ -161,8 +161,28 @@ CDecDXVA2::~CDecDXVA2(void)
     }
 }
 
+void CDecDXVA2::SetSurfaceUsed(IDirect3DSurface9 *pSurface, bool bUsed)
+{
+    if (pSurface == nullptr)
+    {
+        return;
+    }
+
+    for (int i{ 0 }; i < m_NumSurfaces; ++i)
+    {
+        if (m_pSurfaces[i].d3d == pSurface)
+        {
+            m_pSurfaces[i].used = bUsed;
+            return;
+        }
+    }
+}
+
 void CDecDXVA2::ReleasePresentedFrame()
 {
+    // The surface stays "used" from the moment it is shown until this release.
+    // Clearing that earlier lets the decoder write into the picture still on screen.
+    SetSurfaceUsed(m_pPresentedSurface, false);
     SafeRelease(&m_pPresentedSample);
     SafeRelease(&m_pPresentedSurface);
 }
@@ -203,9 +223,15 @@ void CDecDXVA2::WaitForGPU(IDirect3DSurface9 *pSurface)
     SafeRelease(&pDevice);
 }
 
-STDMETHODIMP CDecDXVA2::DestroyDecoder(bool bFull, bool bNoAVCodec)
+STDMETHODIMP CDecDXVA2::DestroyDecoder(bool bFull, bool bNoAVCodec, bool bKeepPresented)
 {
-    ReleasePresentedFrame();
+    // Rebuilding the decoder in place must keep the sample madVR is showing.
+    // Otherwise that surface goes back to the pool and the next ColorFill or
+    // decode paints over the picture still on screen.
+    if (!bKeepPresented)
+    {
+        ReleasePresentedFrame();
+    }
 
     HRESULT hrRelease{ S_OK };
     for (int i{ 0 }; i < DXVA2_QUEUE_SURFACES; ++i)
@@ -1178,7 +1204,7 @@ HRESULT CDecDXVA2::FindDecoderConfiguration(const GUID &input, const DXVA2_Video
     return S_OK;
 }
 
-HRESULT CDecDXVA2::CreateDXVA2Decoder(int nSurfaces, IDirect3DSurface9 **ppSurfaces)
+HRESULT CDecDXVA2::CreateDXVA2Decoder(int nSurfaces, IDirect3DSurface9 **ppSurfaces, bool bKeepPresented)
 {
     DbgLog((LOG_TRACE, 10, L"-> CDecDXVA2::CreateDXVA2Decoder"));
     HRESULT hr{ S_OK };
@@ -1186,7 +1212,7 @@ HRESULT CDecDXVA2::CreateDXVA2Decoder(int nSurfaces, IDirect3DSurface9 **ppSurfa
 
     if (!m_pDXVADecoderService) { return E_FAIL; }
 
-    DestroyDecoder(false, true);
+    DestroyDecoder(false, true, bKeepPresented);
 
     GUID input = GUID_NULL;
     D3DFORMAT output;
@@ -1235,10 +1261,12 @@ HRESULT CDecDXVA2::CreateDXVA2Decoder(int nSurfaces, IDirect3DSurface9 **ppSurfa
         m_pSurfaces[i].index = i;
         m_pSurfaces[i].d3d = ppSurfaces[i];
         m_pSurfaces[i].age = UINT64_MAX;
-        m_pSurfaces[i].used = false;
+        m_pSurfaces[i].used = (bKeepPresented && (ppSurfaces[i] == m_pPresentedSurface));
 
         // fill the surface in black, to avoid the "green screen" in case the first frame fails to decode.
-        if (pDev) {
+        // Skip the surface madVR is still presenting. ColorFill on that NV12 target
+        // replaces the last picture, and on some drivers the fill shows up pink.
+        if (pDev && (ppSurfaces[i] != m_pPresentedSurface)) {
             pDev->ColorFill(ppSurfaces[i], nullptr, D3DCOLOR_XYUV(0, 128, 128));
         }
     }
@@ -1350,7 +1378,13 @@ void CDecDXVA2::free_dxva2_buffer(void *opaque, std::uint8_t *data)
     {
         if (pDec->m_pSurfaces[i].d3d == pSurface)
         {
-            pDec->m_pSurfaces[i].used = false;
+            // A reference release can arrive after the surface is already on
+            // screen. Leave it marked used until the next presented frame
+            // replaces it.
+            if (pSurface != pDec->m_pPresentedSurface)
+            {
+                pDec->m_pSurfaces[i].used = false;
+            }
             break;
         }
     }
@@ -1486,18 +1520,28 @@ int CDecDXVA2::get_dxva2_buffer(struct AVCodecContext *c, AVFrame *pic, int flag
     else
     {
         int old, old_unused;
-        for (i = 0, old = 0, old_unused = -1; i < pDec->m_NumSurfaces; ++i)
+        for (i = 0, old = -1, old_unused = -1; i < pDec->m_NumSurfaces; ++i)
         {
             d3d_surface_t *surface = &pDec->m_pSurfaces[i];
-            if ((!surface->used) && (old_unused == -1 || surface->age < pDec->m_pSurfaces[old_unused].age)) {
+            if (surface->d3d == pDec->m_pPresentedSurface)
+            {
+                continue;
+            }
+            if ((!surface->used) && ((old_unused == -1) || (surface->age < pDec->m_pSurfaces[old_unused].age))) {
                 old_unused = i;
             }
-            if (surface->age < pDec->m_pSurfaces[old].age) {
+            if ((old == -1) || (surface->age < pDec->m_pSurfaces[old].age)) {
                 old = i;
             }
         }
         if (old_unused == -1)
         {
+            if (old == -1)
+            {
+                DbgLog((LOG_ERROR, 10, L"No free DXVA2 surface that is not on screen"));
+                SafeRelease(&pSample);
+                return -1;
+            }
             DbgLog((LOG_TRACE, 10, L"No free surface, using oldest"));
             i = old;
         }
@@ -1511,6 +1555,13 @@ int CDecDXVA2::get_dxva2_buffer(struct AVCodecContext *c, AVFrame *pic, int flag
     if (!pSurface)
     {
         DbgLog((LOG_ERROR, 10, L"There is a sample, but no D3D Surace? WTF?"));
+        SafeRelease(&pSample);
+        return -1;
+    }
+
+    if (pSurface == pDec->m_pPresentedSurface)
+    {
+        DbgLog((LOG_TRACE, 10, L"DXVA2 buffer request hit the surface still on screen"));
         SafeRelease(&pSample);
         return -1;
     }
@@ -1617,7 +1668,7 @@ STDMETHODIMP CDecDXVA2::Flush()
             // and in the worst case the allocator is decommited while we're using it.
             CAutoLock const allocatorLock(m_pDXVA2Allocator);
             if (m_pDXVA2Allocator->IsCommited()) {
-                CreateDXVA2Decoder(m_NumSurfaces, m_pRawSurface.data());
+                CreateDXVA2Decoder(m_NumSurfaces, m_pRawSurface.data(), true);
             }
         }
         else if (!m_bNative) {
@@ -1661,6 +1712,14 @@ STDMETHODIMP CDecDXVA2::FlushDisplayQueue(BOOL bDeliver)
 
 STDMETHODIMP CDecDXVA2::EndOfStream()
 {
+    // Finish the picture already on screen before the drain or the player's
+    // flush. A flush that resets the decoder while this blit is in flight
+    // leaves madVR showing an unfinished surface.
+    if (m_pPresentedSurface != nullptr)
+    {
+        WaitForGPU(m_pPresentedSurface);
+    }
+
     m_bDraining = TRUE;
     CDecAvcodec::EndOfStream();
 
@@ -1741,6 +1800,7 @@ HRESULT CDecDXVA2::DeliverDXVA2Frame(LAVFrame *pFrame)
         ReleasePresentedFrame();
         m_pPresentedSample = pSample;
         m_pPresentedSurface = pSurface;
+        SetSurfaceUsed(pSurface, true);
         return hr;
     }
 
