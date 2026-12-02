@@ -22,6 +22,7 @@
 #include "LAVAudio.h"
 #include "moreuuids.h"
 
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
@@ -312,6 +313,7 @@ HRESULT CLAVAudio::FreeBitstreamContext()
     av_packet_free(&m_pBitstreamPacket);
 
     // Dump any remaining data
+    ClearEAC3Group();
     if (FAILED(m_bsOutput.SetSize(0)))
     {
         return E_OUTOFMEMORY;
@@ -325,6 +327,7 @@ HRESULT CLAVAudio::FreeBitstreamContext()
 
 void CLAVAudio::ResetBitstreamGap()
 {
+    ClearEAC3Group();
     if (FAILED(m_bsOutput.SetSize(0)))
     {
         DbgLog((LOG_ERROR, 10, L"::ResetBitstreamGap() -- failed to clear the bitstream buffer"));
@@ -474,15 +477,119 @@ void CLAVAudio::ActivateDTSHDMuxing()
     }
 }
 
+[[nodiscard]] static int EAC3RepeatCount(const BYTE *frame, int frameSize) noexcept
+{
+    if ((frame == nullptr) || (frameSize < 6))
+    {
+        return -1;
+    }
+
+    // fscod 0b11 is reserved and is sent as a single frame. Otherwise numblkscod
+    // selects a repeat of 6, 3, 2, or 1 so the burst always covers 1536 samples.
+    int const bsid{ frame[5] >> 3 };
+    if ((bsid > 10) && ((frame[4] & 0xC0) != 0xC0))
+    {
+        static constexpr std::array<int, 4> kRepeat{ 6, 3, 2, 1 };
+        return kRepeat[static_cast<std::size_t>((frame[4] & 0x30) >> 4)];
+    }
+    return 1;
+}
+
+void CLAVAudio::ClearEAC3Group()
+{
+    m_eac3Frames = 0;
+    if (FAILED(m_eac3Group.SetSize(0)))
+    {
+        DbgLog((LOG_ERROR, 10, L"::ClearEAC3Group() -- failed to clear the E-AC3 group"));
+    }
+}
+
+HRESULT CLAVAudio::BufferEAC3Frame(const BYTE *frame, int frameSize)
+{
+    int const repeat{ EAC3RepeatCount(frame, frameSize) };
+    if (repeat < 0)
+    {
+        return E_FAIL;
+    }
+
+    if (FAILED(m_eac3Group.Append(frame, static_cast<DWORD>(frameSize))))
+    {
+        return E_OUTOFMEMORY;
+    }
+    ++m_eac3Frames;
+    if (m_eac3Frames < repeat)
+    {
+        return S_OK;
+    }
+    return EmitEAC3Group();
+}
+
+HRESULT CLAVAudio::EmitEAC3Group()
+{
+    if (m_eac3Frames <= 0)
+    {
+        return S_OK;
+    }
+
+    int const payload{ static_cast<int>(m_eac3Group.GetCount()) };
+    constexpr int kEAC3PeriodBytes{ 24576 };
+    int const padding{ (kEAC3PeriodBytes - BURST_HEADER_SIZE - payload) & ~1 };
+    if ((payload <= 0) || (padding < 0))
+    {
+        ClearEAC3Group();
+        return S_OK;
+    }
+
+    int const odd{ payload & 1 };
+    DWORD const total{ static_cast<DWORD>(BURST_HEADER_SIZE + (payload - odd) + ((odd != 0) ? 2 : 0) + padding) };
+    if (FAILED(m_bsOutput.SetSize(total)))
+    {
+        return E_OUTOFMEMORY;
+    }
+
+    BYTE *const p{ m_bsOutput.Ptr() };
+    std::memset(p, 0, total);
+    AV_WL16(p + 0, SYNCWORD1);
+    AV_WL16(p + 2, SYNCWORD2);
+    AV_WL16(p + 4, static_cast<unsigned>(IEC61937_EAC3));
+    AV_WL16(p + 6, static_cast<unsigned>(payload));
+    if ((payload - odd) > 0)
+    {
+        lav_spdif_bswap_buf16(reinterpret_cast<std::uint16_t *>(p + BURST_HEADER_SIZE),
+                              reinterpret_cast<const std::uint16_t *>(m_eac3Group.Ptr()), (payload - odd) >> 1);
+    }
+    if (odd != 0)
+    {
+        AV_WL16(p + BURST_HEADER_SIZE + (payload - odd),
+                static_cast<unsigned>(m_eac3Group.Ptr()[static_cast<DWORD>(payload - 1)]) << 8);
+    }
+
+    ClearEAC3Group();
+    return S_OK;
+}
+
 [[nodiscard]] HRESULT CLAVAudio::HoldDroppedDTSPeriod()
 {
-    if ((m_nCodecId != AV_CODEC_ID_DTS) || (m_bsParser.m_DTSHeader.HasCore == 0U))
+    if (m_nCodecId != AV_CODEC_ID_DTS)
     {
         return S_FALSE;
     }
 
-    const DWORD sampleCount{ 32U * m_bsParser.m_DTSHeader.Blocks };
-    const DWORD sampleRate{ m_bsParser.m_DTSHeader.SampleRate };
+    // A coreless DTS-HD frame has no core header to size the period. The last
+    // delivered frame occupies the same HDMI slot, so reuse that length.
+    DWORD sampleCount{ 0U };
+    DWORD sampleRate{ 0U };
+    if ((m_bsParser.m_DTSHeader.HasCore != 0U) && (m_bsParser.m_DTSHeader.Blocks != 0U) &&
+        (m_bsParser.m_DTSHeader.SampleRate != 0U))
+    {
+        sampleCount = 32U * m_bsParser.m_DTSHeader.Blocks;
+        sampleRate = m_bsParser.m_DTSHeader.SampleRate;
+    }
+    else
+    {
+        sampleCount = m_bsParser.m_dwSamples;
+        sampleRate = m_bsParser.m_dwSampleRate;
+    }
     const bool coreMode{ m_DTSBitstreamMode == DTS_Core };
     const int periodBytes{ coreMode
                                ? DTSCorePeriodBytes(sampleCount, sampleRate)
@@ -553,9 +660,12 @@ HRESULT CLAVAudio::Bitstream(const BYTE *pDataBuffer, int buffsize, int &consume
     m_pBitstreamPacket->duration = 1;
 
     consumed = 0;
-    while (buffsize > 0)
+    // End of stream passes a null buffer. The parser still holds the last
+    // frame until it is asked to flush, same as Decode().
+    while ((buffsize > 0) || bFlush)
     {
-        if (bFlush) {
+        if (bFlush)
+        {
             buffsize = 0;
         }
 
@@ -647,6 +757,14 @@ HRESULT CLAVAudio::Bitstream(const BYTE *pDataBuffer, int buffsize, int &consume
 
                 BitstreamTrueHD(pOut, pOut_size, hrDeliver);
             }
+            else if ((!skipMux) && (m_nCodecId == AV_CODEC_ID_EAC3))
+            {
+                hr = BufferEAC3Frame(frame, frameSize);
+                if (FAILED(hr))
+                {
+                    return hr;
+                }
+            }
             else if (!skipMux)
             {
                 if (m_nCodecId == AV_CODEC_ID_DTS)
@@ -737,6 +855,29 @@ HRESULT CLAVAudio::Bitstream(const BYTE *pDataBuffer, int buffsize, int &consume
         }
     }
 
+    if (bFlush && (m_nCodecId == AV_CODEC_ID_TRUEHD))
+    {
+        MATPadAndFlush(hrDeliver);
+    }
+
+    if (bFlush && (m_nCodecId == AV_CODEC_ID_EAC3))
+    {
+        hr = EmitEAC3Group();
+        if (FAILED(hr))
+        {
+            return hr;
+        }
+        if (m_bsOutput.GetCount() > 0)
+        {
+            *hrDeliver = DeliverBitstream(m_nCodecId, m_bsOutput.Ptr(), m_bsOutput.GetCount(), m_rtStartInputCache,
+                                          m_rtStopInputCache);
+            if (FAILED(m_bsOutput.SetSize(0)))
+            {
+                return E_OUTOFMEMORY;
+            }
+        }
+    }
+
     return S_OK;
 }
 
@@ -774,12 +915,19 @@ HRESULT CLAVAudio::DeliverBitstream(AVCodecID codec, const BYTE *buffer, DWORD d
         return E_FAIL;
     }
 
-    // Snapshot timing state so a late DTS-HD reject can unwind without a double advance.
+    // Snapshot timing state so a rejected burst can unwind without a double advance.
     REFERENCE_TIME const rtStartBefore{ m_rtStart };
     double const dStartOffsetBefore{ m_dStartOffset };
     BOOL const bDiscontinuityBefore{ m_bDiscontinuity };
     BOOL const bResyncBefore{ m_bResyncTimestamp };
     REFERENCE_TIME const rtBitstreamCacheBefore{ m_rtBitstreamCache };
+    auto const restoreTiming = [&]() {
+        m_rtStart = rtStartBefore;
+        m_dStartOffset = dStartOffsetBefore;
+        m_bDiscontinuity = bDiscontinuityBefore;
+        m_bResyncTimestamp = bResyncBefore;
+        m_rtBitstreamCache = rtBitstreamCacheBefore;
+    };
 
     if (m_bResyncTimestamp && (rtStartInput != AV_NOPTS_VALUE || m_rtBitstreamCache != AV_NOPTS_VALUE))
     {
@@ -870,11 +1018,7 @@ HRESULT CLAVAudio::DeliverBitstream(AVCodecID codec, const BYTE *buffer, DWORD d
         if ((hr != S_OK) && (m_nCodecId == AV_CODEC_ID_DTS) && (m_DTSBitstreamMode != DTS_Core))
         {
             DbgLog((LOG_TRACE, 1, L"DTS-HD Media Type failed with %0#.8x, trying fallback to DTS core", hr));
-            m_rtStart = rtStartBefore;
-            m_dStartOffset = dStartOffsetBefore;
-            m_bDiscontinuity = bDiscontinuityBefore;
-            m_bResyncTimestamp = bResyncBefore;
-            m_rtBitstreamCache = rtBitstreamCacheBefore;
+            restoreTiming();
             m_bForceDTSCore = TRUE;
             UpdateBitstreamContext();
             SafeRelease(&pOut);
@@ -883,6 +1027,8 @@ HRESULT CLAVAudio::DeliverBitstream(AVCodecID codec, const BYTE *buffer, DWORD d
         }
         else if ((hr == S_FALSE) && m_settings.bBitstreamingFallback)
         {
+            // The burst was not sent. Leave the HDMI clock where the PCM path will resync.
+            restoreTiming();
             BitstreamFallbackToPCM();
             goto done;
         }
@@ -895,6 +1041,8 @@ HRESULT CLAVAudio::DeliverBitstream(AVCodecID codec, const BYTE *buffer, DWORD d
     if (FAILED(hr))
     {
         DbgLog((LOG_ERROR, 10, L"::DeliverBitstream failed with code: %0#.8x", hr));
+        // The sample never reached the renderer. The next burst must reuse this period.
+        restoreTiming();
     }
 
 done:

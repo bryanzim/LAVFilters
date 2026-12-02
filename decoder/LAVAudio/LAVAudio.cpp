@@ -1810,6 +1810,7 @@ HRESULT CLAVAudio::PerformFlush()
     FlushOutput(FALSE);
     FlushDecoder();
 
+    ClearEAC3Group();
     if (FAILED(m_bsOutput.SetSize(0)))
     {
         return E_OUTOFMEMORY;

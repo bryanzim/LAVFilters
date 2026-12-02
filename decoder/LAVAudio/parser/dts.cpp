@@ -21,6 +21,7 @@
 
 #include "parser.h"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
@@ -29,6 +30,12 @@
 
 
 #define __STDC_CONSTANT_MACROS
+
+// ff_dca_sampling_freqs is internal to avcodec and is not exported to LAVAudio.
+// This is the maximum-sample-rate table from the DTS-HD extension header.
+static constexpr std::array<unsigned, 16U> kDcaSamplingFreqs{
+    8000U, 16000U, 32000U, 64000U, 128000U, 22050U, 44100U, 88200U,
+    176400U, 352800U, 12000U, 24000U, 48000U, 96000U, 192000U, 384000U};
 
 // Exclude inline asm from being included
 #define AVCODEC_X86_MATHOPS_H
@@ -157,7 +164,12 @@ static int parse_dts_hd_header(DTSParserContext *pContext, DTSHeader *pHeader, c
         std::vector<std::uint32_t> ActiveExSSMasks;
 
         get_bits(gb, 2);                 /* Reference clock code */
-        get_bits(gb, 3);                 /* ExSS frame duration code */
+        unsigned const durationCode = get_bits(gb, 3); /* ExSS frame duration code */
+        // Coreless MA has no core block count. The duration code is the HDMI period.
+        if ((pHeader->HasCore == 0U) && (durationCode < 6U))
+        {
+            pHeader->Blocks = (512U << durationCode) / 32U;
+        }
         if (get_bits(gb, 1)) {             /* Timestamp flag */
             get_bits(gb, 36);            /* Timestamp */
         }
@@ -219,7 +231,11 @@ static int parse_dts_hd_header(DTSParserContext *pContext, DTSHeader *pHeader, c
                 }
             }
             get_bits(gb, 5);                                /* Bit Resolution */
-            get_bits(gb, 4);                                /* Maximum Sample Rate */
+            unsigned const rateCode = get_bits(gb, 4);      /* Maximum Sample Rate */
+            if ((pHeader->HasCore == 0U) && (pHeader->SampleRate == 0U) && (rateCode < 16U))
+            {
+                pHeader->SampleRate = kDcaSamplingFreqs[rateCode];
+            }
             pHeader->HDTotalChannels = get_bits(gb, 8) + 1; /* Total Number of Channels */
             if (get_bits(gb, 1))
             { /* 1 to 1 speaker map present */
