@@ -43,6 +43,8 @@ extern "C"
 #include "libavcodec/avcodec.h"
 #include "libavcodec/get_bits.h"
 #include "libavcodec/dca_sample_rate_tab.h"
+
+    extern const std::uint32_t ff_dca_sampling_freqs[16];
 #pragma warning(pop)
 
     extern int avpriv_dca_convert_bitstream(const std::uint8_t *src, int src_size, std::uint8_t *dst, int max_size);
@@ -157,7 +159,12 @@ static int parse_dts_hd_header(DTSParserContext *pContext, DTSHeader *pHeader, c
         std::vector<std::uint32_t> ActiveExSSMasks;
 
         get_bits(gb, 2);                 /* Reference clock code */
-        get_bits(gb, 3);                 /* ExSS frame duration code */
+        unsigned const durationCode = get_bits(gb, 3); /* ExSS frame duration code */
+        // Coreless MA has no core block count. The duration code is the HDMI period.
+        if ((pHeader->HasCore == 0U) && (durationCode < 6U))
+        {
+            pHeader->Blocks = (512U << durationCode) / 32U;
+        }
         if (get_bits(gb, 1)) {             /* Timestamp flag */
             get_bits(gb, 36);            /* Timestamp */
         }
@@ -219,7 +226,11 @@ static int parse_dts_hd_header(DTSParserContext *pContext, DTSHeader *pHeader, c
                 }
             }
             get_bits(gb, 5);                                /* Bit Resolution */
-            get_bits(gb, 4);                                /* Maximum Sample Rate */
+            unsigned const rateCode = get_bits(gb, 4);      /* Maximum Sample Rate */
+            if ((pHeader->HasCore == 0U) && (pHeader->SampleRate == 0U) && (rateCode < 16U))
+            {
+                pHeader->SampleRate = ff_dca_sampling_freqs[rateCode];
+            }
             pHeader->HDTotalChannels = get_bits(gb, 8) + 1; /* Total Number of Channels */
             if (get_bits(gb, 1))
             { /* 1 to 1 speaker map present */

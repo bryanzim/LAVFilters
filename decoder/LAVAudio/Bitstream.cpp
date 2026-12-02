@@ -476,13 +476,26 @@ void CLAVAudio::ActivateDTSHDMuxing()
 
 [[nodiscard]] HRESULT CLAVAudio::HoldDroppedDTSPeriod()
 {
-    if ((m_nCodecId != AV_CODEC_ID_DTS) || (m_bsParser.m_DTSHeader.HasCore == 0U))
+    if (m_nCodecId != AV_CODEC_ID_DTS)
     {
         return S_FALSE;
     }
 
-    const DWORD sampleCount{ 32U * m_bsParser.m_DTSHeader.Blocks };
-    const DWORD sampleRate{ m_bsParser.m_DTSHeader.SampleRate };
+    // A coreless DTS-HD frame has no core header to size the period. The last
+    // delivered frame occupies the same HDMI slot, so reuse that length.
+    DWORD sampleCount{ 0U };
+    DWORD sampleRate{ 0U };
+    if ((m_bsParser.m_DTSHeader.HasCore != 0U) && (m_bsParser.m_DTSHeader.Blocks != 0U) &&
+        (m_bsParser.m_DTSHeader.SampleRate != 0U))
+    {
+        sampleCount = 32U * m_bsParser.m_DTSHeader.Blocks;
+        sampleRate = m_bsParser.m_DTSHeader.SampleRate;
+    }
+    else
+    {
+        sampleCount = m_bsParser.m_dwSamples;
+        sampleRate = m_bsParser.m_dwSampleRate;
+    }
     const bool coreMode{ m_DTSBitstreamMode == DTS_Core };
     const int periodBytes{ coreMode
                                ? DTSCorePeriodBytes(sampleCount, sampleRate)

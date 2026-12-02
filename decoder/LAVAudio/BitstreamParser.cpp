@@ -77,13 +77,18 @@ HRESULT CBitstreamParser::ParseDTS(BYTE *pBuffer, DWORD dwSize)
 
     m_bDTSHD = m_bDTSHD || m_DTSHeader.IsHD;
 
-    m_dwBlocks = m_DTSHeader.Blocks;
-    m_dwSampleRate = m_DTSHeader.SampleRate;
-    m_dwFrameSize = m_DTSHeader.FrameSize;
-    // The IEC repetition period is block count times 32 PCM samples. The 5-bit core field stored in
-    // SamplesPerBlock is a deficit count, not a block length. A valid frame sets it to 32; any other
-    // value would walk the renderer clock off the HDMI period.
-    m_dwSamples = 32U * m_dwBlocks;
+    // A coreless frame that did not carry a duration must not wipe the period the
+    // last good frame established. HoldDroppedDTSPeriod reuses that period.
+    if ((m_DTSHeader.Blocks != 0U) && (m_DTSHeader.SampleRate != 0U))
+    {
+        m_dwBlocks = m_DTSHeader.Blocks;
+        m_dwSampleRate = m_DTSHeader.SampleRate;
+        m_dwFrameSize = m_DTSHeader.FrameSize;
+        // The IEC repetition period is block count times 32 PCM samples. The 5-bit core field stored in
+        // SamplesPerBlock is a deficit count, not a block length. A valid frame sets it to 32; any other
+        // value would walk the renderer clock off the HDMI period.
+        m_dwSamples = 32U * m_dwBlocks;
+    }
 
     return S_OK;
 }
