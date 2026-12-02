@@ -1466,7 +1466,7 @@ HRESULT CDecDXVA2::ReInitDXVA2Decoder(AVCodecContext *c)
         else if (!m_bNative)
         {
             FlushDisplayQueue(TRUE);
-            hr = CreateDXVA2Decoder();
+            hr = CreateDXVA2Decoder(0, nullptr, true);
         }
     }
 
@@ -1678,8 +1678,11 @@ STDMETHODIMP CDecDXVA2::Flush()
                 CreateDXVA2Decoder(m_NumSurfaces, m_pRawSurface.data(), true);
             }
         }
-        else if (!m_bNative) {
-            CreateDXVA2Decoder();
+        else if (!m_bNative)
+        {
+            // New surfaces get cleared. The one direct output is still showing
+            // stays alive because DeliverDirect holds it.
+            CreateDXVA2Decoder(0, nullptr, true);
         }
     }
 
@@ -1946,7 +1949,28 @@ bool CDecDXVA2::DeliverDirect(LAVFrame *pFrame)
     pFrame->direct_lock = direct_lock;
     pFrame->direct_unlock = direct_unlock;
 
-    return SUCCEEDED(Deliver(pFrame));
+    // Direct output scans this surface out. Hold it so an AMD decoder
+    // rebuild can clear every other surface and leave this one alone.
+    IDirect3DSurface9 *pSurface = reinterpret_cast<IDirect3DSurface9 *>(pFrame->data[3U]);
+    if (pSurface != nullptr)
+    {
+        pSurface->AddRef();
+    }
+
+    HRESULT const hr = Deliver(pFrame);
+    if (hr != S_OK)
+    {
+        SafeRelease(&pSurface);
+        return SUCCEEDED(hr);
+    }
+
+    ReleasePresentedFrame();
+    m_pPresentedSurface = pSurface;
+    if (pSurface != nullptr)
+    {
+        SetSurfaceUsed(pSurface, true);
+    }
+    return true;
 }
 
 STDMETHODIMP_(DWORD) CDecDXVA2::GetHWAccelNumDevices()
