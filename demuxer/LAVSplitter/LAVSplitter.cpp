@@ -835,12 +835,16 @@ DWORD CLAVSplitter::ThreadProc()
         bool const seekCommand = cmd == CMD_SEEK;
         LONG const seekSerial = InterlockedCompareExchange(&m_ActiveSeekSerial, 0, 0);
         bool performSeek = m_bPlaybackStarted || (m_rtStart != 0) || seekCommand;
+        bool seekSuperseded{ false };
         if (seekCommand)
         {
             // A newer fast-forward or rewind already replaced this skip.
-            if ((m_pDemuxer != nullptr) && (!m_pDemuxer->BeginSeek(seekSerial))) {
+            if ((m_pDemuxer != nullptr) && (!m_pDemuxer->BeginSeek(seekSerial)))
+            {
                 performSeek = false;
-            } else if ((m_pDemuxer != nullptr) && (!m_pDemuxer->IsAborting()) && (m_pInput != nullptr)) {
+                seekSuperseded = true;
+            }
+            else if ((m_pDemuxer != nullptr) && (!m_pDemuxer->IsAborting()) && (m_pInput != nullptr)) {
                 // The source was flushed to unblock the previous read.
                 // Let the seek read again unless Stop() owns the abort.
                 m_pInput->ResumePendingRead();
@@ -868,6 +872,13 @@ DWORD CLAVSplitter::ThreadProc()
 
         if (cmd != static_cast<DWORD>(-1)) {
             Reply(S_OK);
+        }
+
+        if (seekSuperseded)
+        {
+            // This skip lost to a newer one. NewSegment would advertise the new
+            // time while the demuxer is still at the old position.
+            continue;
         }
 
         // Wait for the end of any flush
