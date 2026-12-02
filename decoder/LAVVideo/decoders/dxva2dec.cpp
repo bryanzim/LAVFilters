@@ -1436,36 +1436,30 @@ HRESULT CDecDXVA2::ReInitDXVA2Decoder(AVCodecContext *c)
             GUID input;
             FindVideoServiceConversion(c->codec_id, c->profile, get_dxva_surface_format(m_pAVCtx), &input, &m_eSurfaceFormat);
 
-            // Decommit while our ref is still held, so the old surface stays
-            // alive and GetBuffer starts failing. Then tell the renderer to
-            // stop scanning it. MadVR often drops the sample before it stops
-            // using the surface; releasing our ref first made every sample
-            // look free and destroyed that surface immediately.
+            // Re-Commit the allocator (creates surfaces and new decoder)
             hr = m_pDXVA2Allocator->Decommit();
-            CBasePin *const pOutput = m_pCallback->GetOutputPin();
-            if (pOutput != nullptr)
-            {
-                IPin *const pDownstream = pOutput->GetConnected();
-                if (pDownstream != nullptr)
-                {
-                    m_pCallback->ReleaseAllDXVAResources();
-                    pDownstream->BeginFlush();
-                    pDownstream->EndFlush();
-                }
-            }
-            ReleasePresentedFrame();
             if (m_pDXVA2Allocator->DecommitInProgress())
             {
-                DbgLog((LOG_TRACE, 10, L"WARNING! DXVA2 Allocator is still busy after the renderer flush"));
+                DbgLog((LOG_TRACE, 10, L"WARNING! DXVA2 Allocator is still busy, trying to flush downstream"));
+                m_pCallback->ReleaseAllDXVAResources();
+                m_pCallback->GetOutputPin()->GetConnected()->BeginFlush();
+                m_pCallback->GetOutputPin()->GetConnected()->EndFlush();
+                if (m_pDXVA2Allocator->DecommitInProgress())
+                {
+                    DbgLog(
+                        (LOG_TRACE, 10, L"WARNING! Flush had no effect, decommit of the allocator still not complete"));
+                }
+                else
+                {
+                    DbgLog((LOG_TRACE, 10, L"Flush was successful, decommit completed!"));
+                }
             }
-
-            // Re-Commit the allocator (creates surfaces and new decoder)
             hr = m_pDXVA2Allocator->Commit();
         }
         else if (!m_bNative)
         {
             FlushDisplayQueue(TRUE);
-            hr = CreateDXVA2Decoder(0, nullptr, true);
+            hr = CreateDXVA2Decoder();
         }
     }
 
@@ -1677,11 +1671,8 @@ STDMETHODIMP CDecDXVA2::Flush()
                 CreateDXVA2Decoder(m_NumSurfaces, m_pRawSurface.data(), true);
             }
         }
-        else if (!m_bNative)
-        {
-            // New surfaces get cleared. The one direct output is still showing
-            // stays alive because DeliverDirect holds it.
-            CreateDXVA2Decoder(0, nullptr, true);
+        else if (!m_bNative) {
+            CreateDXVA2Decoder();
         }
     }
 
@@ -1948,28 +1939,7 @@ bool CDecDXVA2::DeliverDirect(LAVFrame *pFrame)
     pFrame->direct_lock = direct_lock;
     pFrame->direct_unlock = direct_unlock;
 
-    // Direct output scans this surface out. Hold it so an AMD decoder
-    // rebuild can clear every other surface and leave this one alone.
-    IDirect3DSurface9 *pSurface = reinterpret_cast<IDirect3DSurface9 *>(pFrame->data[3U]);
-    if (pSurface != nullptr)
-    {
-        pSurface->AddRef();
-    }
-
-    HRESULT const hr = Deliver(pFrame);
-    if (hr != S_OK)
-    {
-        SafeRelease(&pSurface);
-        return SUCCEEDED(hr);
-    }
-
-    ReleasePresentedFrame();
-    m_pPresentedSurface = pSurface;
-    if (pSurface != nullptr)
-    {
-        SetSurfaceUsed(pSurface, true);
-    }
-    return true;
+    return SUCCEEDED(Deliver(pFrame));
 }
 
 STDMETHODIMP_(DWORD) CDecDXVA2::GetHWAccelNumDevices()

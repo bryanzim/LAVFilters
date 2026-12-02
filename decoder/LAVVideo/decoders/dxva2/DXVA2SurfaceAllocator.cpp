@@ -209,9 +209,7 @@ HRESULT CDXVA2SurfaceAllocator::Alloc()
             m_lFree.Add(pSample);
         }
 
-        // Keep a surface the renderer is still showing out of the color fill.
-        // A size change has already dropped our ref; this covers an in-place rebuild.
-        hr = m_pDec->CreateDXVA2Decoder(m_lCount, m_ppRTSurfaceArray, true);
+        hr = m_pDec->CreateDXVA2Decoder(m_lCount, m_ppRTSurfaceArray);
         if (FAILED(hr))
         {
             Free();
