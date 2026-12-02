@@ -553,9 +553,12 @@ HRESULT CLAVAudio::Bitstream(const BYTE *pDataBuffer, int buffsize, int &consume
     m_pBitstreamPacket->duration = 1;
 
     consumed = 0;
-    while (buffsize > 0)
+    // End of stream passes a null buffer. The parser still holds the last
+    // frame until it is asked to flush, same as Decode().
+    while ((buffsize > 0) || bFlush)
     {
-        if (bFlush) {
+        if (bFlush)
+        {
             buffsize = 0;
         }
 
