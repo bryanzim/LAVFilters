@@ -191,6 +191,38 @@ int CLAVAudio::MATFillDataBuffer(const BYTE *const p, int size, bool padding)
     return 0;
 }
 
+void CLAVAudio::MATPadAndFlush(HRESULT *hrDeliver)
+{
+    if (m_bsOutput.GetCount() == 0)
+    {
+        return;
+    }
+
+    if (m_bsOutput.GetCount() < MAT_BUFFER_SIZE)
+    {
+        int const room{ MAT_BUFFER_LIMIT - static_cast<int>(m_bsOutput.GetCount()) };
+        if (room > 0)
+        {
+            MATFillDataBuffer(nullptr, room, true);
+        }
+        if ((m_bsOutput.GetCount() > 0U) && (m_bsOutput.GetCount() < MAT_BUFFER_SIZE) &&
+            (m_bsOutput.GetCount() <= static_cast<DWORD>(MAT_BUFFER_LIMIT)))
+        {
+            int const tail{ MAT_BUFFER_LIMIT - static_cast<int>(m_bsOutput.GetCount()) };
+            if (tail > 0)
+            {
+                MATAppendData(nullptr, tail);
+            }
+            if (m_bsOutput.GetCount() == static_cast<DWORD>(MAT_BUFFER_LIMIT))
+            {
+                MATAppendData(mat_end_code.data(), static_cast<int>(sizeof(mat_end_code)));
+            }
+        }
+    }
+
+    MATFlushPacket(hrDeliver);
+}
+
 void CLAVAudio::MATFlushPacket(HRESULT *hrDeliver)
 {
     if (m_bsOutput.GetCount() > 0)

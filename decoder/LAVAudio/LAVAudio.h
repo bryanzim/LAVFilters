@@ -248,6 +248,9 @@ class __declspec(uuid("E8E73B6B-4CB3-44A4-BE99-4F7BCB96E491")) CLAVAudio
     void MATAppendData(const BYTE * const p, int size);
     int MATFillDataBuffer(const BYTE * const p, int size, bool padding = false);
     void MATFlushPacket(HRESULT *hrDeliver);
+    // Pad a short MAT frame out to one HDMI burst and send it. End of stream
+    // otherwise leaves the last TrueHD access units in the buffer.
+    void MATPadAndFlush(HRESULT *hrDeliver);
 
     CMediaType CreateBitstreamMediaType(AVCodecID codec, DWORD dwSampleRate, BOOL bDTSHDOverride = FALSE);
     void ActivateDTSHDMuxing();

@@ -740,6 +740,11 @@ HRESULT CLAVAudio::Bitstream(const BYTE *pDataBuffer, int buffsize, int &consume
         }
     }
 
+    if (bFlush && (m_nCodecId == AV_CODEC_ID_TRUEHD))
+    {
+        MATPadAndFlush(hrDeliver);
+    }
+
     return S_OK;
 }
 
