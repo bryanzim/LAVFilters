@@ -145,7 +145,7 @@ The build number in the version (the `-N` in `0.83.0-N`) is the number of commit
 FFmpeg is included as a submodule, pointing to a custom fork with patches for LAV and DirectShow. The CMake matrix builds the MSVC and Clang copies. `build_ffmpeg.sh` (MinGW GCC) and `build_ffmpeg_msvc.sh` remain available for a single architecture.
 
 The custom fork of FFmpeg can be found here:
-https://gitea.1f0.de/LAV/FFmpeg
+https://github.com/bryanzim/FFmpeg
 
 libbluray is compiled with the MSVC project files, however, as with FFmpeg a custom
 version is used, which is also linked as a Git submodule.
