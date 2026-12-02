@@ -242,6 +242,12 @@ class __declspec(uuid("E8E73B6B-4CB3-44A4-BE99-4F7BCB96E491")) CLAVAudio
     HRESULT DeliverBitstream(AVCodecID codec, const BYTE *buffer, DWORD dwSize, REFERENCE_TIME rtStartInput,
                              REFERENCE_TIME rtStopInput, BOOL bSwap = false, int nSamplesOffset = 0);
 
+    // E-AC3 bursts repeat every 2, 3, or 6 frames. The group is built here so a
+    // short tail at end of stream is still sent, instead of sitting in the muxer.
+    [[nodiscard]] HRESULT BufferEAC3Frame(const BYTE *frame, int frameSize);
+    [[nodiscard]] HRESULT EmitEAC3Group();
+    void ClearEAC3Group();
+
     HRESULT BitstreamTrueHD(const BYTE *p, int buffsize, HRESULT *hrDeliver);
     void MATWriteHeader();
     void MATWritePadding();
@@ -345,6 +351,8 @@ class __declspec(uuid("E8E73B6B-4CB3-44A4-BE99-4F7BCB96E491")) CLAVAudio
     AVIOContext *m_avioBitstream{ nullptr };
     AVFormatContext *m_avBSContext{ nullptr };
     GrowableArray<BYTE> m_bsOutput;
+    GrowableArray<BYTE> m_eac3Group;
+    int m_eac3Frames{ 0 };
     BOOL m_bBitStreamingSettingsChanged{ FALSE };
     std::array<BOOL, Bitstream_NB> m_bBitstreamOverride{FALSE};
 
