@@ -782,12 +782,19 @@ HRESULT CLAVAudio::DeliverBitstream(AVCodecID codec, const BYTE *buffer, DWORD d
         return E_FAIL;
     }
 
-    // Snapshot timing state so a late DTS-HD reject can unwind without a double advance.
+    // Snapshot timing state so a rejected burst can unwind without a double advance.
     REFERENCE_TIME const rtStartBefore{ m_rtStart };
     double const dStartOffsetBefore{ m_dStartOffset };
     BOOL const bDiscontinuityBefore{ m_bDiscontinuity };
     BOOL const bResyncBefore{ m_bResyncTimestamp };
     REFERENCE_TIME const rtBitstreamCacheBefore{ m_rtBitstreamCache };
+    auto const restoreTiming = [&]() {
+        m_rtStart = rtStartBefore;
+        m_dStartOffset = dStartOffsetBefore;
+        m_bDiscontinuity = bDiscontinuityBefore;
+        m_bResyncTimestamp = bResyncBefore;
+        m_rtBitstreamCache = rtBitstreamCacheBefore;
+    };
 
     if (m_bResyncTimestamp && (rtStartInput != AV_NOPTS_VALUE || m_rtBitstreamCache != AV_NOPTS_VALUE))
     {
@@ -878,11 +885,7 @@ HRESULT CLAVAudio::DeliverBitstream(AVCodecID codec, const BYTE *buffer, DWORD d
         if ((hr != S_OK) && (m_nCodecId == AV_CODEC_ID_DTS) && (m_DTSBitstreamMode != DTS_Core))
         {
             DbgLog((LOG_TRACE, 1, L"DTS-HD Media Type failed with %0#.8x, trying fallback to DTS core", hr));
-            m_rtStart = rtStartBefore;
-            m_dStartOffset = dStartOffsetBefore;
-            m_bDiscontinuity = bDiscontinuityBefore;
-            m_bResyncTimestamp = bResyncBefore;
-            m_rtBitstreamCache = rtBitstreamCacheBefore;
+            restoreTiming();
             m_bForceDTSCore = TRUE;
             UpdateBitstreamContext();
             SafeRelease(&pOut);
@@ -891,6 +894,8 @@ HRESULT CLAVAudio::DeliverBitstream(AVCodecID codec, const BYTE *buffer, DWORD d
         }
         else if ((hr == S_FALSE) && m_settings.bBitstreamingFallback)
         {
+            // The burst was not sent. Leave the HDMI clock where the PCM path will resync.
+            restoreTiming();
             BitstreamFallbackToPCM();
             goto done;
         }
@@ -903,6 +908,8 @@ HRESULT CLAVAudio::DeliverBitstream(AVCodecID codec, const BYTE *buffer, DWORD d
     if (FAILED(hr))
     {
         DbgLog((LOG_ERROR, 10, L"::DeliverBitstream failed with code: %0#.8x", hr));
+        // The sample never reached the renderer. The next burst must reuse this period.
+        restoreTiming();
     }
 
 done:
