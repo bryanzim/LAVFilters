@@ -1436,6 +1436,13 @@ HRESULT CDecDXVA2::ReInitDXVA2Decoder(AVCodecContext *c)
             GUID input;
             FindVideoServiceConversion(c->codec_id, c->profile, get_dxva_surface_format(m_pAVCtx), &input, &m_eSurfaceFormat);
 
+            // Drop our extra ref first. While we hold the displayed sample,
+            // Decommit never finishes and Commit skips allocating the new size.
+            // The renderer still holds that sample, so the picture stays until
+            // the flush below asks it to let go. The new surfaces are a
+            // different set and are the only ones color-filled.
+            ReleasePresentedFrame();
+
             // Re-Commit the allocator (creates surfaces and new decoder)
             hr = m_pDXVA2Allocator->Decommit();
             if (m_pDXVA2Allocator->DecommitInProgress())
