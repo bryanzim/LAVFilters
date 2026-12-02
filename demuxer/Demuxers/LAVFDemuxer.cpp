@@ -1651,9 +1651,10 @@ STDMETHODIMP CLAVFDemuxer::GetNextPacket(Packet **ppPacket)
         // ignore..
     }
 
-    if ((result == AVERROR(EINTR)) || (result == AVERROR(EAGAIN)))
+    if ((result == AVERROR(EINTR)) || (result == AVERROR(EAGAIN)) || (result == AVERROR(ETIMEDOUT)))
     {
-        // timeout, probably no real error, return empty packet
+        // A read that hits rw_timeout is a stall, not the end of the file.
+        // Returning empty lets the demux loop try again instead of sending EOS.
         bReturnEmpty = true;
     }
     else if (result == AVERROR_EOF)
