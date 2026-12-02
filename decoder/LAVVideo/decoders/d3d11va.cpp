@@ -864,6 +864,9 @@ STDMETHODIMP CDecD3D11::Flush()
 
 STDMETHODIMP CDecD3D11::EndOfStream()
 {
+    // Finish the picture already on screen before the drain or the player's flush.
+    WaitForGPU();
+
     m_bDraining = TRUE;
     CDecAvcodec::EndOfStream();
 
@@ -945,6 +948,13 @@ int CDecD3D11::get_d3d11_buffer(struct AVCodecContext *c, AVFrame *frame, int fl
         hr = pDec->m_pAllocator->GetBuffer(&pSample, nullptr, nullptr, 0);
         if (SUCCEEDED(hr))
         {
+            if (pSample == pDec->m_pPresentedSample)
+            {
+                DbgLog((LOG_TRACE, 10, L"D3D11 buffer request hit the texture still on screen"));
+                pSample->Release();
+                return -1;
+            }
+
             CD3D11MediaSample *pD3D11Sample = dynamic_cast<CD3D11MediaSample *>(pSample);
 
             // fill the frame from the sample, including a reference to the sample
