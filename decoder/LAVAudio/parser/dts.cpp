@@ -21,6 +21,7 @@
 
 #include "parser.h"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
@@ -29,6 +30,12 @@
 
 
 #define __STDC_CONSTANT_MACROS
+
+// ff_dca_sampling_freqs is internal to avcodec and is not exported to LAVAudio.
+// This is the maximum-sample-rate table from the DTS-HD extension header.
+static constexpr std::array<unsigned, 16U> kDcaSamplingFreqs{
+    8000U, 16000U, 32000U, 64000U, 128000U, 22050U, 44100U, 88200U,
+    176400U, 352800U, 12000U, 24000U, 48000U, 96000U, 192000U, 384000U};
 
 // Exclude inline asm from being included
 #define AVCODEC_X86_MATHOPS_H
@@ -43,8 +50,6 @@ extern "C"
 #include "libavcodec/avcodec.h"
 #include "libavcodec/get_bits.h"
 #include "libavcodec/dca_sample_rate_tab.h"
-
-    extern const std::uint32_t ff_dca_sampling_freqs[16];
 #pragma warning(pop)
 
     extern int avpriv_dca_convert_bitstream(const std::uint8_t *src, int src_size, std::uint8_t *dst, int max_size);
@@ -229,7 +234,7 @@ static int parse_dts_hd_header(DTSParserContext *pContext, DTSHeader *pHeader, c
             unsigned const rateCode = get_bits(gb, 4);      /* Maximum Sample Rate */
             if ((pHeader->HasCore == 0U) && (pHeader->SampleRate == 0U) && (rateCode < 16U))
             {
-                pHeader->SampleRate = ff_dca_sampling_freqs[rateCode];
+                pHeader->SampleRate = kDcaSamplingFreqs[rateCode];
             }
             pHeader->HDTotalChannels = get_bits(gb, 8) + 1; /* Total Number of Channels */
             if (get_bits(gb, 1))
