@@ -187,6 +187,24 @@ void CDecDXVA2::ReleasePresentedFrame()
     SafeRelease(&m_pPresentedSurface);
 }
 
+bool CDecDXVA2::SurfaceAllocatedDuringDrain(IDirect3DSurface9 *pSurface) const
+{
+    if ((pSurface == nullptr) || (m_bDraining == FALSE))
+    {
+        return false;
+    }
+
+    for (int i{ 0 }; i < m_NumSurfaces; ++i)
+    {
+        if (m_pSurfaces[i].d3d == pSurface)
+        {
+            return m_pSurfaces[i].allocatedDuringDrain;
+        }
+    }
+
+    return false;
+}
+
 void CDecDXVA2::WaitForGPU(IDirect3DSurface9 *pSurface)
 {
     if (pSurface == nullptr)
@@ -194,33 +212,51 @@ void CDecDXVA2::WaitForGPU(IDirect3DSurface9 *pSurface)
         return;
     }
 
+    // The event query has to be issued on the device that wrote the surface.
+    // Without the device-manager lock, CreateQuery fails and the drain hands
+    // madVR a surface whose decode write is still in flight.
     IDirect3DDevice9 *pDevice{ nullptr };
-    if (FAILED(pSurface->GetDevice(&pDevice)) || (pDevice == nullptr))
+    bool locked{ false };
+    if ((m_pD3DDevMngr != nullptr) && (m_hDevice != INVALID_HANDLE_VALUE))
     {
+        HRESULT const hrLock = m_pD3DDevMngr->LockDevice(m_hDevice, &pDevice, TRUE);
+        if (SUCCEEDED(hrLock))
+        {
+            locked = true;
+        }
+    }
+
+    if ((pDevice == nullptr) && (FAILED(pSurface->GetDevice(&pDevice)) || (pDevice == nullptr)))
+    {
+        if (locked)
+        {
+            m_pD3DDevMngr->UnlockDevice(m_hDevice, FALSE);
+        }
         return;
     }
 
     IDirect3DQuery9 *pQuery{ nullptr };
-    if (FAILED(pDevice->CreateQuery(D3DQUERYTYPE_EVENT, &pQuery)) || (pQuery == nullptr))
+    if (SUCCEEDED(pDevice->CreateQuery(D3DQUERYTYPE_EVENT, &pQuery)) && (pQuery != nullptr))
     {
-        SafeRelease(&pDevice);
-        return;
-    }
-
-    if (SUCCEEDED(pQuery->Issue(D3DISSUE_END)))
-    {
-        for (int attempt{ 0 }; attempt < 1000; ++attempt)
+        if (SUCCEEDED(pQuery->Issue(D3DISSUE_END)))
         {
-            if (pQuery->GetData(nullptr, 0, D3DGETDATA_FLUSH) != S_FALSE)
+            for (int attempt{ 0 }; attempt < 1000; ++attempt)
             {
-                break;
+                if (pQuery->GetData(nullptr, 0, D3DGETDATA_FLUSH) != S_FALSE)
+                {
+                    break;
+                }
+                ::Sleep(1);
             }
-            ::Sleep(1);
         }
+        SafeRelease(&pQuery);
     }
 
-    SafeRelease(&pQuery);
     SafeRelease(&pDevice);
+    if (locked)
+    {
+        m_pD3DDevMngr->UnlockDevice(m_hDevice, FALSE);
+    }
 }
 
 STDMETHODIMP CDecDXVA2::DestroyDecoder(bool bFull, bool bNoAVCodec, bool bKeepPresented)
@@ -1261,6 +1297,7 @@ HRESULT CDecDXVA2::CreateDXVA2Decoder(int nSurfaces, IDirect3DSurface9 **ppSurfa
         m_pSurfaces[i].index = i;
         m_pSurfaces[i].d3d = ppSurfaces[i];
         m_pSurfaces[i].age = UINT64_MAX;
+        m_pSurfaces[i].allocatedDuringDrain = false;
         m_pSurfaces[i].used = (bKeepPresented && (ppSurfaces[i] == m_pPresentedSurface));
 
         // fill the surface in black, to avoid the "green screen" in case the first frame fails to decode.
@@ -1436,14 +1473,28 @@ HRESULT CDecDXVA2::ReInitDXVA2Decoder(AVCodecContext *c)
             GUID input;
             FindVideoServiceConversion(c->codec_id, c->profile, get_dxva_surface_format(m_pAVCtx), &input, &m_eSurfaceFormat);
 
+            // Finish the blit before any surface is freed. A size change that
+            // flushes madVR while it is still scanning clears the picture to
+            // the empty color, and the presented sample stays outstanding so
+            // the decommit does not complete anyway.
+            if (m_pPresentedSurface != nullptr)
+            {
+                WaitForGPU(m_pPresentedSurface);
+            }
+
             // Re-Commit the allocator (creates surfaces and new decoder)
             hr = m_pDXVA2Allocator->Decommit();
-            if (m_pDXVA2Allocator->DecommitInProgress())
+            if (m_pDXVA2Allocator->DecommitInProgress() && (m_pPresentedSample == nullptr))
             {
                 DbgLog((LOG_TRACE, 10, L"WARNING! DXVA2 Allocator is still busy, trying to flush downstream"));
                 m_pCallback->ReleaseAllDXVAResources();
-                m_pCallback->GetOutputPin()->GetConnected()->BeginFlush();
-                m_pCallback->GetOutputPin()->GetConnected()->EndFlush();
+                CBasePin *const pOutput = m_pCallback->GetOutputPin();
+                IPin *const pDownstream = (pOutput != nullptr) ? pOutput->GetConnected() : nullptr;
+                if (pDownstream != nullptr)
+                {
+                    pDownstream->BeginFlush();
+                    pDownstream->EndFlush();
+                }
                 if (m_pDXVA2Allocator->DecommitInProgress())
                 {
                     DbgLog(
@@ -1568,6 +1619,7 @@ int CDecDXVA2::get_dxva2_buffer(struct AVCodecContext *c, AVFrame *pic, int flag
 
     pDec->m_pSurfaces[i].age = pDec->m_CurrentSurfaceAge++;
     pDec->m_pSurfaces[i].used = true;
+    pDec->m_pSurfaces[i].allocatedDuringDrain = (pDec->m_bDraining == TRUE);
 
     std::memset(pic->data, 0, sizeof(pic->data));
     std::memset(pic->linesize, 0, sizeof(pic->linesize));
@@ -1765,6 +1817,16 @@ HRESULT CDecDXVA2::HandleDXVA2Frame(LAVFrame *pFrame)
 
 HRESULT CDecDXVA2::DeliverDXVA2Frame(LAVFrame *pFrame)
 {
+    // A surface taken during the drain is still the cleared fill. Delivering it
+    // replaces the last real picture, and on some drivers that fill shows up pink.
+    IDirect3DSurface9 *const pDeliverSurface = reinterpret_cast<IDirect3DSurface9 *>(pFrame->data[3U]);
+    if (SurfaceAllocatedDuringDrain(pDeliverSurface))
+    {
+        DbgLog((LOG_TRACE, 10, L"::DeliverDXVA2Frame(): dropping surface allocated while draining"));
+        HRESULT const hrRelease = ReleaseFrame(&pFrame);
+        return FAILED(hrRelease) ? hrRelease : S_OK;
+    }
+
     if (m_bNative)
     {
         if ((!pFrame->data[0U]) || (!pFrame->data[3U]))
