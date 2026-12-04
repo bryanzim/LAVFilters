@@ -37,6 +37,8 @@ struct d3d_surface_t
 {
     int index{ 0 };
     bool used{ false };
+    // Allocated while draining. The surface is still the ColorFill, so delivering it replaces the last picture.
+    bool allocatedDuringDrain{ false };
     LPDIRECT3DSURFACE9 d3d;
     std::uint64_t age;
 };
@@ -124,6 +126,7 @@ class CDecDXVA2 : public CDecAvcodec
 
     void ReleasePresentedFrame();
     void SetSurfaceUsed(IDirect3DSurface9 *pSurface, bool bUsed);
+    bool SurfaceAllocatedDuringDrain(IDirect3DSurface9 *pSurface) const;
     void WaitForGPU(IDirect3DSurface9 *pSurface);
 
   private:
