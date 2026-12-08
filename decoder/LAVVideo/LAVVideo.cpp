@@ -707,6 +707,10 @@ HRESULT CLAVVideo::CreateDecoder(const CMediaType *pmt)
     DbgLog((LOG_TRACE, 10, L"::CreateDecoder(): Creating new decoder..."));
     HRESULT hr{ S_OK };
 
+    // A renderer that rewrites dwControlFlags can disable ExtFormat for the current
+    // connection. Re-enable on each new input so the next file can renegotiate color/HDR.
+    m_bDXVAExtFormatSupport = TRUE;
+
     AVCodecID const codec = FindCodecId(pmt);
     if (codec == AV_CODEC_ID_NONE)
     {
@@ -1145,10 +1149,16 @@ HRESULT CLAVVideo::BreakConnect(PIN_DIRECTION dir)
 
         m_Decoder.Close();
         m_X264Build = -1;
+        m_bDXVAExtFormatSupport = TRUE;
     }
     else if (dir == PINDIR_OUTPUT)
     {
         m_Decoder.BreakConnect();
+        // Downstream may rewrite ExtFormat flags; allow a fresh probe on the next connect.
+        m_bDXVAExtFormatSupport = TRUE;
+        m_bMadVR = static_cast<DWORD>(-1);
+        m_bJRVR = static_cast<DWORD>(-1);
+        m_bOverlayMixer = static_cast<DWORD>(-1);
     }
     return __super::BreakConnect(dir);
 }
@@ -1421,9 +1431,10 @@ HRESULT CLAVVideo::ReconnectOutput(int width, int height, AVRational ar, DXVA2_E
     if (m_bOverlayMixer == static_cast<DWORD>(-1))
     {
         m_bOverlayMixer = !m_bMadVR && FilterInGraph(PINDIR_OUTPUT, CLSID_OverlayMixer);
-        if (m_bOverlayMixer) {
-            m_bDXVAExtFormatSupport = 0;
-        }
+    }
+    if (m_bOverlayMixer)
+    {
+        m_bDXVAExtFormatSupport = FALSE;
     }
 
     // Determine Interlaced flags
@@ -1459,14 +1470,6 @@ HRESULT CLAVVideo::ReconnectOutput(int width, int height, AVRational ar, DXVA2_E
     else if ((dxvaExtFlags.VideoTransferMatrix > 5) && !(m_bMadVR || m_bJRVR))
     {
         dxvaExtFlags.VideoTransferMatrix = DXVA2_VideoTransferMatrix_Unknown;
-    }
-
-    // madVR doesn't understand HLG yet, fallback to BT.709, which makes use of the backwards-compatible nature of HLG
-    // Value 16 was used for ST2084 by madVR, which results in a terrible experience with HLG videos otherwise
-    // TODO: remove once madVR learns HLG
-    if ((dxvaExtFlags.VideoTransferFunction == 16) && m_bMadVR)
-    {
-        dxvaExtFlags.VideoTransferFunction = DXVA2_VideoTransFunc_709;
     }
 
     if (mt.formattype == FORMAT_VideoInfo)
