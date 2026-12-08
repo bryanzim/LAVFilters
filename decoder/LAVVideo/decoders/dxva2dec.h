@@ -126,8 +126,10 @@ class CDecDXVA2 : public CDecAvcodec
 
     void ReleasePresentedFrame();
     void SetSurfaceUsed(IDirect3DSurface9 *pSurface, bool bUsed);
-    bool SurfaceAllocatedDuringDrain(IDirect3DSurface9 *pSurface) const;
+    [[nodiscard]] bool SurfaceAllocatedDuringDrain(IDirect3DSurface9 *pSurface) const;
+    [[nodiscard]] bool SurfaceIsColorFill(IDirect3DSurface9 *pSurface) const;
     void WaitForGPU(IDirect3DSurface9 *pSurface);
+    void WaitForQueuedCopyBackSurfaces();
 
   private:
     friend class CDXVA2SurfaceAllocator;
