@@ -189,7 +189,9 @@ void CDecDXVA2::ReleasePresentedFrame()
 
 bool CDecDXVA2::SurfaceAllocatedDuringDrain(IDirect3DSurface9 *pSurface) const
 {
-    if ((pSurface == nullptr) || (m_bDraining == FALSE))
+    // Keep the flag even after m_bDraining clears. A drain-allocated fill can sit in
+    // the copy-back delay queue and must not be delivered once the drain ends.
+    if (pSurface == nullptr)
     {
         return false;
     }
@@ -203,6 +205,127 @@ bool CDecDXVA2::SurfaceAllocatedDuringDrain(IDirect3DSurface9 *pSurface) const
     }
 
     return false;
+}
+
+bool CDecDXVA2::SurfaceIsColorFill(IDirect3DSurface9 *pSurface) const
+{
+    if (pSurface == nullptr)
+    {
+        return false;
+    }
+
+    D3DSURFACE_DESC desc{};
+    if (FAILED(pSurface->GetDesc(&desc)))
+    {
+        return false;
+    }
+
+    // ColorFill(D3DCOLOR_XYUV(0, 128, 128)) leaves Y=0 and UV=128. Real video black is
+    // usually Y=16, so an exact match is the uncleared fill that NVIDIA shows as pink.
+    // Native decoder targets are often not lockable, so fall back to a staging readback.
+    IDirect3DSurface9 *pLockTarget{ pSurface };
+    IDirect3DSurface9 *pStaging{ nullptr };
+    D3DLOCKED_RECT locked{};
+    if (FAILED(pSurface->LockRect(&locked, nullptr, D3DLOCK_READONLY)) || (locked.pBits == nullptr))
+    {
+        IDirect3DDevice9 *pDevice{ nullptr };
+        if (FAILED(pSurface->GetDevice(&pDevice)) || (pDevice == nullptr))
+        {
+            return false;
+        }
+
+        HRESULT const hrStaging{ pDevice->CreateOffscreenPlainSurface(
+            desc.Width, desc.Height, desc.Format, D3DPOOL_SYSTEMMEM, &pStaging, nullptr) };
+        if (FAILED(hrStaging) || (pStaging == nullptr) || FAILED(pDevice->GetRenderTargetData(pSurface, pStaging)) ||
+            FAILED(pStaging->LockRect(&locked, nullptr, D3DLOCK_READONLY)) || (locked.pBits == nullptr))
+        {
+            SafeRelease(&pStaging);
+            SafeRelease(&pDevice);
+            return false;
+        }
+
+        SafeRelease(&pDevice);
+        pLockTarget = pStaging;
+    }
+
+    bool isFill{ true };
+    std::uint8_t const *const base{ reinterpret_cast<std::uint8_t const *>(locked.pBits) };
+    bool const highBitDepth{ (desc.Format == static_cast<D3DFORMAT>(FOURCC_P010)) ||
+                             (desc.Format == static_cast<D3DFORMAT>(FOURCC_P016)) };
+    UINT const width{ desc.Width };
+    UINT const height{ desc.Height };
+
+    if (highBitDepth)
+    {
+        // ColorFill's 10/16-bit chroma layout is driver-defined. A whole Y plane of
+        // zeros still matches the XYUV(0, ...) fill and is not real video black.
+        for (UINT row{ 0U }; (row < height) && isFill; row += 16U)
+        {
+            std::uint16_t const *const line{
+                reinterpret_cast<std::uint16_t const *>(base + (static_cast<std::size_t>(row) * locked.Pitch))};
+            for (UINT col{ 0U }; col < width; col += 16U)
+            {
+                if (line[col] != 0U)
+                {
+                    isFill = false;
+                    break;
+                }
+            }
+        }
+    }
+    else
+    {
+        for (UINT row{ 0U }; (row < height) && isFill; row += 16U)
+        {
+            std::uint8_t const *const line{ base + (static_cast<std::size_t>(row) * locked.Pitch) };
+            for (UINT col{ 0U }; col < width; col += 16U)
+            {
+                if (line[col] != 0U)
+                {
+                    isFill = false;
+                    break;
+                }
+            }
+        }
+        if (isFill)
+        {
+            std::uint8_t const *const uvBase{ base + (static_cast<std::size_t>(locked.Pitch) * height) };
+            for (UINT row{ 0U }; (row < (height / 2U)) && isFill; row += 8U)
+            {
+                std::uint8_t const *const line{ uvBase + (static_cast<std::size_t>(row) * locked.Pitch) };
+                for (UINT col{ 0U }; col < width; col += 16U)
+                {
+                    if ((line[col] != 128U) || (line[col + 1U] != 128U))
+                    {
+                        isFill = false;
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
+    pLockTarget->UnlockRect();
+    SafeRelease(&pStaging);
+    return isFill;
+}
+
+void CDecDXVA2::WaitForQueuedCopyBackSurfaces()
+{
+    if (m_bNative || (m_DisplayDelay <= 0))
+    {
+        return;
+    }
+
+    for (int i{ 0 }; i < m_DisplayDelay; ++i)
+    {
+        LAVFrame *const pQueued{ m_FrameQueue[i] };
+        if ((pQueued == nullptr) || (pQueued->data[3U] == nullptr))
+        {
+            continue;
+        }
+        WaitForGPU(reinterpret_cast<IDirect3DSurface9 *>(pQueued->data[3U]));
+    }
 }
 
 void CDecDXVA2::WaitForGPU(IDirect3DSurface9 *pSurface)
@@ -1772,6 +1895,10 @@ STDMETHODIMP CDecDXVA2::EndOfStream()
         WaitForGPU(m_pPresentedSurface);
     }
 
+    // Copy-back queues surfaces before LockRect. Finish those writes before the
+    // drain so a late LockRect does not read the ColorFill NVIDIA shows as pink.
+    WaitForQueuedCopyBackSurfaces();
+
     m_bDraining = TRUE;
     CDecAvcodec::EndOfStream();
 
@@ -1827,6 +1954,20 @@ HRESULT CDecDXVA2::DeliverDXVA2Frame(LAVFrame *pFrame)
         return FAILED(hrRelease) ? hrRelease : S_OK;
     }
 
+    if (m_bDraining)
+    {
+        WaitForGPU(pDeliverSurface);
+        // Surfaces taken before the drain can still be the ColorFill when the
+        // decoder emits them without a real write. Native and copy-back both
+        // hand that fill to madVR as a normal frame; on NVIDIA it shows as pink.
+        if (SurfaceIsColorFill(pDeliverSurface))
+        {
+            DbgLog((LOG_TRACE, 10, L"::DeliverDXVA2Frame(): dropping uncleared ColorFill while draining"));
+            HRESULT const hrRelease = ReleaseFrame(&pFrame);
+            return FAILED(hrRelease) ? hrRelease : S_OK;
+        }
+    }
+
     if (m_bNative)
     {
         if ((!pFrame->data[0U]) || (!pFrame->data[3U]))
@@ -1837,11 +1978,6 @@ HRESULT CDecDXVA2::DeliverDXVA2Frame(LAVFrame *pFrame)
         }
 
         GetPixelFormat(&pFrame->format, &pFrame->bpp, &pFrame->sw_format);
-
-        if (m_bDraining)
-        {
-            WaitForGPU(reinterpret_cast<IDirect3DSurface9 *>(pFrame->data[3U]));
-        }
 
         // Keep this surface out of the free pool until the next frame is delivered
         // (including across flush/NewSegment). Otherwise EOS drain or the next file
@@ -1864,11 +2000,6 @@ HRESULT CDecDXVA2::DeliverDXVA2Frame(LAVFrame *pFrame)
         m_pPresentedSurface = pSurface;
         SetSurfaceUsed(pSurface, true);
         return hr;
-    }
-
-    if (m_bDraining)
-    {
-        WaitForGPU(reinterpret_cast<IDirect3DSurface9 *>(pFrame->data[3U]));
     }
 
     if (m_bDirect)
@@ -2001,7 +2132,28 @@ bool CDecDXVA2::DeliverDirect(LAVFrame *pFrame)
     pFrame->direct_lock = direct_lock;
     pFrame->direct_unlock = direct_unlock;
 
-    return SUCCEEDED(Deliver(pFrame));
+    // Direct copy-back locks this surface for madVR. Hold it so EOS drain or the
+    // next file cannot decode into the picture still being read.
+    IDirect3DSurface9 *pSurface{ reinterpret_cast<IDirect3DSurface9 *>(pFrame->data[3U]) };
+    if (pSurface != nullptr)
+    {
+        pSurface->AddRef();
+    }
+
+    HRESULT const hr{ Deliver(pFrame) };
+    if (hr != S_OK)
+    {
+        SafeRelease(&pSurface);
+        return false;
+    }
+
+    ReleasePresentedFrame();
+    m_pPresentedSurface = pSurface;
+    if (pSurface != nullptr)
+    {
+        SetSurfaceUsed(pSurface, true);
+    }
+    return true;
 }
 
 STDMETHODIMP_(DWORD) CDecDXVA2::GetHWAccelNumDevices()
