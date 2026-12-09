@@ -504,9 +504,16 @@ STDMETHODIMP CDecAvcodec::InitDecoder(AVCodecID codec, const CMediaType *pmt, co
 
     // workaround for old/broken x264 streams
     int const nX264Build = m_pCallback->GetX264Build();
-    if ((codec == AV_CODEC_ID_H264) && (nX264Build != -1))
+    if (codec == AV_CODEC_ID_H264)
     {
-        av_dict_set_int(&options, "x264_build", nX264Build, 0);
+        // Hide pictures decoded from a reference that was never delivered.
+        // An open GOP recovery point is an intra frame, and the following
+        // pictures can still predict from frames before the start or seek.
+        av_dict_set_int(&options, "skip_gray", 1, 0);
+        if (nX264Build != -1)
+        {
+            av_dict_set_int(&options, "x264_build", nX264Build, 0);
+        }
     }
 
     // Open the decoder
@@ -1047,14 +1054,26 @@ send_packet:
             break;
         }
 
-        // A concealed frame from the end-of-stream drain is what replaces the last
-        // picture with an empty hardware surface. Keep the previous picture instead.
-        if ((avpkt == nullptr) &&
+        // A frame decoded from a missing reference is a few wrong blocks. An open
+        // GOP recovery point still produces those until its own references exist.
+        // Keep the last complete picture. The drain also drops any concealed frame,
+        // which is what replaces the last picture with an empty hardware surface.
+        bool const missingReference{
+            ((m_nCodecId == AV_CODEC_ID_H264) || (m_nCodecId == AV_CODEC_ID_HEVC)) &&
             (((m_pFrame->flags & AV_FRAME_FLAG_CORRUPT) != 0) ||
-             ((m_pFrame->flags & AV_FRAME_FLAG_DISCARD) != 0) || (m_pFrame->decode_error_flags != 0)))
+             ((m_pFrame->decode_error_flags & FF_DECODE_ERROR_MISSING_REFERENCE) != 0))
+        };
+        bool const drainCorrupt{
+            (avpkt == nullptr) &&
+            (((m_pFrame->flags & AV_FRAME_FLAG_CORRUPT) != 0) ||
+             ((m_pFrame->flags & AV_FRAME_FLAG_DISCARD) != 0) || (m_pFrame->decode_error_flags != 0))
+        };
+        if (missingReference || drainCorrupt)
         {
-            DbgLog((LOG_TRACE, 10, L"::Decode(): dropping corrupt frame produced while draining"));
-            if (m_pAVCtx->thread_count > 0)
+            DbgLog((LOG_TRACE, 10, missingReference
+                ? L"::Decode(): dropping frame decoded from a missing reference"
+                : L"::Decode(): dropping corrupt frame produced while draining"));
+            if ((avpkt == nullptr) && (m_pAVCtx->thread_count > 0))
             {
                 m_CurrentThread = (m_CurrentThread + 1) % m_pAVCtx->thread_count;
             }
