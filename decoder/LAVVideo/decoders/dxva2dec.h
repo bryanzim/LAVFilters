@@ -18,13 +18,8 @@
  */
 
 #pragma once
-#include "avcodec.h"
 #include "DecBase.h"
-
-#include <array>
-#include <cstdint>
-
-
+#include "avcodec.h"
 #include "libavcodec/dxva2.h"
 
 #define DXVA2_MAX_SURFACES 64
@@ -33,22 +28,23 @@
 typedef HRESULT WINAPI pDirect3DCreate9Ex(UINT, IDirect3D9Ex **);
 typedef HRESULT WINAPI pCreateDeviceManager9(UINT *pResetToken, IDirect3DDeviceManager9 **);
 
-struct d3d_surface_t
+typedef struct
 {
-    int index{ 0 };
-    bool used{ false };
-    // Allocated while draining. The surface is still the ColorFill, so delivering it replaces the last picture.
-    bool allocatedDuringDrain{ false };
+    int index;
+    bool used;
+    // Set by ColorFill until the surface is selected for a real decode. Prevents
+    // LockRect of the NVIDIA pink/black fill on the first decoder rebuild (file 1→2).
+    bool colorFill;
     LPDIRECT3DSURFACE9 d3d;
-    std::uint64_t age;
-};
+    uint64_t age;
+} d3d_surface_t;
 
 class CDXVA2SurfaceAllocator;
 
 class CDecDXVA2 : public CDecAvcodec
 {
   public:
-    explicit CDecDXVA2();
+    CDecDXVA2(void);
     virtual ~CDecDXVA2(void);
 
     // ILAVDecoder
@@ -88,7 +84,7 @@ class CDecDXVA2 : public CDecAvcodec
     HRESULT PostDecode();
     HRESULT HandleDXVA2Frame(LAVFrame *pFrame);
     HRESULT DeliverDXVA2Frame(LAVFrame *pFrame);
-    [[nodiscard]] BOOL IsHardwareAccelerator() noexcept { return TRUE; }
+    BOOL IsHardwareAccelerator() { return TRUE; }
 
     bool CopyFrame(LAVFrame *pFrame);
     bool DeliverDirect(LAVFrame *pFrame);
@@ -97,7 +93,7 @@ class CDecDXVA2 : public CDecAvcodec
     HRESULT InitD3D(UINT lAdapter);
     HRESULT InitD3DEx(UINT lAdapter);
     HRESULT InitD3DAdapterIdentifier(UINT lAdapter);
-    STDMETHODIMP DestroyDecoder(bool bFull, bool bNoAVCodec = false, bool bKeepPresented = false);
+    STDMETHODIMP DestroyDecoder(bool bFull, bool bNoAVCodec = false);
     STDMETHODIMP FreeD3DResources();
     STDMETHODIMP LoadDXVA2Functions();
 
@@ -108,7 +104,7 @@ class CDecDXVA2 : public CDecAvcodec
     HRESULT FindDecoderConfiguration(const GUID &input, const DXVA2_VideoDesc *pDesc,
                                      DXVA2_ConfigPictureDecode *pConfig);
 
-    HRESULT CreateDXVA2Decoder(int nSurfaces = 0, IDirect3DSurface9 **ppSurfaces = nullptr, bool bKeepPresented = false);
+    HRESULT CreateDXVA2Decoder(int nSurfaces = 0, IDirect3DSurface9 **ppSurfaces = nullptr);
     HRESULT SetD3DDeviceManager(IDirect3DDeviceManager9 *pDevManager);
     HRESULT DXVA2NotifyEVR();
     HRESULT RetrieveVendorId(IDirect3DDeviceManager9 *pDevManager);
@@ -119,23 +115,20 @@ class CDecDXVA2 : public CDecAvcodec
 
     static enum AVPixelFormat get_dxva2_format(struct AVCodecContext *s, const enum AVPixelFormat *pix_fmts);
     static int get_dxva2_buffer(struct AVCodecContext *c, AVFrame *pic, int flags);
-    static void free_dxva2_buffer(void *opaque, std::uint8_t *data);
+    static void free_dxva2_buffer(void *opaque, uint8_t *data);
 
     STDMETHODIMP FlushDisplayQueue(BOOL bDeliver);
     STDMETHODIMP FlushFromAllocator();
 
-    void ReleasePresentedFrame();
-    void SetSurfaceUsed(IDirect3DSurface9 *pSurface, bool bUsed);
-    [[nodiscard]] bool SurfaceAllocatedDuringDrain(IDirect3DSurface9 *pSurface) const;
-    [[nodiscard]] bool SurfaceIsColorFill(IDirect3DSurface9 *pSurface) const;
+    bool SurfaceMarkedColorFill(IDirect3DSurface9 *pSurface) const;
+    void ClearSurfaceColorFill(IDirect3DSurface9 *pSurface);
     void WaitForGPU(IDirect3DSurface9 *pSurface);
-    void WaitForQueuedCopyBackSurfaces();
 
   private:
     friend class CDXVA2SurfaceAllocator;
-    BOOL m_bNative{ FALSE };
-    BOOL m_bDirect{ FALSE };
-    CDXVA2SurfaceAllocator *m_pDXVA2Allocator{ nullptr };
+    BOOL m_bNative = FALSE;
+    BOOL m_bDirect = FALSE;
+    CDXVA2SurfaceAllocator *m_pDXVA2Allocator = nullptr;
 
     struct
     {
@@ -146,39 +139,34 @@ class CDecDXVA2 : public CDecAvcodec
         pCreateDeviceManager9 *createDeviceManager;
     } dx;
 
-    IDirect3D9 *m_pD3D{ nullptr };
-    IDirect3DDevice9 *m_pD3DDev{ nullptr };
-    IDirect3DDeviceManager9 *m_pD3DDevMngr{ nullptr };
-    UINT m_pD3DResetToken{ 0U };
+    IDirect3D9 *m_pD3D = nullptr;
+    IDirect3DDevice9 *m_pD3DDev = nullptr;
+    IDirect3DDeviceManager9 *m_pD3DDevMngr = nullptr;
+    UINT m_pD3DResetToken = 0;
     HANDLE m_hDevice = INVALID_HANDLE_VALUE;
 
-    IDirectXVideoDecoderService *m_pDXVADecoderService{ nullptr };
-    IDirectXVideoDecoder *m_pDecoder{ nullptr };
+    IDirectXVideoDecoderService *m_pDXVADecoderService = nullptr;
+    IDirectXVideoDecoder *m_pDecoder = nullptr;
     DXVA2_ConfigPictureDecode m_DXVAVideoDecoderConfig;
 
-    int m_NumSurfaces{ 0 };
-    std::array<d3d_surface_t, DXVA2_MAX_SURFACES> m_pSurfaces{};
-    std::uint64_t m_CurrentSurfaceAge{ 1U };
+    int m_NumSurfaces = 0;
+    d3d_surface_t m_pSurfaces[DXVA2_MAX_SURFACES];
+    uint64_t m_CurrentSurfaceAge = 1;
 
-    std::array<LPDIRECT3DSURFACE9, DXVA2_MAX_SURFACES> m_pRawSurface{};
+    LPDIRECT3DSURFACE9 m_pRawSurface[DXVA2_MAX_SURFACES];
 
-    BOOL m_bFailHWDecode{ FALSE };
-    // Set while the decoder is drained at the end of the stream.
-    BOOL m_bDraining{ FALSE };
-    // The native surface currently on screen. Held so a trailing decode cannot clear it.
-    IMediaSample *m_pPresentedSample{ nullptr };
-    IDirect3DSurface9 *m_pPresentedSurface{ nullptr };
+    BOOL m_bFailHWDecode = FALSE;
 
     LAVFrame *m_FrameQueue[DXVA2_QUEUE_SURFACES];
-    int m_FrameQueuePosition{ 0 };
+    int m_FrameQueuePosition = 0;
 
     AVPixelFormat m_DecoderPixelFormat = AV_PIX_FMT_NONE;
-    DWORD m_dwSurfaceWidth{ 0U };
-    DWORD m_dwSurfaceHeight{ 0U };
+    DWORD m_dwSurfaceWidth = 0;
+    DWORD m_dwSurfaceHeight = 0;
     D3DFORMAT m_eSurfaceFormat = D3DFMT_UNKNOWN;
-    DWORD m_dwVendorId{ 0U };
-    DWORD m_dwDeviceId{ 0U };
-    std::array<char, 512U> m_cDeviceName{0};
+    DWORD m_dwVendorId = 0;
+    DWORD m_dwDeviceId = 0;
+    char m_cDeviceName[512] = {0};
     GUID m_guidDecoderDevice = GUID_NULL;
     int m_DisplayDelay = DXVA2_QUEUE_SURFACES;
 
