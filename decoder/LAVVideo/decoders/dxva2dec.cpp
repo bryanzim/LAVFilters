@@ -1434,6 +1434,14 @@ HRESULT CDecDXVA2::CreateDXVA2Decoder(int nSurfaces, IDirect3DSurface9 **ppSurfa
     // and done with the device
     SafeRelease(&pDev);
 
+    // ColorFill is queued on the GPU. The first HEVC pictures can sample those
+    // surfaces before the fill finishes, and the resulting GOP stays corrupt
+    // until the decoder is created again.
+    if (m_NumSurfaces > 0)
+    {
+        WaitForGPU(ppSurfaces[0U]);
+    }
+
     DbgLog((LOG_TRACE, 10, L"-> Successfully created %d surfaces (%dx%d)", m_NumSurfaces, m_dwSurfaceWidth,
             m_dwSurfaceHeight));
 
