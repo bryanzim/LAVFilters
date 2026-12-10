@@ -235,16 +235,7 @@ HRESULT CLAVOutputPin::Active()
             CBaseDemuxer::CStreamList::ToStringW(m_pinType)));
     CAutoLock const cAutoLock(m_pLock);
 
-    if (m_Connected)
-    {
-        // Own the flush state before the thread runs. The thread used to clear
-        // it on startup, and a seek in that window delivered the first HEVC
-        // access unit around the flush. Playback then started mid-GOP and
-        // stayed corrupt until the player was opened again.
-        m_hrDeliver = S_OK;
-        m_fFlushing = false;
-        m_fFlushed = false;
-        m_eEndFlush.Set();
+    if (m_Connected) {
         Create();
     }
 
@@ -421,8 +412,22 @@ DWORD CLAVOutputPin::ThreadProc()
     std::string const name = "CLAVOutputPin " + std::string(CBaseDemuxer::CStreamList::ToString(m_pinType));
     SetThreadName(static_cast<DWORD>(-1), name.c_str());
 
-    // Flush state is published by Active() before this thread starts. Resetting
-    // it here races the seek that players issue while opening a file.
+    // The opening seek can flush before this thread runs. Clearing that flush
+    // delivers the first access unit outside it. HEVC open-GOP streams then
+    // decode RASL pictures that still reference frames which were never sent.
+    if (!m_fFlushing)
+    {
+        m_hrDeliver = S_OK;
+        m_fFlushed = false;
+        m_eEndFlush.Set();
+        // BeginFlush can land between the check and the signal. Put the pin
+        // back into that flush so the first access unit stays inside it.
+        if (m_fFlushing)
+        {
+            m_hrDeliver = S_FALSE;
+            m_eEndFlush.Reset();
+        }
+    }
     bool bFailFlush{ false };
 
     while (1)

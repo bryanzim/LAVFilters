@@ -1406,6 +1406,7 @@ HRESULT CLAVVideo::ReconnectOutput(int width, int height, AVRational ar, DXVA2_E
 
     HRESULT hr{ S_FALSE };
     BOOL bNeedReconnect{ FALSE };
+    BOOL bExtFormatOnly{ FALSE };
     int timeout{ 100 };
 
     DWORD dwAspectX = 0, dwAspectY = 0;
@@ -1520,11 +1521,18 @@ HRESULT CLAVVideo::ReconnectOutput(int width, int height, AVRational ar, DXVA2_E
             dwInterlacedFlags = vih2->dwInterlaceFlags;
         }
 
-        bNeedReconnect =
-            ((vih2->rcTarget.right != width) || (vih2->rcTarget.bottom != height) || (vih2->dwPictAspectRatioX != static_cast<DWORD>(num)) ||
-             (vih2->dwPictAspectRatioY != static_cast<DWORD>(den)) || ((std::abs)(vih2->AvgTimePerFrame - avgFrameDuration) > 10) ||
-             (m_bDXVAExtFormatSupport && vih2->dwControlFlags != dxvaExtFlags.value) ||
+        BOOL const bGeomChanged =
+            ((vih2->rcTarget.right != width) || (vih2->rcTarget.bottom != height) ||
+             (vih2->dwPictAspectRatioX != static_cast<DWORD>(num)) ||
+             (vih2->dwPictAspectRatioY != static_cast<DWORD>(den)) ||
+             ((std::abs)(vih2->AvgTimePerFrame - avgFrameDuration) > 10) ||
              (vih2->dwInterlaceFlags != dwInterlacedFlags));
+        BOOL const bExtFormatChanged =
+            (m_bDXVAExtFormatSupport && (vih2->dwControlFlags != dxvaExtFlags.value));
+        bNeedReconnect = (bGeomChanged || bExtFormatChanged);
+        // madVR ReceiveConnection on ExtFormat-only changes clears the queue to its
+        // empty color (pink on NVIDIA copy-back). Soft-update like native DXVA.
+        bExtFormatOnly = (bExtFormatChanged && !bGeomChanged && (m_bMadVR || m_bJRVR));
     }
 
     if (!bNeedReconnect && bDXVA)
@@ -1536,7 +1544,8 @@ HRESULT CLAVVideo::ReconnectOutput(int width, int height, AVRational ar, DXVA2_E
 
     if (bNeedReconnect)
     {
-        DbgLog((LOG_TRACE, 10, L"::ReconnectOutput(): Performing reconnect"));
+        DbgLog((LOG_TRACE, 10, L"::ReconnectOutput(): Performing reconnect%s",
+                bExtFormatOnly ? L" (ExtFormat soft-update)" : L""));
         BITMAPINFOHEADER *pBIH{ nullptr };
         if (mt.formattype == FORMAT_VideoInfo)
         {
@@ -1604,10 +1613,13 @@ HRESULT CLAVVideo::ReconnectOutput(int width, int height, AVRational ar, DXVA2_E
         }
 
         HRESULT const hrQA = m_pOutput->GetConnected()->QueryAccept(&mt);
-        if (bDXVA)
+        if (bDXVA || bExtFormatOnly)
         {
+            // Native DXVA and madVR ExtFormat-only updates: attach the new type to
+            // the next sample without ReceiveConnection (avoids the pink clear).
             m_bSendMediaType = TRUE;
             m_pOutput->SetMediaType(&mt);
+            hr = S_OK;
         }
         else
         {
@@ -1731,7 +1743,7 @@ HRESULT CLAVVideo::ReconnectOutput(int width, int height, AVRational ar, DXVA2_E
                 DbgLog((LOG_TRACE, 10, L"-> Receive Connection failed (hr: %x); QueryAccept: %x", hr, hrQA));
             }
         }
-        if (bNeedReconnect && !bDXVA) {
+        if (bNeedReconnect && !bDXVA && !bExtFormatOnly) {
             NotifyEvent(EC_VIDEO_SIZE_CHANGED, MAKELPARAM(width, height), 0);
         }
 
