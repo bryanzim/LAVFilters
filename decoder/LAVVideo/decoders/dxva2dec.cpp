@@ -1227,7 +1227,8 @@ HRESULT CDecDXVA2::CreateDXVA2Decoder(int nSurfaces, IDirect3DSurface9 **ppSurfa
         return E_FAIL;
     }
 
-    // get the device, for ColorFill() to init the surfaces in black
+    // ColorFill video-black (Y=16). Uninitialized NVIDIA decoder RTs are often Y=0,
+    // which copy-back presents as pink/magenta in madVR.
     IDirect3DDevice9 *pDev = nullptr;
     ppSurfaces[0]->GetDevice(&pDev);
 
@@ -1239,9 +1240,6 @@ HRESULT CDecDXVA2::CreateDXVA2Decoder(int nSurfaces, IDirect3DSurface9 **ppSurfa
         m_pSurfaces[i].used = false;
         m_pSurfaces[i].colorFill = false;
 
-        // Native: skip ColorFill — madVR may still be showing these targets.
-        // Copy-back: video black (Y=16), marked until a real decode. First file
-        // change rebuilds the decoder and used to flash NVIDIA's Y=0 pink once.
         if (pDev && !m_bNative)
         {
             pDev->ColorFill(ppSurfaces[i], nullptr, D3DCOLOR_XYUV(16, 128, 128));
@@ -1257,8 +1255,6 @@ HRESULT CDecDXVA2::CreateDXVA2Decoder(int nSurfaces, IDirect3DSurface9 **ppSurfa
                 WaitForGPU(m_pSurfaces[i].d3d);
         }
     }
-
-    // and done with the device
     SafeRelease(&pDev);
 
     DbgLog((LOG_TRACE, 10, L"-> Successfully created %d surfaces (%dx%d)", m_NumSurfaces, m_dwSurfaceWidth,
@@ -1701,13 +1697,8 @@ HRESULT CDecDXVA2::HandleDXVA2Frame(LAVFrame *pFrame)
 
 HRESULT CDecDXVA2::DeliverDXVA2Frame(LAVFrame *pFrame)
 {
-    IDirect3DSurface9 *pDeliverSurface = (IDirect3DSurface9 *)pFrame->data[3];
-    if (!m_bNative && SurfaceMarkedColorFill(pDeliverSurface))
-    {
-        DbgLog((LOG_TRACE, 10, L"::DeliverDXVA2Frame(): dropping marked ColorFill surface"));
-        HRESULT const hrRelease = ReleaseFrame(&pFrame);
-        return FAILED(hrRelease) ? hrRelease : S_OK;
-    }
+    // Never drop copy-back frames here. madVR exclusive clears to pink on flush; if we
+    // starve it of samples the whole display can stick pink (even after the player exits).
 
     if (m_bNative)
     {

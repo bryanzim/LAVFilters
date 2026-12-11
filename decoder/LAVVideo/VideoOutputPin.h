@@ -28,6 +28,8 @@ class CVideoOutputPin : public CTransformOutputPin
     virtual ~CVideoOutputPin();
 
     HRESULT InitAllocator(IMemAllocator **ppAlloc);
+    // Prefer LAV's allocator with madVR so skip-flush cannot deadlock GetBuffer.
+    HRESULT DecideAllocator(IMemInputPin *pPin, __deref_out IMemAllocator **ppAlloc) override;
 
   private:
     CLAVVideo *m_pFilter{ nullptr };

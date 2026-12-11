@@ -22,6 +22,7 @@
 #include "VideoOutputPin.h"
 
 #include "LAVVideo.h"
+#include "moreuuids.h"
 
 
 CVideoOutputPin::CVideoOutputPin(LPCTSTR pObjectName, CLAVVideo *pFilter, HRESULT *phr, LPCWSTR pName)
@@ -44,4 +45,47 @@ HRESULT CVideoOutputPin::InitAllocator(IMemAllocator **ppAlloc)
     }
 
     return hr;
+}
+
+HRESULT CVideoOutputPin::DecideAllocator(IMemInputPin *pPin, IMemAllocator **ppAlloc)
+{
+    CheckPointer(pPin, E_POINTER);
+    CheckPointer(ppAlloc, E_POINTER);
+    *ppAlloc = nullptr;
+
+    m_pFilter->RefreshMadVRFlags();
+
+    // Copy-back into madVR: if we use madVR's allocator, skip-flush leaves every
+    // sample outstanding and GetDeliveryBuffer deadlocks on seek. Our CMemAllocator
+    // returns buffers immediately; madVR copies on Receive.
+    if (m_pFilter->m_bMadVR || m_pFilter->m_bJRVR)
+    {
+        ALLOCATOR_PROPERTIES prop{};
+        pPin->GetAllocatorRequirements(&prop);
+        if (prop.cbAlign == 0)
+        {
+            prop.cbAlign = 1;
+        }
+
+        HRESULT hr = InitAllocator(ppAlloc);
+        if (SUCCEEDED(hr) && *ppAlloc)
+        {
+            hr = m_pFilter->DecideBufferSize(*ppAlloc, &prop);
+            if (SUCCEEDED(hr))
+            {
+                hr = pPin->NotifyAllocator(*ppAlloc, FALSE);
+                if (SUCCEEDED(hr))
+                {
+                    DbgLog((LOG_TRACE, 10, L"CVideoOutputPin::DecideAllocator(): Using LAV allocator for madVR"));
+                    return S_OK;
+                }
+            }
+            (*ppAlloc)->Release();
+            *ppAlloc = nullptr;
+        }
+        DbgLog((LOG_TRACE, 10,
+                L"CVideoOutputPin::DecideAllocator(): madVR rejected LAV allocator, falling back"));
+    }
+
+    return __super::DecideAllocator(pPin, ppAlloc);
 }

@@ -632,7 +632,19 @@ HRESULT CLAVVideo::DecideBufferSize(IMemAllocator *pAllocator, ALLOCATOR_PROPERT
 #ifdef DEBUG
     long const downstreamBuffers = pProperties->cBuffers;
 #endif
-    pProperties->cBuffers = min(max(pProperties->cBuffers, 2) + decoderBuffs, decoderBuffersMax);
+    long minBuffers = max(pProperties->cBuffers, 2) + decoderBuffs;
+    // Extra headroom when feeding madVR with our allocator under skip-flush.
+    if (m_bMadVR == static_cast<DWORD>(-1)) {
+        m_bMadVR = FilterInGraph(PINDIR_OUTPUT, CLSID_madVR);
+    }
+    if (m_bJRVR == static_cast<DWORD>(-1)) {
+        m_bJRVR = !m_bMadVR && FilterInGraph(PINDIR_OUTPUT, CLSID_JRVR);
+    }
+    if (m_bMadVR || m_bJRVR)
+    {
+        minBuffers = max(minBuffers, 16L);
+    }
+    pProperties->cBuffers = min(minBuffers, decoderBuffersMax);
     pProperties->cbBuffer = pBIH ? pBIH->biSizeImage : 3110400;
     pProperties->cbAlign = 1;
     pProperties->cbPrefix = 0;
@@ -710,7 +722,6 @@ HRESULT CLAVVideo::CreateDecoder(const CMediaType *pmt)
     // A renderer that rewrites dwControlFlags can disable ExtFormat for the current
     // connection. Re-enable on each new input so the next file can renegotiate color/HDR.
     m_bDXVAExtFormatSupport = TRUE;
-    m_bPendingMadVRColorReceiveConnection = FALSE;
 
     AVCodecID const codec = FindCodecId(pmt);
     if (codec == AV_CODEC_ID_NONE)
@@ -943,6 +954,18 @@ HRESULT CLAVVideo::CheckDirectMode()
         bDirect = FALSE;
     }
 
+    // madVR exclusive clears pink on flush; a software still is required to cover it.
+    // Direct copy-back makes still capture fragile — keep a real software frame.
+    if (m_bMadVR == static_cast<DWORD>(-1)) {
+        m_bMadVR = FilterInGraph(PINDIR_OUTPUT, CLSID_madVR);
+    }
+    if (m_bJRVR == static_cast<DWORD>(-1)) {
+        m_bJRVR = !m_bMadVR && FilterInGraph(PINDIR_OUTPUT, CLSID_JRVR);
+    }
+    if (m_bMadVR || m_bJRVR) {
+        bDirect = FALSE;
+    }
+
     m_Decoder.SetDirectOutput(bDirect);
 
     return S_OK;
@@ -1018,38 +1041,96 @@ HRESULT CLAVVideo::EndOfSegment()
     return S_OK;
 }
 
+void CLAVVideo::RefreshMadVRFlags()
+{
+    // Prefer the directly connected filter — FilterInGraph can miss during reconnect.
+    m_bMadVR = FALSE;
+    m_bJRVR = FALSE;
+    if (m_pOutput && m_pOutput->IsConnected())
+    {
+        IPin *pConnected = m_pOutput->GetConnected();
+        IBaseFilter *pFilter = pConnected ? GetFilterFromPin(pConnected) : nullptr;
+        CLSID guidFilter = GUID_NULL;
+        if (pFilter && SUCCEEDED(pFilter->GetClassID(&guidFilter)))
+        {
+            if (guidFilter == CLSID_madVR)
+            {
+                m_bMadVR = TRUE;
+            }
+            else if (guidFilter == CLSID_JRVR)
+            {
+                m_bJRVR = TRUE;
+            }
+        }
+        SafeRelease(&pFilter);
+    }
+    if (!m_bMadVR && !m_bJRVR)
+    {
+        m_bMadVR = FilterInGraph(PINDIR_OUTPUT, CLSID_madVR);
+        m_bJRVR = !m_bMadVR && FilterInGraph(PINDIR_OUTPUT, CLSID_JRVR);
+    }
+}
+
 HRESULT CLAVVideo::BeginFlush()
 {
     DbgLog((LOG_TRACE, 1, L"::BeginFlush"));
-    m_bPendingMadVRColorReceiveConnection = FALSE;
     m_bFlushing = TRUE;
 
     if (m_pCCOutputPin) {
         m_pCCOutputPin->DeliverBeginFlush();
     }
 
+    // Always flush madVR. Skipping DeliverBeginFlush avoids a brief empty-overlay
+    // flash but deadlocks seek (madVR keeps outstanding samples).
     return __super::BeginFlush();
 }
 
 HRESULT CLAVVideo::EndFlush()
 {
     DbgLog((LOG_TRACE, 1, L"::EndFlush"));
-    CAutoLock const cAutoLock(&m_csReceive);
-
-    ReleaseLastSequenceFrame();
-
-    if (m_dwDecodeFlags & LAV_VIDEO_DEC_FLAG_DVD)
+    BOOL bRedrawMadVRStill{ FALSE };
+    HRESULT hr{ S_OK };
     {
-        PerformFlush();
+        CAutoLock const cAutoLock(&m_csReceive);
+
+        RefreshMadVRFlags();
+
+        // Keep a software still across NewSegment/PerformFlush so we can refill
+        // madVR's present queue after the pin flush clears it.
+        BOOL const bMadVRStill =
+            (m_bMadVR || m_bJRVR) && m_pLastSequenceFrame &&
+            (m_pLastSequenceFrame->format != LAVPixFmt_DXVA2) &&
+            (m_pLastSequenceFrame->format != LAVPixFmt_D3D11);
+        if (!bMadVRStill)
+        {
+            ReleaseLastSequenceFrame();
+        }
+        else
+        {
+            m_bPendingMadVRStillRedraw = TRUE;
+            bRedrawMadVRStill = TRUE;
+        }
+
+        if (m_dwDecodeFlags & LAV_VIDEO_DEC_FLAG_DVD)
+        {
+            PerformFlush();
+        }
+
+        m_bFlushing = FALSE;
+        hr = __super::EndFlush();
+
+        if (m_pCCOutputPin) {
+            m_pCCOutputPin->DeliverEndFlush();
+        }
     }
 
-    HRESULT const hr = __super::EndFlush();
-
-    if (m_pCCOutputPin) {
-        m_pCCOutputPin->DeliverEndFlush();
+    if (bRedrawMadVRStill)
+    {
+        DbgLog((LOG_TRACE, 10, L"::EndFlush(): Refilling madVR present queue with stills"));
+        RedrawStillImage();
+        RedrawStillImage();
+        RedrawStillImage();
     }
-    m_bFlushing = FALSE;
-
     return hr;
 }
 
@@ -1076,7 +1157,24 @@ HRESULT CLAVVideo::PerformFlush()
 {
     CAutoLock const cAutoLock(&m_csReceive);
 
-    ReleaseLastSequenceFrame();
+    if (m_bMadVR == static_cast<DWORD>(-1)) {
+        m_bMadVR = FilterInGraph(PINDIR_OUTPUT, CLSID_madVR);
+    }
+    if (m_bJRVR == static_cast<DWORD>(-1)) {
+        m_bJRVR = !m_bMadVR && FilterInGraph(PINDIR_OUTPUT, CLSID_JRVR);
+    }
+
+    // NewSegment/DVD flush used to drop the software still that EndFlush needs to
+    // cover madVR exclusive pink on playlist switches.
+    BOOL const bKeepMadVRStill =
+        (m_bMadVR || m_bJRVR) && m_pLastSequenceFrame &&
+        (m_pLastSequenceFrame->format != LAVPixFmt_DXVA2) &&
+        (m_pLastSequenceFrame->format != LAVPixFmt_D3D11);
+    if (!bKeepMadVRStill)
+    {
+        ReleaseLastSequenceFrame();
+    }
+
     m_Decoder.Flush();
 
     m_bInDVDMenu = FALSE;
@@ -1095,6 +1193,7 @@ HRESULT CLAVVideo::PerformFlush()
 HRESULT CLAVVideo::NewSegment(REFERENCE_TIME tStart, REFERENCE_TIME tStop, double dRate)
 {
     DbgLog((LOG_TRACE, 1, L"::NewSegment - %I64d / %I64d", tStart, tStop));
+    m_rtMadVRStillClock = (tStart > 0) ? tStart : 0;
 
     PerformFlush();
 
@@ -1161,6 +1260,10 @@ HRESULT CLAVVideo::BreakConnect(PIN_DIRECTION dir)
         m_bMadVR = static_cast<DWORD>(-1);
         m_bJRVR = static_cast<DWORD>(-1);
         m_bOverlayMixer = static_cast<DWORD>(-1);
+        m_bMadVRExclusiveColorReady = FALSE;
+        m_bMadVRColorArmed = FALSE;
+        m_madVRArmedColor = {};
+        m_bMadVRSampleOnlyColor = FALSE;
     }
     return __super::BreakConnect(dir);
 }
@@ -1308,10 +1411,7 @@ STDMETHODIMP CLAVVideo::Stop()
         m_bFlushing = TRUE;
     }
 
-    // actually perform the stop
     HRESULT const hr = __super::Stop();
-
-    // unblock delivery again, if we continue receiving frames
     m_bFlushing = FALSE;
     return hr;
 }
@@ -1374,8 +1474,22 @@ HRESULT CLAVVideo::GetDeliveryBuffer(IMediaSample **ppOut, int width, int height
             VIDEOINFOHEADER2 *vih2New = reinterpret_cast<VIDEOINFOHEADER2 *>(pmt->pbFormat);
             if ((vih2Current->dwControlFlags) && (vih2Current->dwControlFlags != vih2New->dwControlFlags))
             {
-                m_bDXVAExtFormatSupport = FALSE;
-                DbgLog((LOG_TRACE, 10, L"-> Disabled DXVA2ExtFormat Support, because renderer changed our value."));
+                // madVR often rewrites ExtFormat on the allocator sample. Adopting that
+                // and disabling ExtFormat left exclusive/fullscreen washed out after
+                // soft-updates. Keep our colorimetry on the pin for madVR/JRVR.
+                if (m_bMadVR || m_bJRVR)
+                {
+                    vih2New->dwControlFlags = vih2Current->dwControlFlags;
+                    m_bSendMediaType = TRUE;
+                    DbgLog((LOG_TRACE, 10,
+                            L"-> Preserved ExtFormat on pin; madVR rewrote allocator sample flags."));
+                }
+                else
+                {
+                    m_bDXVAExtFormatSupport = FALSE;
+                    DbgLog((LOG_TRACE, 10,
+                            L"-> Disabled DXVA2ExtFormat Support, because renderer changed our value."));
+                }
             }
         }
 
@@ -1409,6 +1523,7 @@ HRESULT CLAVVideo::ReconnectOutput(int width, int height, AVRational ar, DXVA2_E
     HRESULT hr{ S_FALSE };
     BOOL bNeedReconnect{ FALSE };
     BOOL bExtFormatOnly{ FALSE };
+    BOOL bSampleOnlyColor{ FALSE };
     int timeout{ 100 };
 
     DWORD dwAspectX = 0, dwAspectY = 0;
@@ -1484,6 +1599,8 @@ HRESULT CLAVVideo::ReconnectOutput(int width, int height, AVRational ar, DXVA2_E
 
         bNeedReconnect = ((vih->rcTarget.right != width) || (vih->rcTarget.bottom != height) ||
                           ((std::abs)(vih->AvgTimePerFrame - avgFrameDuration) > 10));
+        // VIH has no ExtFormat; soft-update madVR geometry-only reconnects.
+        bExtFormatOnly = (bNeedReconnect && !bDXVA && (m_bMadVR || m_bJRVR));
     }
     else if (mt.formattype == FORMAT_VideoInfo2)
     {
@@ -1531,28 +1648,32 @@ HRESULT CLAVVideo::ReconnectOutput(int width, int height, AVRational ar, DXVA2_E
              (vih2->dwInterlaceFlags != dwInterlacedFlags));
         BOOL const bExtFormatChanged =
             (m_bDXVAExtFormatSupport && (vih2->dwControlFlags != dxvaExtFlags.value));
-        bNeedReconnect = (bGeomChanged || bExtFormatChanged);
-        // Soft-update all ExtFormat-only changes for madVR/JRVR (avoids the pink
-        // NVIDIA copy-back clear). Colorimetry still needs a real ReceiveConnection
-        // for exclusive/fullscreen; defer that until the filled sample is ready to
-        // Deliver so the clear is covered immediately.
-        if (bExtFormatChanged && !bGeomChanged && (m_bMadVR || m_bJRVR))
+
+        // madVR: pin soft ExtFormat washes CMS; ReceiveConnection pinks the overlay.
+        // Arm colorimetry once on the sample MediaType, then freeze it. Geometry
+        // soft-updates must not rewrite ExtFormat on the pin.
+        if (!bDXVA && (m_bMadVR || m_bJRVR))
         {
-            bExtFormatOnly = TRUE;
-            if (!bDXVA)
+            BOOL const bNeedInitialArm =
+                !m_bMadVRColorArmed && ((dxvaExtFlags.value & AMCONTROL_COLORINFO_PRESENT) != 0);
+            if (bNeedInitialArm)
             {
-                DXVA2_ExtendedFormat curExt{};
-                curExt.value = vih2->dwControlFlags;
-                BOOL const bColorimetryChanged =
-                    (curExt.NominalRange != dxvaExtFlags.NominalRange) ||
-                    (curExt.VideoTransferMatrix != dxvaExtFlags.VideoTransferMatrix) ||
-                    (curExt.VideoPrimaries != dxvaExtFlags.VideoPrimaries) ||
-                    (curExt.VideoTransferFunction != dxvaExtFlags.VideoTransferFunction);
-                if (bColorimetryChanged)
-                {
-                    m_bPendingMadVRColorReceiveConnection = TRUE;
-                }
+                bNeedReconnect = TRUE;
+                bSampleOnlyColor = TRUE;
             }
+            else if (bGeomChanged)
+            {
+                bNeedReconnect = TRUE;
+                bExtFormatOnly = TRUE;
+            }
+            else
+            {
+                bNeedReconnect = FALSE;
+            }
+        }
+        else
+        {
+            bNeedReconnect = (bGeomChanged || bExtFormatChanged);
         }
     }
 
@@ -1566,7 +1687,8 @@ HRESULT CLAVVideo::ReconnectOutput(int width, int height, AVRational ar, DXVA2_E
     if (bNeedReconnect)
     {
         DbgLog((LOG_TRACE, 10, L"::ReconnectOutput(): Performing reconnect%s",
-                bExtFormatOnly ? L" (ExtFormat soft-update)" : L""));
+                bSampleOnlyColor ? L" (madVR sample-only ExtFormat)"
+                                 : (bExtFormatOnly ? L" (madVR soft-update)" : L"")));
         BITMAPINFOHEADER *pBIH{ nullptr };
         if (mt.formattype == FORMAT_VideoInfo)
         {
@@ -1610,7 +1732,11 @@ HRESULT CLAVVideo::ReconnectOutput(int width, int height, AVRational ar, DXVA2_E
 
             vih2->AvgTimePerFrame = avgFrameDuration;
             vih2->dwInterlaceFlags = dwInterlacedFlags;
-            if (m_bDXVAExtFormatSupport) {
+            // Soft geometry for madVR must not rewrite ExtFormat — that washes CMS.
+            // Sample-only color does write ExtFormat into the stashed MT for the sample.
+            if (m_bDXVAExtFormatSupport &&
+                (!(bExtFormatOnly && (m_bMadVR || m_bJRVR)) || bSampleOnlyColor))
+            {
                 vih2->dwControlFlags = dxvaExtFlags.value;
             }
 
@@ -1634,9 +1760,20 @@ HRESULT CLAVVideo::ReconnectOutput(int width, int height, AVRational ar, DXVA2_E
         }
 
         HRESULT const hrQA = m_pOutput->GetConnected()->QueryAccept(&mt);
-        if (bDXVA || bExtFormatOnly)
+        if (bSampleOnlyColor)
         {
-            // Native DXVA and madVR ExtFormat-only updates: attach the new type to
+            // Attach ExtFormat on samples only — do not touch the pin connection.
+            m_mtPendingMadVRColor = mt;
+            m_bSendMediaType = TRUE;
+            m_bMadVRSampleOnlyColor = TRUE;
+            m_bMadVRColorArmed = TRUE;
+            m_bMadVRExclusiveColorReady = TRUE;
+            m_madVRArmedColor.value = dxvaExtFlags.value;
+            hr = S_OK;
+        }
+        else if (bDXVA || bExtFormatOnly)
+        {
+            // Native DXVA and madVR geometry soft-updates: attach the new type to
             // the next sample without ReceiveConnection (avoids the pink clear).
             m_bSendMediaType = TRUE;
             m_pOutput->SetMediaType(&mt);
@@ -1685,9 +1822,18 @@ HRESULT CLAVVideo::ReconnectOutput(int width, int height, AVRational ar, DXVA2_E
                             VIDEOINFOHEADER2 *vih2New = reinterpret_cast<VIDEOINFOHEADER2 *>(newmt.pbFormat);
                             if (dxvaExtFlags.value && (dxvaExtFlags.value != vih2New->dwControlFlags))
                             {
-                                m_bDXVAExtFormatSupport = FALSE;
-                                DbgLog((LOG_TRACE, 10,
-                                        L"-> Disabled DXVA2ExtFormat Support, because renderer changed our value."));
+                                if (m_bMadVR || m_bJRVR)
+                                {
+                                    vih2New->dwControlFlags = dxvaExtFlags.value;
+                                    DbgLog((LOG_TRACE, 10,
+                                            L"-> Preserved ExtFormat after madVR rewrite on ReceiveConnection."));
+                                }
+                                else
+                                {
+                                    m_bDXVAExtFormatSupport = FALSE;
+                                    DbgLog((LOG_TRACE, 10,
+                                            L"-> Disabled DXVA2ExtFormat Support, because renderer changed our value."));
+                                }
                             }
                         }
                         DeleteMediaType(pmt);
@@ -1764,7 +1910,7 @@ HRESULT CLAVVideo::ReconnectOutput(int width, int height, AVRational ar, DXVA2_E
                 DbgLog((LOG_TRACE, 10, L"-> Receive Connection failed (hr: %x); QueryAccept: %x", hr, hrQA));
             }
         }
-        if (bNeedReconnect && !bDXVA && !bExtFormatOnly) {
+        if (bNeedReconnect && !bDXVA && !bExtFormatOnly && !bSampleOnlyColor) {
             NotifyEvent(EC_VIDEO_SIZE_CHANGED, MAKELPARAM(width, height), 0);
         }
 
@@ -2118,13 +2264,33 @@ HRESULT CLAVVideo::DeliverToRenderer(LAVFrame *pFrame)
         return S_FALSE;
     }
 
+    // Post-flush still retry. Receive already holds m_csReceive (non-recursive).
+    // Keep retrying until a cover actually delivers — clearing on failure left the
+    // overlay empty (pink) until the next decoded frame.
+    if (m_bPendingMadVRStillRedraw && !(pFrame->flags & LAV_FRAME_FLAG_REDRAW))
+    {
+        if (RedrawStillImageHoldingReceiveLock() == S_OK)
+        {
+            m_bPendingMadVRStillRedraw = FALSE;
+        }
+    }
+
     if (!(pFrame->flags & LAV_FRAME_FLAG_REDRAW))
     {
-        // Release the old End-of-Sequence frame, this ensures any "normal" frame will clear the stored EOS frame
+        // Keep a software still for madVR so EndFlush can cover the pink empty queue.
+        // Also keep EOS/DVD-menu stills as before.
         if ((pFrame->format != LAVPixFmt_DXVA2) && (pFrame->format != LAVPixFmt_D3D11))
         {
+            if (m_bMadVR == static_cast<DWORD>(-1)) {
+                m_bMadVR = FilterInGraph(PINDIR_OUTPUT, CLSID_madVR);
+            }
+            if (m_bJRVR == static_cast<DWORD>(-1)) {
+                m_bJRVR = !m_bMadVR && FilterInGraph(PINDIR_OUTPUT, CLSID_JRVR);
+            }
+            BOOL const bKeepStill =
+                m_bMadVR || m_bJRVR || (pFrame->flags & LAV_FRAME_FLAG_END_OF_SEQUENCE) || m_bInDVDMenu;
             ReleaseFrame(&m_pLastSequenceFrame);
-            if ((pFrame->flags & LAV_FRAME_FLAG_END_OF_SEQUENCE || m_bInDVDMenu))
+            if (bKeepStill)
             {
                 if (pFrame->direct)
                 {
@@ -2504,82 +2670,16 @@ HRESULT CLAVVideo::DeliverToRenderer(LAVFrame *pFrame)
     BOOL bSizeChanged{ FALSE };
     if (m_bSendMediaType)
     {
-        AM_MEDIA_TYPE *sendmt = CreateMediaType(&mt);
+        CMediaType const &mtSend = m_bMadVRSampleOnlyColor ? m_mtPendingMadVRColor : mt;
+        AM_MEDIA_TYPE *sendmt = CreateMediaType(&mtSend);
         pSampleOut->SetMediaType(sendmt);
         DeleteMediaType(sendmt);
         m_bSendMediaType = FALSE;
+        m_bMadVRSampleOnlyColor = FALSE;
         if ((pFrame->format == LAVPixFmt_DXVA2) || (pFrame->format == LAVPixFmt_D3D11)) {
             bSizeChanged = TRUE;
         }
     }
-
-    // Copy-back: push colorimetry via ReceiveConnection only once the sample is
-    // filled, then Deliver immediately so madVR does not sit on its empty/pink clear.
-    // Snapshot pixels first — ReceiveConnection may recreate the allocator.
-    if (m_bPendingMadVRColorReceiveConnection && m_pOutput->IsConnected() &&
-        (pFrame->format != LAVPixFmt_DXVA2) && (pFrame->format != LAVPixFmt_D3D11) && pDataOut)
-    {
-        m_bPendingMadVRColorReceiveConnection = FALSE;
-        LONG const cbImage = static_cast<LONG>(pBIH->biSizeImage);
-        BYTE *imageCopy{ nullptr };
-        if (cbImage > 0)
-        {
-            imageCopy = new (std::nothrow) BYTE[static_cast<std::size_t>(cbImage)];
-            if (imageCopy)
-            {
-                std::memcpy(imageCopy, pDataOut, static_cast<std::size_t>(cbImage));
-            }
-        }
-
-        CMediaType const mtColor = m_pOutput->CurrentMediaType();
-        HRESULT const hrColor = m_pOutput->GetConnected()->ReceiveConnection(m_pOutput, &mtColor);
-        DbgLog((LOG_TRACE, 10, L"::Decode(): Deferred madVR colorimetry ReceiveConnection: %x", hrColor));
-        if (SUCCEEDED(hrColor) && imageCopy)
-        {
-            m_pOutput->SetMediaType(&mtColor);
-            IMediaSample *pNewSample{ nullptr };
-            BYTE *pNewData{ nullptr };
-            if (SUCCEEDED(m_pOutput->GetDeliveryBuffer(&pNewSample, nullptr, nullptr, 0)) && pNewSample &&
-                SUCCEEDED(pNewSample->GetPointer(&pNewData)) && pNewData)
-            {
-                LONG const cbNew = static_cast<LONG>(pNewSample->GetSize());
-                LONG const cbCopy = (cbImage < cbNew) ? cbImage : cbNew;
-                std::memcpy(pNewData, imageCopy, static_cast<std::size_t>(cbCopy));
-                SafeRelease(&pSampleOut);
-                pSampleOut = pNewSample;
-                pDataOut = pNewData;
-                pBIH = nullptr;
-                videoFormatTypeHandler(m_pOutput->CurrentMediaType().Format(),
-                                       m_pOutput->CurrentMediaType().FormatType(), &pBIH);
-                AM_MEDIA_TYPE *sendmt = CreateMediaType(&m_pOutput->CurrentMediaType());
-                pSampleOut->SetMediaType(sendmt);
-                DeleteMediaType(sendmt);
-
-                if (pFrame->side_data_count)
-                {
-                    IMediaSideData *pMediaSideData{ nullptr };
-                    if (SUCCEEDED(pSampleOut->QueryInterface(&pMediaSideData)))
-                    {
-                        for (int i{ 0 }; i < pFrame->side_data_count; ++i)
-                        {
-                            if (pFrame->side_data[i].guidType != IID_MediaSideDataEIA608CC)
-                            {
-                                pMediaSideData->SetSideData(pFrame->side_data[i].guidType, pFrame->side_data[i].data,
-                                                            pFrame->side_data[i].size);
-                            }
-                        }
-                        SafeRelease(&pMediaSideData);
-                    }
-                }
-            }
-            else
-            {
-                SafeRelease(&pNewSample);
-            }
-        }
-        delete[] imageCopy;
-    }
-
     // Handle DVD playback rate..
     if (GetDecodeFlags() & LAV_VIDEO_DEC_FLAG_DVD)
     {
@@ -2614,9 +2714,13 @@ HRESULT CLAVVideo::DeliverToRenderer(LAVFrame *pFrame)
     {
         DbgLog((LOG_ERROR, 10, L"::Decode(): Deliver failed with hr: %x", hr));
         m_hrDeliver = hr;
+        if (m_bMadVR || m_bJRVR)
+        {
+            RedrawStillImageHoldingReceiveLock();
+        }
     }
 
-    if (bSizeChanged) {
+    if (bSizeChanged && pBIH) {
         NotifyEvent(EC_VIDEO_SIZE_CHANGED, MAKELPARAM(pBIH->biWidth, (std::abs)(pBIH->biHeight)), 0);
     }
 
@@ -2658,76 +2762,50 @@ HRESULT CLAVVideo::RedrawStillImage()
         OAFilterState state = State_Stopped;
         pMC->GetState(0, &state);
         SafeRelease(&pMC);
-        if (state != State_Running)
+        // File switches can briefly pause; still allow a cover frame then.
+        if ((state != State_Running) && (state != State_Paused))
         {
             DbgLog((LOG_TRACE, 10, L"CLAVVideo::RedrawStillImage(): Redraw ignored, graph is not running."));
             return S_FALSE;
         }
     }
 
-    if (m_pLastSequenceFrame)
+    CAutoLock const lock(&m_csReceive);
+    return RedrawStillImageHoldingReceiveLock();
+}
+
+HRESULT CLAVVideo::RedrawStillImageHoldingReceiveLock()
+{
+    if (!m_pLastSequenceFrame || (m_pLastSequenceFrame->format == LAVPixFmt_DXVA2) ||
+        (m_pLastSequenceFrame->format == LAVPixFmt_D3D11))
     {
-        CAutoLock const lock(&m_csReceive);
-        // Since a delivery call can clear the stored sequence frame, we need a second check here
-        // Because only after we obtained the receive lock, we are in charge..
-        if (!m_pLastSequenceFrame) { return S_FALSE; }
-
-        DbgLog((LOG_TRACE, 10, L"CLAVVideo::RedrawStillImage(): Redrawing still image"));
-
-        if (m_pLastSequenceFrame->format == LAVPixFmt_DXVA2)
-        {
-            LAVFrame *pFrame{ nullptr };
-            HRESULT hr = AllocateFrame(&pFrame);
-            if (FAILED(hr)) {
-                return hr;
-            }
-
-            *pFrame = *m_pLastSequenceFrame;
-            hr = GetD3DBuffer(pFrame);
-            if (SUCCEEDED(hr))
-            {
-                IMediaSample *pSample = reinterpret_cast<IMediaSample *>(pFrame->data[0U]);
-                IDirect3DSurface9 *pSurface = reinterpret_cast<IDirect3DSurface9 *>(pFrame->data[3U]);
-
-                pSample->SetTime(&m_pLastSequenceFrame->rtStart, &m_pLastSequenceFrame->rtStop);
-
-                IDirect3DDevice9 *pDevice{ nullptr };
-                if (SUCCEEDED(pSurface->GetDevice(&pDevice)))
-                {
-                    hr = pDevice->StretchRect(reinterpret_cast<IDirect3DSurface9 *>(m_pLastSequenceFrame->data[3U]), nullptr, pSurface,
-                                              nullptr, D3DTEXF_NONE);
-                    if (SUCCEEDED(hr))
-                    {
-                        pFrame->flags |= LAV_FRAME_FLAG_REDRAW | LAV_FRAME_FLAG_BUFFER_MODIFY;
-                        hr = Deliver(pFrame);
-                    }
-                    SafeRelease(&pDevice);
-                }
-
-                SafeRelease(&pSurface);
-                SafeRelease(&pSample);
-            }
-            return hr;
-        }
-        else if (m_pLastSequenceFrame->format == LAVPixFmt_D3D11)
-        {
-            // TODO D3D11
-        }
-        else
-        {
-            LAVFrame *pFrame{ nullptr };
-            HRESULT const hr = CopyLAVFrame(m_pLastSequenceFrame, &pFrame);
-            if (FAILED(hr)) {
-                return hr;
-            }
-
-            pFrame->flags |= LAV_FRAME_FLAG_REDRAW;
-            return Deliver(pFrame);
-        }
         return S_FALSE;
     }
 
-    return S_FALSE;
+    DbgLog((LOG_TRACE, 10, L"CLAVVideo::RedrawStillImage(): Redrawing still image"));
+
+    REFERENCE_TIME dur = m_pLastSequenceFrame->avgFrameDuration;
+    if ((!dur) || (dur == AV_NOPTS_VALUE)) {
+        dur = m_rtAvgTimePerFrame;
+    }
+    if ((!dur) || (dur == AV_NOPTS_VALUE)) {
+        dur = 417083; // ~24fps
+    }
+    // Unique timestamps so madVR does not drop repeated post-flush covers.
+    m_rtMadVRStillClock += dur;
+    REFERENCE_TIME rtStart = m_rtMadVRStillClock;
+    REFERENCE_TIME rtStop = m_rtMadVRStillClock + dur;
+
+    LAVFrame *pFrame{ nullptr };
+    HRESULT const hr = CopyLAVFrame(m_pLastSequenceFrame, &pFrame);
+    if (FAILED(hr)) {
+        return hr;
+    }
+
+    pFrame->rtStart = rtStart;
+    pFrame->rtStop = rtStop;
+    pFrame->flags |= LAV_FRAME_FLAG_REDRAW;
+    return Deliver(pFrame);
 }
 
 HRESULT CLAVVideo::SetFrameFlags(IMediaSample *pMS, LAVFrame *pFrame)
