@@ -165,6 +165,8 @@ class __declspec(uuid("EE30215D-164F-4A92-A4EB-9D4C13390F9F")) CLAVVideo
     HRESULT EndFlush();
     HRESULT NewSegment(REFERENCE_TIME tStart, REFERENCE_TIME tStop, double dRate);
     HRESULT Receive(IMediaSample *pIn);
+    // Caller must already hold m_csReceive (non-recursive).
+    HRESULT RedrawStillImageHoldingReceiveLock();
 
     HRESULT CheckConnect(PIN_DIRECTION dir, IPin *pPin);
     HRESULT BreakConnect(PIN_DIRECTION dir);
@@ -263,6 +265,8 @@ class __declspec(uuid("EE30215D-164F-4A92-A4EB-9D4C13390F9F")) CLAVVideo
 
     HRESULT PerformFlush();
     HRESULT ReleaseLastSequenceFrame();
+    // Always re-probe downstream (cached FALSE after a premature check skips madVR paths).
+    void RefreshMadVRFlags();
 
     HRESULT GetD3DBuffer(LAVFrame *pFrame);
     HRESULT RedrawStillImage();
@@ -287,8 +291,14 @@ class __declspec(uuid("EE30215D-164F-4A92-A4EB-9D4C13390F9F")) CLAVVideo
 
     BOOL m_bForceInputAR{ FALSE };
     BOOL m_bSendMediaType{ FALSE };
-    // Soft-updated colorimetry for madVR copy-back; ReceiveConnection before Deliver.
-    BOOL m_bPendingMadVRColorReceiveConnection{ FALSE };
+    // Stashed ExtFormat MT for sample-only madVR color updates (no pin/RC).
+    BOOL m_bMadVRSampleOnlyColor{ FALSE };
+    CMediaType m_mtPendingMadVRColor;
+    BOOL m_bMadVRExclusiveColorReady{ FALSE };
+    BOOL m_bMadVRColorArmed{ FALSE };
+    DXVA2_ExtendedFormat m_madVRArmedColor{};
+    BOOL m_bPendingMadVRStillRedraw{ FALSE };
+    REFERENCE_TIME m_rtMadVRStillClock{ 0 };
     BOOL m_bFlushing{ FALSE };
     BOOL m_bForceFormatNegotiation{ FALSE };
 
