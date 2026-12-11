@@ -287,6 +287,8 @@ class __declspec(uuid("EE30215D-164F-4A92-A4EB-9D4C13390F9F")) CLAVVideo
 
     BOOL m_bForceInputAR{ FALSE };
     BOOL m_bSendMediaType{ FALSE };
+    // Soft-updated colorimetry for madVR copy-back; ReceiveConnection before Deliver.
+    BOOL m_bPendingMadVRColorReceiveConnection{ FALSE };
     BOOL m_bFlushing{ FALSE };
     BOOL m_bForceFormatNegotiation{ FALSE };
 

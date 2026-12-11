@@ -710,6 +710,7 @@ HRESULT CLAVVideo::CreateDecoder(const CMediaType *pmt)
     // A renderer that rewrites dwControlFlags can disable ExtFormat for the current
     // connection. Re-enable on each new input so the next file can renegotiate color/HDR.
     m_bDXVAExtFormatSupport = TRUE;
+    m_bPendingMadVRColorReceiveConnection = FALSE;
 
     AVCodecID const codec = FindCodecId(pmt);
     if (codec == AV_CODEC_ID_NONE)
@@ -1020,6 +1021,7 @@ HRESULT CLAVVideo::EndOfSegment()
 HRESULT CLAVVideo::BeginFlush()
 {
     DbgLog((LOG_TRACE, 1, L"::BeginFlush"));
+    m_bPendingMadVRColorReceiveConnection = FALSE;
     m_bFlushing = TRUE;
 
     if (m_pCCOutputPin) {
@@ -1530,9 +1532,28 @@ HRESULT CLAVVideo::ReconnectOutput(int width, int height, AVRational ar, DXVA2_E
         BOOL const bExtFormatChanged =
             (m_bDXVAExtFormatSupport && (vih2->dwControlFlags != dxvaExtFlags.value));
         bNeedReconnect = (bGeomChanged || bExtFormatChanged);
-        // madVR ReceiveConnection on ExtFormat-only changes clears the queue to its
-        // empty color (pink on NVIDIA copy-back). Soft-update like native DXVA.
-        bExtFormatOnly = (bExtFormatChanged && !bGeomChanged && (m_bMadVR || m_bJRVR));
+        // Soft-update all ExtFormat-only changes for madVR/JRVR (avoids the pink
+        // NVIDIA copy-back clear). Colorimetry still needs a real ReceiveConnection
+        // for exclusive/fullscreen; defer that until the filled sample is ready to
+        // Deliver so the clear is covered immediately.
+        if (bExtFormatChanged && !bGeomChanged && (m_bMadVR || m_bJRVR))
+        {
+            bExtFormatOnly = TRUE;
+            if (!bDXVA)
+            {
+                DXVA2_ExtendedFormat curExt{};
+                curExt.value = vih2->dwControlFlags;
+                BOOL const bColorimetryChanged =
+                    (curExt.NominalRange != dxvaExtFlags.NominalRange) ||
+                    (curExt.VideoTransferMatrix != dxvaExtFlags.VideoTransferMatrix) ||
+                    (curExt.VideoPrimaries != dxvaExtFlags.VideoPrimaries) ||
+                    (curExt.VideoTransferFunction != dxvaExtFlags.VideoTransferFunction);
+                if (bColorimetryChanged)
+                {
+                    m_bPendingMadVRColorReceiveConnection = TRUE;
+                }
+            }
+        }
     }
 
     if (!bNeedReconnect && bDXVA)
@@ -2490,6 +2511,73 @@ HRESULT CLAVVideo::DeliverToRenderer(LAVFrame *pFrame)
         if ((pFrame->format == LAVPixFmt_DXVA2) || (pFrame->format == LAVPixFmt_D3D11)) {
             bSizeChanged = TRUE;
         }
+    }
+
+    // Copy-back: push colorimetry via ReceiveConnection only once the sample is
+    // filled, then Deliver immediately so madVR does not sit on its empty/pink clear.
+    // Snapshot pixels first — ReceiveConnection may recreate the allocator.
+    if (m_bPendingMadVRColorReceiveConnection && m_pOutput->IsConnected() &&
+        (pFrame->format != LAVPixFmt_DXVA2) && (pFrame->format != LAVPixFmt_D3D11) && pDataOut)
+    {
+        m_bPendingMadVRColorReceiveConnection = FALSE;
+        LONG const cbImage = static_cast<LONG>(pBIH->biSizeImage);
+        BYTE *imageCopy{ nullptr };
+        if (cbImage > 0)
+        {
+            imageCopy = new (std::nothrow) BYTE[static_cast<std::size_t>(cbImage)];
+            if (imageCopy)
+            {
+                std::memcpy(imageCopy, pDataOut, static_cast<std::size_t>(cbImage));
+            }
+        }
+
+        CMediaType const mtColor = m_pOutput->CurrentMediaType();
+        HRESULT const hrColor = m_pOutput->GetConnected()->ReceiveConnection(m_pOutput, &mtColor);
+        DbgLog((LOG_TRACE, 10, L"::Decode(): Deferred madVR colorimetry ReceiveConnection: %x", hrColor));
+        if (SUCCEEDED(hrColor) && imageCopy)
+        {
+            m_pOutput->SetMediaType(&mtColor);
+            IMediaSample *pNewSample{ nullptr };
+            BYTE *pNewData{ nullptr };
+            if (SUCCEEDED(m_pOutput->GetDeliveryBuffer(&pNewSample, nullptr, nullptr, 0)) && pNewSample &&
+                SUCCEEDED(pNewSample->GetPointer(&pNewData)) && pNewData)
+            {
+                LONG const cbNew = static_cast<LONG>(pNewSample->GetSize());
+                LONG const cbCopy = (cbImage < cbNew) ? cbImage : cbNew;
+                std::memcpy(pNewData, imageCopy, static_cast<std::size_t>(cbCopy));
+                SafeRelease(&pSampleOut);
+                pSampleOut = pNewSample;
+                pDataOut = pNewData;
+                pBIH = nullptr;
+                videoFormatTypeHandler(m_pOutput->CurrentMediaType().Format(),
+                                       m_pOutput->CurrentMediaType().FormatType(), &pBIH);
+                AM_MEDIA_TYPE *sendmt = CreateMediaType(&m_pOutput->CurrentMediaType());
+                pSampleOut->SetMediaType(sendmt);
+                DeleteMediaType(sendmt);
+
+                if (pFrame->side_data_count)
+                {
+                    IMediaSideData *pMediaSideData{ nullptr };
+                    if (SUCCEEDED(pSampleOut->QueryInterface(&pMediaSideData)))
+                    {
+                        for (int i{ 0 }; i < pFrame->side_data_count; ++i)
+                        {
+                            if (pFrame->side_data[i].guidType != IID_MediaSideDataEIA608CC)
+                            {
+                                pMediaSideData->SetSideData(pFrame->side_data[i].guidType, pFrame->side_data[i].data,
+                                                            pFrame->side_data[i].size);
+                            }
+                        }
+                        SafeRelease(&pMediaSideData);
+                    }
+                }
+            }
+            else
+            {
+                SafeRelease(&pNewSample);
+            }
+        }
+        delete[] imageCopy;
     }
 
     // Handle DVD playback rate..
