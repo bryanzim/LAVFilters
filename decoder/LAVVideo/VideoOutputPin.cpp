@@ -55,9 +55,9 @@ HRESULT CVideoOutputPin::DecideAllocator(IMemInputPin *pPin, IMemAllocator **ppA
 
     m_pFilter->RefreshMadVRFlags();
 
-    // Copy-back into madVR: if we use madVR's allocator, skip-flush leaves every
-    // sample outstanding and GetDeliveryBuffer deadlocks on seek. Our CMemAllocator
-    // returns buffers immediately; madVR copies on Receive.
+    // Copy-back into madVR: madVR's allocator leaves samples outstanding across
+    // seek flush and GetDeliveryBuffer deadlocks. Our CMemAllocator returns
+    // buffers immediately; madVR copies on Receive. Never fall back.
     if (m_pFilter->m_bMadVR || m_pFilter->m_bJRVR)
     {
         ALLOCATOR_PROPERTIES prop{};
@@ -68,23 +68,40 @@ HRESULT CVideoOutputPin::DecideAllocator(IMemInputPin *pPin, IMemAllocator **ppA
         }
 
         HRESULT hr = InitAllocator(ppAlloc);
-        if (SUCCEEDED(hr) && *ppAlloc)
+        if (FAILED(hr) || (*ppAlloc == nullptr))
         {
-            hr = m_pFilter->DecideBufferSize(*ppAlloc, &prop);
-            if (SUCCEEDED(hr))
+            if (*ppAlloc != nullptr)
             {
-                hr = pPin->NotifyAllocator(*ppAlloc, FALSE);
-                if (SUCCEEDED(hr))
-                {
-                    DbgLog((LOG_TRACE, 10, L"CVideoOutputPin::DecideAllocator(): Using LAV allocator for madVR"));
-                    return S_OK;
-                }
+                (*ppAlloc)->Release();
+                *ppAlloc = nullptr;
             }
+            DbgLog((LOG_TRACE, 10,
+                    L"CVideoOutputPin::DecideAllocator(): LAV allocator init failed for madVR (%x)", hr));
+            return FAILED(hr) ? hr : E_FAIL;
+        }
+
+        hr = m_pFilter->DecideBufferSize(*ppAlloc, &prop);
+        if (FAILED(hr))
+        {
             (*ppAlloc)->Release();
             *ppAlloc = nullptr;
+            DbgLog((LOG_TRACE, 10,
+                    L"CVideoOutputPin::DecideAllocator(): DecideBufferSize failed for madVR (%x)", hr));
+            return hr;
         }
-        DbgLog((LOG_TRACE, 10,
-                L"CVideoOutputPin::DecideAllocator(): madVR rejected LAV allocator, falling back"));
+
+        hr = pPin->NotifyAllocator(*ppAlloc, FALSE);
+        if (FAILED(hr))
+        {
+            (*ppAlloc)->Release();
+            *ppAlloc = nullptr;
+            DbgLog((LOG_TRACE, 10,
+                    L"CVideoOutputPin::DecideAllocator(): madVR rejected LAV allocator (%x)", hr));
+            return hr;
+        }
+
+        DbgLog((LOG_TRACE, 10, L"CVideoOutputPin::DecideAllocator(): Using LAV allocator for madVR"));
+        return S_OK;
     }
 
     return __super::DecideAllocator(pPin, ppAlloc);
