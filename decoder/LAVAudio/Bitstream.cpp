@@ -48,6 +48,8 @@ constexpr std::uint32_t kDTSSyncCoreLE{ 0xFE7F0180U };
 // 176.4 kHz HDMI carrier. Master Audio transmits it as four stereo IEC 60958 frames.
 constexpr int kDTSCarrier441{ 176400 };
 constexpr int kDTSHDMasterRate441{ kDTSCarrier441 * 4 };
+// ~128 ms of 512-sample / 48 kHz DTS periods for Altitude re-lock after pause/resume.
+constexpr int kBitstreamPrimePeriods{ 12 };
 
 [[nodiscard]] static bool CarrierIs441Family(DWORD sampleRate) noexcept
 {
@@ -309,6 +311,7 @@ HRESULT CLAVAudio::FreeBitstreamContext()
         avformat_free_context(m_avBSContext);
     }
     m_avBSContext = nullptr;
+    m_nBitstreamPrimeRemaining = 0;
 
     av_packet_free(&m_pBitstreamPacket);
 
@@ -337,6 +340,7 @@ void CLAVAudio::ResetBitstreamGap()
 
     if (m_avBSContext == nullptr)
     {
+        m_nBitstreamPrimeRemaining = 0;
         return;
     }
 
@@ -348,20 +352,40 @@ void CLAVAudio::ResetBitstreamGap()
     av_opt_get_int(m_avBSContext->priv_data, "dtshd_fallback_time", 0, &fallback);
     DTSBitstreamMode const mode{ m_DTSBitstreamMode };
 
+    // CreateBitstreamContext resets the parser. Keep period sizing so silent holds
+    // and resume primes stay on the same HDMI slot.
+    BOOL const bDTSHD{ m_bsParser.m_bDTSHD };
+    DWORD const dwSampleRate{ m_bsParser.m_dwSampleRate };
+    DWORD const dwSamples{ m_bsParser.m_dwSamples };
+    DWORD const dwBlocks{ m_bsParser.m_dwBlocks };
+    DWORD const dwFrameSize{ m_bsParser.m_dwFrameSize };
+    DTSHeader const dtsHeader{ m_bsParser.m_DTSHeader };
+
     WAVEFORMATEX wfe{};
     wfe.wFormatTag = WAVE_FORMAT_PCM;
     wfe.nChannels = 2;
-    wfe.nSamplesPerSec = 48000;
+    wfe.nSamplesPerSec = (dwSampleRate != 0U) ? dwSampleRate : 48000U;
     wfe.wBitsPerSample = 16;
     wfe.nBlockAlign = 4;
     if (FAILED(CreateBitstreamContext(m_nCodecId, &wfe)))
     {
+        m_nBitstreamPrimeRemaining = 0;
         return;
     }
+
+    m_bsParser.m_bDTSHD = bDTSHD;
+    m_bsParser.m_dwSampleRate = dwSampleRate;
+    m_bsParser.m_dwSamples = dwSamples;
+    m_bsParser.m_dwBlocks = dwBlocks;
+    m_bsParser.m_dwFrameSize = dwFrameSize;
+    m_bsParser.m_DTSHeader = dtsHeader;
 
     m_DTSBitstreamMode = mode;
     av_opt_set_int(m_avBSContext->priv_data, "dtshd_rate", rate, 0);
     av_opt_set_int(m_avBSContext->priv_data, "dtshd_fallback_time", fallback, 0);
+
+    // Resume after exclusive stop: give the Altitude Pa/format lock before real payload.
+    m_nBitstreamPrimeRemaining = kBitstreamPrimePeriods;
 }
 
 CMediaType CLAVAudio::CreateBitstreamMediaType(AVCodecID codec, DWORD dwSampleRate, BOOL bDTSHDOverride)
@@ -568,8 +592,68 @@ HRESULT CLAVAudio::EmitEAC3Group()
     return S_OK;
 }
 
-[[nodiscard]] HRESULT CLAVAudio::HoldDroppedDTSPeriod()
+[[nodiscard]] HRESULT CLAVAudio::EmitSilentBitstreamPeriod()
 {
+    if (m_nCodecId == AV_CODEC_ID_TRUEHD)
+    {
+        // One empty MAT burst on the current TrueHD carrier. 20 ms at 48 kHz if the parser
+        // has not seen a frame yet (same slot as a base-rate TrueHD access unit).
+        constexpr DWORD kMatBufferSize{ 61440U };
+        constexpr DWORD kMatBufferLimit{ kMatBufferSize - 24U };
+        static constexpr std::array<BYTE, 24U> kMatEndCode{
+            0xC3, 0xC2, 0xC0, 0xC4, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+            0x00, 0x00, 0x97, 0x11, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+
+        if (m_bsParser.m_dwSampleRate == 0U)
+        {
+            m_bsParser.m_dwSampleRate = 48000U;
+        }
+        if (m_bsParser.m_dwSamples == 0U)
+        {
+            m_bsParser.m_dwSamples = m_bsParser.m_dwSampleRate / 50U;
+        }
+
+        if (FAILED(m_bsOutput.SetSize(0)))
+        {
+            return E_OUTOFMEMORY;
+        }
+        std::memset(&m_TrueHDMATState, 0, sizeof(m_TrueHDMATState));
+        MATWriteHeader();
+        if ((m_bsOutput.GetCount() == 0U) || (m_bsOutput.GetCount() >= kMatBufferLimit))
+        {
+            return S_FALSE;
+        }
+        int const room{ static_cast<int>(kMatBufferLimit - m_bsOutput.GetCount()) };
+        if (room > 0)
+        {
+            // MATFillDataBuffer inserts the middle marker when padding crosses it.
+            MATFillDataBuffer(nullptr, room, true);
+        }
+        if ((m_bsOutput.GetCount() > 0U) && (m_bsOutput.GetCount() < kMatBufferSize) &&
+            (m_bsOutput.GetCount() <= kMatBufferLimit))
+        {
+            int const tail{ static_cast<int>(kMatBufferLimit - m_bsOutput.GetCount()) };
+            if (tail > 0)
+            {
+                MATAppendData(nullptr, tail);
+            }
+            if (m_bsOutput.GetCount() == kMatBufferLimit)
+            {
+                MATAppendData(kMatEndCode.data(), static_cast<int>(kMatEndCode.size()));
+            }
+        }
+        if (m_bsOutput.GetCount() != kMatBufferSize)
+        {
+            if (FAILED(m_bsOutput.SetSize(0)))
+            {
+                return E_OUTOFMEMORY;
+            }
+            return S_FALSE;
+        }
+        DbgLog((LOG_TRACE, 10, L"::EmitSilentBitstreamPeriod(): silent TrueHD MAT burst for re-lock"));
+        return S_OK;
+    }
+
     if (m_nCodecId != AV_CODEC_ID_DTS)
     {
         return S_FALSE;
@@ -642,8 +726,74 @@ HRESULT CLAVAudio::EmitEAC3Group()
     m_bsParser.m_dwBlocks = m_bsParser.m_DTSHeader.Blocks;
     m_bsParser.m_dwSampleRate = sampleRate;
     m_bsParser.m_dwSamples = sampleCount;
-    DbgLog((LOG_TRACE, 10, L"::HoldDroppedDTSPeriod(): inserted %d silent IEC bytes to keep the HDMI period",
-            periodBytes));
+    DbgLog((LOG_TRACE, 10, L"::EmitSilentBitstreamPeriod(): inserted %d silent IEC bytes", periodBytes));
+    return S_OK;
+}
+
+[[nodiscard]] HRESULT CLAVAudio::HoldDroppedDTSPeriod()
+{
+    if (m_nCodecId != AV_CODEC_ID_DTS)
+    {
+        return S_FALSE;
+    }
+    return EmitSilentBitstreamPeriod();
+}
+
+[[nodiscard]] HRESULT CLAVAudio::DeliverBitstreamPrimes(HRESULT *hrDeliver)
+{
+    if ((hrDeliver == nullptr) || (m_nBitstreamPrimeRemaining <= 0))
+    {
+        return S_FALSE;
+    }
+
+    while (m_nBitstreamPrimeRemaining > 0)
+    {
+        HRESULT const hrPrime{ EmitSilentBitstreamPeriod() };
+        if (FAILED(hrPrime))
+        {
+            m_nBitstreamPrimeRemaining = 0;
+            return hrPrime;
+        }
+        if ((hrPrime != S_OK) || (m_bsOutput.GetCount() == 0U))
+        {
+            m_nBitstreamPrimeRemaining = 0;
+            break;
+        }
+
+        m_bUpdateTimeCache = TRUE;
+        if (m_rtBitstreamCache == AV_NOPTS_VALUE)
+        {
+            m_rtBitstreamCache = (m_rtStartInputCache != AV_NOPTS_VALUE) ? m_rtStartInputCache : m_rtStart;
+        }
+
+        BOOL const bSwap{ m_nCodecId == AV_CODEC_ID_TRUEHD };
+        *hrDeliver = DeliverBitstream(m_nCodecId, m_bsOutput.Ptr(), m_bsOutput.GetCount(), m_rtStartInputCache,
+                                      m_rtStopInputCache, bSwap);
+        if (FAILED(m_bsOutput.SetSize(0)))
+        {
+            m_nBitstreamPrimeRemaining = 0;
+            return E_OUTOFMEMORY;
+        }
+        --m_nBitstreamPrimeRemaining;
+
+        if (FAILED(*hrDeliver) && (*hrDeliver != VFW_E_TYPE_NOT_ACCEPTED))
+        {
+            m_nBitstreamPrimeRemaining = 0;
+            return *hrDeliver;
+        }
+        if (m_avBSContext == nullptr)
+        {
+            m_nBitstreamPrimeRemaining = 0;
+            return S_FALSE;
+        }
+    }
+
+    // Real TrueHD must start a fresh MAT frame after the empty re-lock bursts.
+    if (m_nCodecId == AV_CODEC_ID_TRUEHD)
+    {
+        std::memset(&m_TrueHDMATState, 0, sizeof(m_TrueHDMATState));
+    }
+
     return S_OK;
 }
 
@@ -728,6 +878,22 @@ HRESULT CLAVAudio::Bitstream(const BYTE *pDataBuffer, int buffsize, int &consume
 
             hr = m_bsParser.Parse(m_nCodecId, frame, frameSize);
             BOOL skipMux{ FALSE };
+
+            // After a gap, send silent IEC/MAT periods in the current media type before the first
+            // real payload so the Altitude can re-lock without treating encoded data as PCM.
+            if (m_nBitstreamPrimeRemaining > 0)
+            {
+                HRESULT const hrPrime{ DeliverBitstreamPrimes(hrDeliver) };
+                if (FAILED(hrPrime))
+                {
+                    return hrPrime;
+                }
+                if (m_avBSContext == nullptr)
+                {
+                    return S_FALSE;
+                }
+            }
+
             if (FAILED(hr))
             {
                 // Parse fails after a real core header when the buffer is short of FrameSize. That still

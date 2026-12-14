@@ -1810,10 +1810,20 @@ HRESULT CLAVAudio::PerformFlush()
     FlushOutput(FALSE);
     FlushDecoder();
 
-    ClearEAC3Group();
-    if (FAILED(m_bsOutput.SetSize(0)))
+    if (m_avBSContext != nullptr)
     {
-        return E_OUTOFMEMORY;
+        // Recreate the muxer, preserve DTS period state, and arm silent re-lock primes.
+        ResetBitstreamGap();
+    }
+    else
+    {
+        ClearEAC3Group();
+        if (FAILED(m_bsOutput.SetSize(0)))
+        {
+            return E_OUTOFMEMORY;
+        }
+        std::memset(&m_TrueHDMATState, 0, sizeof(m_TrueHDMATState));
+        m_rtBitstreamCache = AV_NOPTS_VALUE;
     }
 
     m_rtStart = 0;
@@ -1821,9 +1831,6 @@ HRESULT CLAVAudio::PerformFlush()
     m_bNeedSyncpoint = (m_raData.deint_id != 0);
     av_channel_layout_uninit(&m_SuppressLayout);
     m_bMPEGAudioResync = (m_pInput->CurrentMediaType().subtype == MEDIASUBTYPE_MPEG1AudioPayload);
-
-    std::memset(&m_TrueHDMATState, 0, sizeof(m_TrueHDMATState));
-    m_rtBitstreamCache = AV_NOPTS_VALUE;
 
     return S_OK;
 }

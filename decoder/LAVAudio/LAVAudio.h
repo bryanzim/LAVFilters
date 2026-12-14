@@ -237,8 +237,12 @@ class __declspec(uuid("E8E73B6B-4CB3-44A4-BE99-4F7BCB96E491")) CLAVAudio
     HRESULT BitstreamFallbackToPCM();
 
     HRESULT Bitstream(const BYTE *p, int buffsize, int &consumed, HRESULT *hrDeliver);
+    // One silent IEC/MAT period in the current bitstream media type (Pa present, empty payload).
+    [[nodiscard]] HRESULT EmitSilentBitstreamPeriod();
     // The muxer dropped a real DTS frame. Write one silent IEC period so the HDMI clock does not skip it.
     [[nodiscard]] HRESULT HoldDroppedDTSPeriod();
+    // Drain m_nBitstreamPrimeRemaining silent periods before the first real post-gap burst.
+    [[nodiscard]] HRESULT DeliverBitstreamPrimes(HRESULT *hrDeliver);
     HRESULT DeliverBitstream(AVCodecID codec, const BYTE *buffer, DWORD dwSize, REFERENCE_TIME rtStartInput,
                              REFERENCE_TIME rtStopInput, BOOL bSwap = false, int nSamplesOffset = 0);
 
@@ -358,6 +362,8 @@ class __declspec(uuid("E8E73B6B-4CB3-44A4-BE99-4F7BCB96E491")) CLAVAudio
 
     DTSBitstreamMode m_DTSBitstreamMode = DTS_Core;
     BOOL m_bForceDTSCore{ FALSE };
+    // Silent IEC periods to send after a gap so the receiver can re-lock before real payload.
+    int m_nBitstreamPrimeRemaining{ 0 };
     CBitstreamParser m_bsParser;
     BOOL m_bFindDTSInPCM{ FALSE };
     BOOL m_bDVDPlayback{ FALSE };
