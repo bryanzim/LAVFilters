@@ -1035,6 +1035,7 @@ STDMETHODIMP CDecDXVA2::InitDecoder(AVCodecID codec, const CMediaType *pmt, cons
         m_DisplayDelay /= 2;
 
     m_bFailHWDecode = FALSE;
+    m_bPendingCopyBackDecoderRecreate = FALSE;
 
     DbgLog((LOG_TRACE, 10, L"-> Creation of DXVA2 decoder successful, initializing ffmpeg"));
     hr = CDecAvcodec::InitDecoder(codec, pmt, pSideData);
@@ -1593,6 +1594,24 @@ STDMETHODIMP CDecDXVA2::FlushFromAllocator()
     return S_OK;
 }
 
+STDMETHODIMP CDecDXVA2::Decode(const BYTE *buffer, int buflen, REFERENCE_TIME rtStart, REFERENCE_TIME rtStop,
+                              BOOL bSyncPoint, BOOL bDiscontinuity, IMediaSample *pSample)
+{
+    if (m_bPendingCopyBackDecoderRecreate && !m_bNative && m_pDecoder)
+    {
+        DbgLog((LOG_TRACE, 10, L"CDecDXVA2::Decode(): Recreating AMD H.264 copy-back decoder after seek flush"));
+        m_bPendingCopyBackDecoderRecreate = FALSE;
+        if (FAILED(CreateDXVA2Decoder()))
+        {
+            DbgLog((LOG_ERROR, 10, L"CDecDXVA2::Decode(): Deferred copy-back decoder recreate failed"));
+            m_bFailHWDecode = TRUE;
+            return E_FAIL;
+        }
+    }
+
+    return CDecAvcodec::Decode(buffer, buflen, rtStart, rtStop, bSyncPoint, bDiscontinuity, pSample);
+}
+
 STDMETHODIMP CDecDXVA2::Flush()
 {
     CDecAvcodec::Flush();
@@ -1614,19 +1633,25 @@ STDMETHODIMP CDecDXVA2::Flush()
     }
 #endif
 
-    // This solves an issue with corruption after seeks on AMD systems, see JIRA LAV-5
-    if (m_dwVendorId == VEND_ID_ATI && m_nCodecId == AV_CODEC_ID_H264 && m_pDecoder)
+    // This solves an issue with corruption after seeks on AMD systems, see JIRA LAV-5.
+    // Native recreates under the allocator lock here. Copy-back defers to Decode so
+    // Flush does not run CreateDXVA2Decoder/LockDevice under the receive lock.
+    if ((m_dwVendorId == VEND_ID_ATI) && (m_nCodecId == AV_CODEC_ID_H264) && m_pDecoder)
     {
         if (m_bNative && m_pDXVA2Allocator)
         {
             // The allocator needs to be locked because flushes can happen async to other graph events
             // and in the worst case the allocator is decommited while we're using it.
-            CAutoLock allocatorLock(m_pDXVA2Allocator);
+            CAutoLock const allocatorLock(m_pDXVA2Allocator);
             if (m_pDXVA2Allocator->IsCommited())
+            {
                 CreateDXVA2Decoder(m_NumSurfaces, m_pRawSurface);
+            }
         }
         else if (!m_bNative)
-            CreateDXVA2Decoder();
+        {
+            m_bPendingCopyBackDecoderRecreate = TRUE;
+        }
     }
 
     return S_OK;

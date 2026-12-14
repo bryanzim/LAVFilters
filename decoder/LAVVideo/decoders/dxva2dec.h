@@ -49,6 +49,8 @@ class CDecDXVA2 : public CDecAvcodec
 
     // ILAVDecoder
     STDMETHODIMP InitDecoder(AVCodecID codec, const CMediaType *pmt, const MediaSideDataFFMpeg *pSideData);
+    STDMETHODIMP Decode(const BYTE *buffer, int buflen, REFERENCE_TIME rtStart, REFERENCE_TIME rtStop, BOOL bSyncPoint,
+                        BOOL bDiscontinuity, IMediaSample *pSample);
     STDMETHODIMP GetPixelFormat(LAVPixelFormat *pPix, int *pBpp, LAVPixelFormat *pPixSoftware);
     STDMETHODIMP Flush();
     STDMETHODIMP EndOfStream();
@@ -156,6 +158,9 @@ class CDecDXVA2 : public CDecAvcodec
     LPDIRECT3DSURFACE9 m_pRawSurface[DXVA2_MAX_SURFACES];
 
     BOOL m_bFailHWDecode = FALSE;
+    // AMD H.264 copy-back: recreate after seek on the next Decode, not inside
+    // Flush under the receive lock (CreateDXVA2Decoder + LockDevice can hang madVR seeks).
+    BOOL m_bPendingCopyBackDecoderRecreate{ FALSE };
 
     LAVFrame *m_FrameQueue[DXVA2_QUEUE_SURFACES];
     int m_FrameQueuePosition = 0;

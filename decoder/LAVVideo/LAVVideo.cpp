@@ -1088,8 +1088,19 @@ HRESULT CLAVVideo::BeginFlush()
 HRESULT CLAVVideo::EndFlush()
 {
     DbgLog((LOG_TRACE, 1, L"::EndFlush"));
+
+    // Unblock madVR before taking m_csReceive. An in-flight Receive can be stuck
+    // inside madVR until EndFlush; waiting on the receive lock first deadlocks
+    // PotPlayer seeks (often only intermittently under scrubbing).
+    // Leave m_bFlushing set so that Receive aborts instead of delivering.
+    HRESULT const hr = __super::EndFlush();
+
+    if (m_pCCOutputPin)
+    {
+        m_pCCOutputPin->DeliverEndFlush();
+    }
+
     BOOL bRedrawMadVRStill{ FALSE };
-    HRESULT hr{ S_OK };
     {
         CAutoLock const cAutoLock(&m_csReceive);
 
@@ -1117,11 +1128,6 @@ HRESULT CLAVVideo::EndFlush()
         }
 
         m_bFlushing = FALSE;
-        hr = __super::EndFlush();
-
-        if (m_pCCOutputPin) {
-            m_pCCOutputPin->DeliverEndFlush();
-        }
     }
 
     if (bRedrawMadVRStill)
@@ -1421,11 +1427,21 @@ HRESULT CLAVVideo::GetDeliveryBuffer(IMediaSample **ppOut, int width, int height
 {
     CheckPointer(ppOut, E_POINTER);
 
+    if (m_bFlushing)
+    {
+        return S_FALSE;
+    }
+
     HRESULT hr{ S_OK };
 
     if (FAILED(hr = ReconnectOutput(width, height, ar, dxvaExtFlags, avgFrameDuration)))
     {
         return hr;
+    }
+
+    if (m_bFlushing)
+    {
+        return S_FALSE;
     }
 
     if (FAILED(hr = m_pOutput->GetDeliveryBuffer(ppOut, nullptr, nullptr, 0)))
@@ -2259,6 +2275,14 @@ HRESULT CLAVVideo::DeliverToRenderer(LAVFrame *pFrame)
 
     // This should never get here, but better check
     if (pFrame->flags & LAV_FRAME_FLAG_FLUSH)
+    {
+        ReleaseFrame(&pFrame);
+        return S_FALSE;
+    }
+
+    // Exit before still work / GetDeliveryBuffer so BeginFlush can finish and
+    // EndFlush is not stuck behind an in-flight Receive.
+    if (m_bFlushing)
     {
         ReleaseFrame(&pFrame);
         return S_FALSE;
