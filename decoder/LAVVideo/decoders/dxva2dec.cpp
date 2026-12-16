@@ -1746,7 +1746,14 @@ HRESULT CDecDXVA2::DeliverDXVA2Frame(LAVFrame *pFrame)
         else
         {
             if (CopyFrame(pFrame))
+            {
+                if (!ApplyH264StartupConceal(pFrame))
+                {
+                    HRESULT const hrRelease = ReleaseFrame(&pFrame);
+                    return FAILED(hrRelease) ? hrRelease : S_OK;
+                }
                 Deliver(pFrame);
+            }
             else
             {
                 HRESULT const hrRelease = ReleaseFrame(&pFrame);

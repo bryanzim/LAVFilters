@@ -447,6 +447,8 @@ STDMETHODIMP CDecAvcodec::InitDecoder(AVCodecID codec, const CMediaType *pmt, co
     m_bBFrameDelay = !m_bFFReordering && !m_bRVDropBFrameTimings;
 
     m_bWaitingForKeyFrame = TRUE;
+    m_bH264SawCleanStartupKey = FALSE;
+    ClearH264StartupStill();
     m_bResumeAtKeyFrame = (codec == AV_CODEC_ID_MPEG2VIDEO) || (codec == AV_CODEC_ID_VC1) ||
                           (codec == AV_CODEC_ID_VC1IMAGE) || (codec == AV_CODEC_ID_WMV3) ||
                           (codec == AV_CODEC_ID_WMV3IMAGE) || (codec == AV_CODEC_ID_RV30) || (codec == AV_CODEC_ID_RV40) ||
@@ -651,6 +653,7 @@ STDMETHODIMP CDecAvcodec::DestroyDecoder()
     }
 
     m_nCodecId = AV_CODEC_ID_NONE;
+    ClearH264StartupStill();
 
     return S_OK;
 }
@@ -1131,6 +1134,11 @@ send_packet:
         pOutFrame->repeat = m_pFrame->repeat_pict;
         pOutFrame->key_frame = !!(m_pFrame->flags & AV_FRAME_FLAG_KEY);
         pOutFrame->frame_type = av_get_picture_type_char(m_pFrame->pict_type);
+        if ((m_nCodecId == AV_CODEC_ID_H264) &&
+            ((m_pFrame->decode_error_flags & FF_DECODE_ERROR_MISSING_REFERENCE) != 0))
+        {
+            pOutFrame->flags |= LAV_FRAME_FLAG_H264_UNSAFE;
+        }
         pOutFrame->ext_format = GetDXVA2ExtendedFlags(m_pFrame);
 
         if (((m_nCodecId == AV_CODEC_ID_H264) || (m_nCodecId == AV_CODEC_ID_MPEG2VIDEO)) && (m_pFrame->repeat_pict)) {
@@ -1325,7 +1333,14 @@ send_packet:
         }
         else
         {
-            hrDeliver = Deliver(pOutFrame);
+            if (!ApplyH264StartupConceal(pOutFrame))
+            {
+                hrDeliver = ReleaseFrame(&pOutFrame);
+            }
+            else
+            {
+                hrDeliver = Deliver(pOutFrame);
+            }
         }
         if (FAILED(hrDeliver))
         {
@@ -1374,6 +1389,148 @@ send_packet:
     return S_OK;
 }
 
+void CDecAvcodec::ClearH264StartupStill()
+{
+    if (m_pH264StartupStill)
+    {
+        ReleaseFrame(&m_pH264StartupStill);
+    }
+}
+
+static void ReplaceH264StartupBuffers(LAVFrame *pFrame, LAVFrame *pSrc)
+{
+    REFERENCE_TIME const rtStart = pFrame->rtStart;
+    REFERENCE_TIME const rtStop = pFrame->rtStop;
+    int const flags = pFrame->flags;
+    FreeLAVFrameBuffers(pFrame);
+    pFrame->data[0] = pSrc->data[0];
+    pFrame->data[1] = pSrc->data[1];
+    pFrame->data[2] = pSrc->data[2];
+    pFrame->data[3] = pSrc->data[3];
+    pFrame->stride = pSrc->stride;
+    pFrame->destruct = pSrc->destruct;
+    pFrame->priv_data = pSrc->priv_data;
+    pFrame->format = pSrc->format;
+    pFrame->sw_format = pSrc->sw_format;
+    pFrame->bpp = pSrc->bpp;
+    pFrame->rtStart = rtStart;
+    pFrame->rtStop = rtStop;
+    pFrame->flags = flags & ~LAV_FRAME_FLAG_H264_UNSAFE;
+    pSrc->destruct = nullptr;
+    pSrc->priv_data = nullptr;
+}
+
+static bool FillH264StartupBlack(LAVFrame *pFrame)
+{
+    if ((pFrame == nullptr) || (pFrame->width <= 0) || (pFrame->height <= 0) || (pFrame->format < 0) ||
+        (pFrame->format >= LAVPixFmt_HWFormats))
+    {
+        return false;
+    }
+
+    LAVFrame black = *pFrame;
+    black.destruct = nullptr;
+    black.priv_data = nullptr;
+    black.side_data = nullptr;
+    black.side_data_count = 0;
+    if (FAILED(AllocLAVFrameBuffers(&black)))
+    {
+        return false;
+    }
+
+    LAVPixFmtDesc const desc = getPixelFormatDesc(pFrame->format);
+    int const bpp = (pFrame->bpp >= 8) ? pFrame->bpp : 8;
+    bool const msb = (pFrame->format == LAVPixFmt_P016);
+    int const shift = msb ? 8 : ((bpp > 8) ? (bpp - 8) : 0);
+    std::uint16_t const y = static_cast<std::uint16_t>(16u << shift);
+    std::uint16_t const c = static_cast<std::uint16_t>(128u << shift);
+
+    for (int plane{ 0 }; plane < desc.planes; ++plane)
+    {
+        BYTE *dst = black.data[plane];
+        if (dst == nullptr)
+        {
+            FreeLAVFrameBuffers(&black);
+            return false;
+        }
+
+        int const rows = pFrame->height / desc.planeHeight[plane];
+        int const cols = pFrame->width / desc.planeWidth[plane];
+        std::uint16_t const sample = (plane == 0) ? y : c;
+        for (int row{ 0 }; row < rows; ++row)
+        {
+            if (desc.codedbytes == 1)
+            {
+                std::memset(dst, static_cast<int>(sample), static_cast<std::size_t>(cols));
+            }
+            else
+            {
+                auto *samples = reinterpret_cast<std::uint16_t *>(dst);
+                for (int col{ 0 }; col < cols; ++col)
+                {
+                    samples[col] = sample;
+                }
+            }
+            dst += black.stride[plane];
+        }
+    }
+
+    ReplaceH264StartupBuffers(pFrame, &black);
+    FreeLAVFrameBuffers(&black);
+    return true;
+}
+
+bool CDecAvcodec::ApplyH264StartupConceal(LAVFrame *pFrame)
+{
+    if ((pFrame == nullptr) || (m_nCodecId != AV_CODEC_ID_H264) || !m_bWaitingForKeyFrame ||
+        (pFrame->flags & LAV_FRAME_FLAG_FLUSH) || (pFrame->format == LAVPixFmt_DXVA2) ||
+        (pFrame->format == LAVPixFmt_D3D11))
+    {
+        return true;
+    }
+
+    bool const unsafe = (pFrame->flags & LAV_FRAME_FLAG_H264_UNSAFE) != 0;
+    bool const recoveryPic = (pFrame->key_frame != 0) || (pFrame->frame_type == 'I');
+
+    if (unsafe)
+    {
+        if (m_pH264StartupStill != nullptr)
+        {
+            LAVFrame *pRepeat{ nullptr };
+            if (SUCCEEDED(CopyLAVFrame(m_pH264StartupStill, &pRepeat)) && (pRepeat != nullptr))
+            {
+                ReplaceH264StartupBuffers(pFrame, pRepeat);
+                SAFE_CO_FREE(pRepeat);
+            }
+        }
+        else
+        {
+            FillH264StartupBlack(pFrame);
+        }
+        return true;
+    }
+
+    if (recoveryPic)
+    {
+        m_bH264SawCleanStartupKey = TRUE;
+    }
+    else if (m_bH264SawCleanStartupKey)
+    {
+        m_bWaitingForKeyFrame = FALSE;
+    }
+
+    ClearH264StartupStill();
+    if (FAILED(CopyLAVFrame(pFrame, &m_pH264StartupStill)))
+    {
+        m_pH264StartupStill = nullptr;
+    }
+    if (!m_bWaitingForKeyFrame)
+    {
+        ClearH264StartupStill();
+    }
+    return true;
+}
+
 STDMETHODIMP CDecAvcodec::Flush()
 {
     if (m_pAVCtx && avcodec_is_open(m_pAVCtx))
@@ -1390,6 +1547,8 @@ STDMETHODIMP CDecAvcodec::Flush()
     m_CurrentThread = 0;
     m_rtStartCache = AV_NOPTS_VALUE;
     m_bWaitingForKeyFrame = TRUE;
+    m_bH264SawCleanStartupKey = FALSE;
+    ClearH264StartupStill();
     m_nSoftTelecine = 0;
 
     m_nBFramePos = 0;

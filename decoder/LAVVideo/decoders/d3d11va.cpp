@@ -1544,6 +1544,12 @@ HRESULT CDecD3D11::DeliverD3D11Readback(LAVFrame *pFrame)
         pFrame->stride[i] = dst->linesize[i];
     }
 
+    if (!ApplyH264StartupConceal(pFrame))
+    {
+        HRESULT const hrRelease = ReleaseFrame(&pFrame);
+        return FAILED(hrRelease) ? hrRelease : S_OK;
+    }
+
     return Deliver(pFrame);
 }
 
