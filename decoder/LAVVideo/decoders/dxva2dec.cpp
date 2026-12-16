@@ -233,6 +233,8 @@ void CDecDXVA2::WaitForGPU(IDirect3DSurface9 *pSurface)
         {
             for (int attempt = 0; attempt < 1000; attempt++)
             {
+                // S_FALSE means the GPU is still busy. Any other result ends the wait;
+                // spinning on a query error stalls every copy-back frame.
                 if (pQuery->GetData(nullptr, 0, D3DGETDATA_FLUSH) != S_FALSE)
                     break;
                 Sleep(1);
@@ -1739,12 +1741,21 @@ HRESULT CDecDXVA2::DeliverDXVA2Frame(LAVFrame *pFrame)
     }
     else
     {
-        if (m_bDirect)
+        // Direct delivery skips conceal. Keep a software copy while the H.264
+        // startup window is open so an unsafe first picture can be replaced.
+        bool const bH264Startup = H264StartupWindowOpen();
+        if (m_bDirect && !bH264Startup)
         {
             DeliverDirect(pFrame);
         }
         else
         {
+            // An incomplete first copy-back can look blocky with no missing-ref flag.
+            // A second bounded GPU wait before the startup copies closes that race.
+            if (bH264Startup)
+            {
+                WaitForGPU(reinterpret_cast<IDirect3DSurface9 *>(pFrame->data[3]));
+            }
             if (CopyFrame(pFrame))
             {
                 if (!ApplyH264StartupConceal(pFrame))

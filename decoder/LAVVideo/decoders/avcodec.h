@@ -70,6 +70,10 @@ class CDecAvcodec : public CDecBase
     // The sample is always kept so startup cadence stays intact.
     bool ApplyH264StartupConceal(LAVFrame *pFrame);
     void ClearH264StartupStill();
+    bool H264StartupWindowOpen() const
+    {
+        return (m_nCodecId == AV_CODEC_ID_H264) && m_bWaitingForKeyFrame;
+    }
 
   private:
     STDMETHODIMP ConvertPixFmt(AVFrame *pFrame, LAVFrame *pOutFrame);

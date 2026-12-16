@@ -1494,6 +1494,7 @@ bool CDecAvcodec::ApplyH264StartupConceal(LAVFrame *pFrame)
 
     if (unsafe)
     {
+        bool concealed = false;
         if (m_pH264StartupStill != nullptr)
         {
             LAVFrame *pRepeat{ nullptr };
@@ -1501,22 +1502,28 @@ bool CDecAvcodec::ApplyH264StartupConceal(LAVFrame *pFrame)
             {
                 ReplaceH264StartupBuffers(pFrame, pRepeat);
                 SAFE_CO_FREE(pRepeat);
+                concealed = true;
             }
         }
-        else
+        if (!concealed)
         {
-            FillH264StartupBlack(pFrame);
+            concealed = FillH264StartupBlack(pFrame);
         }
         return true;
     }
 
+    // Keep the conceal window open through the first clean GOP. Closing on the
+    // first clean dependent let later missing-ref pictures in that GOP display.
     if (recoveryPic)
     {
-        m_bH264SawCleanStartupKey = TRUE;
-    }
-    else if (m_bH264SawCleanStartupKey)
-    {
-        m_bWaitingForKeyFrame = FALSE;
+        if (m_bH264SawCleanStartupKey)
+        {
+            m_bWaitingForKeyFrame = FALSE;
+        }
+        else
+        {
+            m_bH264SawCleanStartupKey = TRUE;
+        }
     }
 
     ClearH264StartupStill();
