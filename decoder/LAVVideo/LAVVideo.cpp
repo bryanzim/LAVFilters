@@ -722,6 +722,12 @@ HRESULT CLAVVideo::CreateDecoder(const CMediaType *pmt)
     // A renderer that rewrites dwControlFlags can disable ExtFormat for the current
     // connection. Re-enable on each new input so the next file can renegotiate color/HDR.
     m_bDXVAExtFormatSupport = TRUE;
+    // Re-arm the sample-only madVR color update. A later HEVC file must not keep
+    // the previous file's frozen ExtFormat.
+    m_bMadVRColorArmed = FALSE;
+    m_bMadVRExclusiveColorReady = FALSE;
+    m_madVRArmedColor = {};
+    m_bMadVRSampleOnlyColor = FALSE;
 
     AVCodecID const codec = FindCodecId(pmt);
     if (codec == AV_CODEC_ID_NONE)
