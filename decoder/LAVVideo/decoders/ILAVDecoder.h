@@ -167,6 +167,7 @@ typedef struct LAVFrame
 #define LAV_FRAME_FLAG_REDRAW 0x00000008
 #define LAV_FRAME_FLAG_DXVA_NOADDREF 0x00000010
 #define LAV_FRAME_FLAG_MVC 0x00000020
+#define LAV_FRAME_FLAG_H264_UNSAFE 0x00000040
 
     LAVFrameSideData *side_data;
     int side_data_count{ 0 };

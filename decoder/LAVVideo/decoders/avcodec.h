@@ -66,6 +66,14 @@ class CDecAvcodec : public CDecBase
     STDMETHODIMP DecodePacket(AVPacket *avpkt, REFERENCE_TIME rtStartIn, REFERENCE_TIME rtStopIn);
     STDMETHODIMP ParsePacket(const BYTE *buffer, int buflen, REFERENCE_TIME rtStart, REFERENCE_TIME rtStop,
                              IMediaSample *pSample);
+    // After pixels exist, hide a brief unsafe H.264 startup picture.
+    // The sample is always kept so startup cadence stays intact.
+    bool ApplyH264StartupConceal(LAVFrame *pFrame);
+    void ClearH264StartupStill();
+    bool H264StartupWindowOpen() const
+    {
+        return (m_nCodecId == AV_CODEC_ID_H264) && m_bWaitingForKeyFrame;
+    }
 
   private:
     STDMETHODIMP ConvertPixFmt(AVFrame *pFrame, LAVFrame *pOutFrame);
@@ -103,6 +111,8 @@ class CDecAvcodec : public CDecBase
     REFERENCE_TIME m_rtStartCache = AV_NOPTS_VALUE;
     BOOL m_bResumeAtKeyFrame{ FALSE };
     BOOL m_bWaitingForKeyFrame{ FALSE };
+    BOOL m_bH264SawCleanStartupKey{ FALSE };
+    LAVFrame *m_pH264StartupStill{ nullptr };
     int m_iInterlaced{ -1 };
     int m_nSoftTelecine{ 0 };
 };

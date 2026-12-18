@@ -221,6 +221,7 @@ void CDecD3D11::WaitForGPU()
     for (int attempt{ 0 }; attempt < 1000; ++attempt)
     {
         HRESULT const hr = pDeviceContext->device_context->GetData(pQuery, nullptr, 0, 0);
+        // S_FALSE means the GPU is still busy. Any other result ends the wait.
         if (hr != S_FALSE)
         {
             break;
@@ -1481,7 +1482,8 @@ HRESULT CDecD3D11::DeliverD3D11Frame(LAVFrame *pFrame)
 
     if (m_bReadBackFallback)
     {
-        if (m_bDirect) {
+        bool const bH264Startup = H264StartupWindowOpen();
+        if (m_bDirect && !bH264Startup) {
             return DeliverD3D11ReadbackDirect(pFrame);
         }
         return DeliverD3D11Readback(pFrame);
@@ -1521,6 +1523,11 @@ HRESULT CDecD3D11::DeliverD3D11Readback(LAVFrame *pFrame)
     AVFrame *src = reinterpret_cast<AVFrame *>(pFrame->priv_data);
     AVFrame *dst = av_frame_alloc();
 
+    if (H264StartupWindowOpen())
+    {
+        WaitForGPU();
+    }
+
     int const ret = av_hwframe_transfer_data(dst, src, 0);
     if (ret < 0)
     {
@@ -1542,6 +1549,12 @@ HRESULT CDecD3D11::DeliverD3D11Readback(LAVFrame *pFrame)
     {
         pFrame->data[i] = dst->data[i];
         pFrame->stride[i] = dst->linesize[i];
+    }
+
+    if (!ApplyH264StartupConceal(pFrame))
+    {
+        HRESULT const hrRelease = ReleaseFrame(&pFrame);
+        return FAILED(hrRelease) ? hrRelease : S_OK;
     }
 
     return Deliver(pFrame);
