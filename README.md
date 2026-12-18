@@ -147,11 +147,10 @@ FFmpeg is included as a submodule, pointing to a custom fork with patches for LA
 The custom fork of FFmpeg can be found here:
 https://github.com/bryanzim/FFmpeg
 
-libbluray is compiled with the MSVC project files, however, as with FFmpeg a custom
-version is used, which is also linked as a Git submodule.
+libbluray is included as a submodule, pointing to a custom fork with patches for LAV.
 
-You can get find the custom version of libbluray here:
-https://gitea.1f0.de/LAV/libbluray
+The custom fork of libbluray can be found here:
+https://github.com/bryanzim/libbluray
 
 Feedback
 -----------------------------

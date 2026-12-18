@@ -4,7 +4,8 @@
 	branch = master
 [submodule "libbluray"]
 	path = libbluray
-	url = https://gitea.1f0.de/LAV/libbluray.git
+	url = https://github.com/bryanzim/libbluray.git
+	branch = master
 [submodule "qsdecoder"]
 	path = qsdecoder
 	url = https://gitea.1f0.de/LAV/qsdecoder.git
