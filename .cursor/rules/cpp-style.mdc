@@ -13,6 +13,7 @@ Apply these rules to new and edited first-party C++. Do not restyle third-party 
 - Mark default constructors and constructors callable with zero or one argument `explicit`. Leave copy and move constructors implicit. Do not add a constructor to an aggregate.
 - Mark a function `constexpr` when its body is a constant expression.
 - Mark parameters and locals `const` when they are not modified.
+- Put `const`, `constexpr`, `consteval`, and `constinit` before the type. Prefer `const unsigned` to `unsigned const`. When both `const` and `constexpr` appear, write `const constexpr`. Keep a pointer's own `const` after `*`, as in `int* const p` and `const int* const p`.
 - Mark a function `[[nodiscard]]` when ignoring its result is a mistake. Skip `void` functions.
 - Mark a function `noexcept` only when it cannot throw, including through functions it calls. Do not mark functions that allocate, lock, stream, or throw.
 - Put `if`, `for`, `while`, `do`, and `else` bodies in `{}` blocks.
@@ -69,6 +70,8 @@ void consume([[maybe_unused]] const int value) noexcept
 
 const std::size_t count{ static_cast<std::size_t>(index) };
 const std::array<int, 4U> values{ 1, 2, 3, 4 };
+const unsigned width{ 1920U };
+constexpr unsigned height{ 1080U };
 
 for (std::size_t index{ 0U }; index < count; ++index)
 {
