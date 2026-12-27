@@ -25,18 +25,17 @@
 #include "resource.h"
 #include "version.h"
 
+#ifdef _WIN32
+#include <Commctrl.h>
+#endif
+
 #include <array>
 #include <cstddef>
 #include <cstring>
 #include <cwchar>
 
 
-#ifdef _WIN32
-#include <Commctrl.h>
-#endif
-
-
-CLAVAudioSettingsProp::CLAVAudioSettingsProp(LPUNKNOWN pUnk, HRESULT *phr)
+CLAVAudioSettingsProp::CLAVAudioSettingsProp(LPUNKNOWN pUnk, [[maybe_unused]] HRESULT *phr)
     : CBaseDSPropPage(NAME("LAVCAudioProp"), pUnk, IDD_PROPPAGE_AUDIO_SETTINGS, IDS_SETTINGS)
 {
 }
@@ -68,7 +67,7 @@ HRESULT CLAVAudioSettingsProp::OnApplyChanges()
     BOOL bFlag{ FALSE };
 
     // DRC
-    int const iDRCLevel = static_cast<int>(SendDlgItemMessage(m_Dlg, IDC_DRC_LEVEL, TBM_GETPOS, 0, 0));
+    const int iDRCLevel{ static_cast<int>(SendDlgItemMessage(m_Dlg, IDC_DRC_LEVEL, TBM_GETPOS, 0, 0)) };
     bFlag = static_cast<BOOL>(SendDlgItemMessage(m_Dlg, IDC_DRC, BM_GETCHECK, 0, 0));
     hr = m_pAudioSettings->SetDRC(bFlag, iDRCLevel);
 
@@ -133,8 +132,8 @@ HRESULT CLAVAudioSettingsProp::OnApplyChanges()
 
     bFlag = static_cast<BOOL>(SendDlgItemMessage(m_Dlg, IDC_DELAY_ENABLED, BM_GETCHECK, 0, 0));
     std::array<WCHAR, 100U> buffer{};
-    SendDlgItemMessage(m_Dlg, IDC_DELAY, WM_GETTEXT, 100, (LPARAM)buffer.data());
-    int const delay = ::_wtoi(buffer.data());
+    SendDlgItemMessage(m_Dlg, IDC_DELAY, WM_GETTEXT, 100, reinterpret_cast<LPARAM>(buffer.data()));
+    const int delay{ ::_wtoi(buffer.data()) };
     m_pAudioSettings->SetAudioDelay(bFlag, delay);
 
     bFlag = static_cast<BOOL>(SendDlgItemMessage(m_Dlg, IDC_TRAYICON, BM_GETCHECK, 0, 0));
@@ -157,8 +156,8 @@ HRESULT CLAVAudioSettingsProp::OnActivate()
     }
     ASSERT(m_pAudioSettings != nullptr);
 
-    const WCHAR *version = TEXT(LAV_AUDIO) L" " TEXT(LAV_VERSION_STR);
-    SendDlgItemMessage(m_Dlg, IDC_LAVAUDIO_FOOTER, WM_SETTEXT, 0, (LPARAM)version);
+    const WCHAR * version{ TEXT(LAV_AUDIO) L" " TEXT(LAV_VERSION_STR) };
+    SendDlgItemMessage(m_Dlg, IDC_LAVAUDIO_FOOTER, WM_SETTEXT, 0, reinterpret_cast<LPARAM>(version));
 
     hr = LoadData();
     if (SUCCEEDED(hr))
@@ -172,7 +171,7 @@ HRESULT CLAVAudioSettingsProp::OnActivate()
 
         std::array<WCHAR, 10U> buffer{};
         _snwprintf_s(buffer.data(), buffer.size(), _TRUNCATE, L"%d%%", m_iDRCLevel);
-        SendDlgItemMessage(m_Dlg, IDC_DRC_LEVEL_TEXT, WM_SETTEXT, 0, (LPARAM)buffer.data());
+        SendDlgItemMessage(m_Dlg, IDC_DRC_LEVEL_TEXT, WM_SETTEXT, 0, reinterpret_cast<LPARAM>(buffer.data()));
 
         SendDlgItemMessage(m_Dlg, IDC_BS_AC3, BM_SETCHECK, m_bBitstreaming[Bitstream_AC3], 0);
         SendDlgItemMessage(m_Dlg, IDC_BS_EAC3, BM_SETCHECK, m_bBitstreaming[Bitstream_EAC3], 0);
@@ -228,7 +227,7 @@ HRESULT CLAVAudioSettingsProp::OnActivate()
 
         std::array<WCHAR, 100U> stringBuffer{};
         ::swprintf_s(stringBuffer.data(), stringBuffer.size(),  L"%d", m_iAudioDelay);
-        SendDlgItemMessage(m_Dlg, IDC_DELAY, WM_SETTEXT, 0, (LPARAM)stringBuffer.data());
+        SendDlgItemMessage(m_Dlg, IDC_DELAY, WM_SETTEXT, 0, reinterpret_cast<LPARAM>(stringBuffer.data()));
 
         SendDlgItemMessage(m_Dlg, IDC_TRAYICON, BM_SETCHECK, m_TrayIcon, 0);
     }
@@ -280,28 +279,28 @@ INT_PTR CLAVAudioSettingsProp::OnReceiveMessage(HWND hwnd, UINT uMsg, WPARAM wPa
         }
         else if ((LOWORD(wParam) == IDC_BS_AC3) && (HIWORD(wParam) == BN_CLICKED))
         {
-            bool const bFlag = SendDlgItemMessage(m_Dlg, LOWORD(wParam), BM_GETCHECK, 0, 0) != 0;
+            const bool bFlag{ SendDlgItemMessage(m_Dlg, LOWORD(wParam), BM_GETCHECK, 0, 0) != 0 };
             if (bFlag != m_bBitstreaming[Bitstream_AC3]) {
                 SetDirty();
             }
         }
         else if ((LOWORD(wParam) == IDC_BS_EAC3) && (HIWORD(wParam) == BN_CLICKED))
         {
-            bool const bFlag = SendDlgItemMessage(m_Dlg, LOWORD(wParam), BM_GETCHECK, 0, 0) != 0;
+            const bool bFlag{ SendDlgItemMessage(m_Dlg, LOWORD(wParam), BM_GETCHECK, 0, 0) != 0 };
             if (bFlag != m_bBitstreaming[Bitstream_EAC3]) {
                 SetDirty();
             }
         }
         else if ((LOWORD(wParam) == IDC_BS_TRUEHD) && (HIWORD(wParam) == BN_CLICKED))
         {
-            bool const bFlag = SendDlgItemMessage(m_Dlg, LOWORD(wParam), BM_GETCHECK, 0, 0) != 0;
+            const bool bFlag{ SendDlgItemMessage(m_Dlg, LOWORD(wParam), BM_GETCHECK, 0, 0) != 0 };
             if (bFlag != m_bBitstreaming[Bitstream_TRUEHD]) {
                 SetDirty();
             }
         }
         else if ((LOWORD(wParam) == IDC_BS_DTS) && (HIWORD(wParam) == BN_CLICKED))
         {
-            bool const bFlag = SendDlgItemMessage(m_Dlg, LOWORD(wParam), BM_GETCHECK, 0, 0) != 0;
+            const bool bFlag{ SendDlgItemMessage(m_Dlg, LOWORD(wParam), BM_GETCHECK, 0, 0) != 0 };
             if (bFlag != m_bBitstreaming[Bitstream_DTS]) {
                 SetDirty();
             }
@@ -309,7 +308,7 @@ INT_PTR CLAVAudioSettingsProp::OnReceiveMessage(HWND hwnd, UINT uMsg, WPARAM wPa
         }
         else if ((LOWORD(wParam) == IDC_BS_DTSHD) && (HIWORD(wParam) == BN_CLICKED))
         {
-            bool const bFlag = SendDlgItemMessage(m_Dlg, LOWORD(wParam), BM_GETCHECK, 0, 0) != 0;
+            const bool bFlag{ SendDlgItemMessage(m_Dlg, LOWORD(wParam), BM_GETCHECK, 0, 0) != 0 };
             if (bFlag != m_bBitstreaming[Bitstream_DTSHD]) {
                 SetDirty();
             }
@@ -317,98 +316,98 @@ INT_PTR CLAVAudioSettingsProp::OnReceiveMessage(HWND hwnd, UINT uMsg, WPARAM wPa
         }
         else if ((LOWORD(wParam) == IDC_BS_DTSHD_FRAMING) && (HIWORD(wParam) == BN_CLICKED))
         {
-            BOOL const bFlag = static_cast<BOOL>(SendDlgItemMessage(m_Dlg, LOWORD(wParam), BM_GETCHECK, 0, 0));
+            const BOOL bFlag{ static_cast<BOOL>(SendDlgItemMessage(m_Dlg, LOWORD(wParam), BM_GETCHECK, 0, 0)) };
             if (bFlag != m_bDTSHDFraming) {
                 SetDirty();
             }
         }
         else if ((LOWORD(wParam) == IDC_BS_FALLBACK) && (HIWORD(wParam) == BN_CLICKED))
         {
-            BOOL const bFlag = static_cast<BOOL>(SendDlgItemMessage(m_Dlg, LOWORD(wParam), BM_GETCHECK, 0, 0));
+            const BOOL bFlag{ static_cast<BOOL>(SendDlgItemMessage(m_Dlg, LOWORD(wParam), BM_GETCHECK, 0, 0)) };
             if (bFlag != m_bBitstreamingFallback) {
                 SetDirty();
             }
         }
         else if ((LOWORD(wParam) == IDC_AUTO_AVSYNC) && (HIWORD(wParam) == BN_CLICKED))
         {
-            BOOL const bFlag = static_cast<BOOL>(SendDlgItemMessage(m_Dlg, LOWORD(wParam), BM_GETCHECK, 0, 0));
+            const BOOL bFlag{ static_cast<BOOL>(SendDlgItemMessage(m_Dlg, LOWORD(wParam), BM_GETCHECK, 0, 0)) };
             if (bFlag != m_bAutoAVSync) {
                 SetDirty();
             }
         }
         else if ((LOWORD(wParam) == IDC_STANDARD_CH_LAYOUT) && (HIWORD(wParam) == BN_CLICKED))
         {
-            BOOL const bFlag = static_cast<BOOL>(SendDlgItemMessage(m_Dlg, LOWORD(wParam), BM_GETCHECK, 0, 0));
+            const BOOL bFlag{ static_cast<BOOL>(SendDlgItemMessage(m_Dlg, LOWORD(wParam), BM_GETCHECK, 0, 0)) };
             if (bFlag != m_bOutputStdLayout) {
                 SetDirty();
             }
         }
         else if ((LOWORD(wParam) == IDC_OUTPUT51_LEGACY) && (HIWORD(wParam) == BN_CLICKED))
         {
-            BOOL const bFlag = static_cast<BOOL>(SendDlgItemMessage(m_Dlg, LOWORD(wParam), BM_GETCHECK, 0, 0));
+            const BOOL bFlag{ static_cast<BOOL>(SendDlgItemMessage(m_Dlg, LOWORD(wParam), BM_GETCHECK, 0, 0)) };
             if (bFlag != m_bOutput51Legacy) {
                 SetDirty();
             }
         }
         else if ((LOWORD(wParam) == IDC_EXPAND_MONO) && (HIWORD(wParam) == BN_CLICKED))
         {
-            BOOL const bFlag = static_cast<BOOL>(SendDlgItemMessage(m_Dlg, LOWORD(wParam), BM_GETCHECK, 0, 0));
+            const BOOL bFlag{ static_cast<BOOL>(SendDlgItemMessage(m_Dlg, LOWORD(wParam), BM_GETCHECK, 0, 0)) };
             if (bFlag != m_bExpandMono) {
                 SetDirty();
             }
         }
         else if ((LOWORD(wParam) == IDC_EXPAND61) && (HIWORD(wParam) == BN_CLICKED))
         {
-            BOOL const bFlag = static_cast<BOOL>(SendDlgItemMessage(m_Dlg, LOWORD(wParam), BM_GETCHECK, 0, 0));
+            const BOOL bFlag{ static_cast<BOOL>(SendDlgItemMessage(m_Dlg, LOWORD(wParam), BM_GETCHECK, 0, 0)) };
             if (bFlag != m_bExpand61) {
                 SetDirty();
             }
         }
         else if ((LOWORD(wParam) == IDC_OUT_S16) && (HIWORD(wParam) == BN_CLICKED))
         {
-            bool const bFlag = static_cast<BOOL>(SendDlgItemMessage(m_Dlg, LOWORD(wParam), BM_GETCHECK, 0, 0)) != 0;
+            const bool bFlag{ static_cast<BOOL>(SendDlgItemMessage(m_Dlg, LOWORD(wParam), BM_GETCHECK, 0, 0)) != 0 };
             if (bFlag != m_bSampleFormats[SampleFormat_16]) {
                 SetDirty();
             }
         }
         else if ((LOWORD(wParam) == IDC_OUT_S24) && (HIWORD(wParam) == BN_CLICKED))
         {
-            bool const bFlag = static_cast<BOOL>(SendDlgItemMessage(m_Dlg, LOWORD(wParam), BM_GETCHECK, 0, 0)) != 0;
+            const bool bFlag{ static_cast<BOOL>(SendDlgItemMessage(m_Dlg, LOWORD(wParam), BM_GETCHECK, 0, 0)) != 0 };
             if (bFlag != m_bSampleFormats[SampleFormat_24]) {
                 SetDirty();
             }
         }
         else if ((LOWORD(wParam) == IDC_OUT_S32) && (HIWORD(wParam) == BN_CLICKED))
         {
-            bool const bFlag = static_cast<BOOL>(SendDlgItemMessage(m_Dlg, LOWORD(wParam), BM_GETCHECK, 0, 0)) != 0;
+            const bool bFlag{ static_cast<BOOL>(SendDlgItemMessage(m_Dlg, LOWORD(wParam), BM_GETCHECK, 0, 0)) != 0 };
             if (bFlag != m_bSampleFormats[SampleFormat_32]) {
                 SetDirty();
             }
         }
         else if ((LOWORD(wParam) == IDC_OUT_FP32) && (HIWORD(wParam) == BN_CLICKED))
         {
-            bool const bFlag = static_cast<BOOL>(SendDlgItemMessage(m_Dlg, LOWORD(wParam), BM_GETCHECK, 0, 0)) != 0;
+            const bool bFlag{ static_cast<BOOL>(SendDlgItemMessage(m_Dlg, LOWORD(wParam), BM_GETCHECK, 0, 0)) != 0 };
             if (bFlag != m_bSampleFormats[SampleFormat_FP32]) {
                 SetDirty();
             }
         }
         else if ((LOWORD(wParam) == IDC_OUT_U8) && (HIWORD(wParam) == BN_CLICKED))
         {
-            bool const bFlag = static_cast<BOOL>(SendDlgItemMessage(m_Dlg, LOWORD(wParam), BM_GETCHECK, 0, 0)) != 0;
+            const bool bFlag{ static_cast<BOOL>(SendDlgItemMessage(m_Dlg, LOWORD(wParam), BM_GETCHECK, 0, 0)) != 0 };
             if (bFlag != m_bSampleFormats[SampleFormat_U8]) {
                 SetDirty();
             }
         }
         else if ((LOWORD(wParam) == IDC_OUT_S16_DITHER) && (HIWORD(wParam) == BN_CLICKED))
         {
-            BOOL const bFlag = static_cast<BOOL>(SendDlgItemMessage(m_Dlg, LOWORD(wParam), BM_GETCHECK, 0, 0));
+            const BOOL bFlag{ static_cast<BOOL>(SendDlgItemMessage(m_Dlg, LOWORD(wParam), BM_GETCHECK, 0, 0)) };
             if (bFlag != m_bDither) {
                 SetDirty();
             }
         }
         else if ((LOWORD(wParam) == IDC_DELAY_ENABLED) && (HIWORD(wParam) == BN_CLICKED))
         {
-            BOOL const bFlag = static_cast<BOOL>(SendDlgItemMessage(m_Dlg, LOWORD(wParam), BM_GETCHECK, 0, 0));
+            const BOOL bFlag{ static_cast<BOOL>(SendDlgItemMessage(m_Dlg, LOWORD(wParam), BM_GETCHECK, 0, 0)) };
             if (bFlag != m_bAudioDelay) {
                 SetDirty();
             }
@@ -418,10 +417,10 @@ INT_PTR CLAVAudioSettingsProp::OnReceiveMessage(HWND hwnd, UINT uMsg, WPARAM wPa
         else if ((LOWORD(wParam) == IDC_DELAY) && (HIWORD(wParam) == EN_CHANGE))
         {
             std::array<WCHAR, 100U> buffer{};
-            SendDlgItemMessage(m_Dlg, LOWORD(wParam), WM_GETTEXT, 100, (LPARAM)buffer.data());
-            int const delay = ::_wtoi(buffer.data());
-            std::size_t const len = std::wcslen(buffer.data());
-            if ((delay == 0) && (buffer[0U] != L'0' || len > 1))
+            SendDlgItemMessage(m_Dlg, LOWORD(wParam), WM_GETTEXT, 100, reinterpret_cast<LPARAM>(buffer.data()));
+            const int delay{ ::_wtoi(buffer.data()) };
+            const std::size_t len{ std::wcslen(buffer.data()) };
+            if ((delay == 0) && ((buffer[0U] != L'0') || (len > 1)))
             {
                 SendDlgItemMessage(m_Dlg, LOWORD(wParam), EM_UNDO, 0, 0);
             }
@@ -429,7 +428,7 @@ INT_PTR CLAVAudioSettingsProp::OnReceiveMessage(HWND hwnd, UINT uMsg, WPARAM wPa
             {
                 ::swprintf_s(buffer.data(), buffer.size(),  L"%d", delay);
                 if (std::wcslen(buffer.data()) != len) {
-                    SendDlgItemMessage(m_Dlg, IDC_DELAY, WM_SETTEXT, 0, (LPARAM)buffer.data());
+                    SendDlgItemMessage(m_Dlg, IDC_DELAY, WM_SETTEXT, 0, reinterpret_cast<LPARAM>(buffer.data()));
                 }
                 if (delay != m_iAudioDelay) {
                     SetDirty();
@@ -438,7 +437,7 @@ INT_PTR CLAVAudioSettingsProp::OnReceiveMessage(HWND hwnd, UINT uMsg, WPARAM wPa
         }
         else if ((LOWORD(wParam) == IDC_TRAYICON) && (HIWORD(wParam) == BN_CLICKED))
         {
-            BOOL const bFlag = static_cast<BOOL>(SendDlgItemMessage(m_Dlg, LOWORD(wParam), BM_GETCHECK, 0, 0)) != 0;
+            const BOOL bFlag{ static_cast<BOOL>(SendDlgItemMessage(m_Dlg, LOWORD(wParam), BM_GETCHECK, 0, 0)) != 0 };
             if (bFlag != m_TrayIcon) {
                 SetDirty();
             }
@@ -453,7 +452,7 @@ INT_PTR CLAVAudioSettingsProp::OnReceiveMessage(HWND hwnd, UINT uMsg, WPARAM wPa
         }
         std::array<WCHAR, 10U> buffer{};
         _snwprintf_s(buffer.data(), buffer.size(), _TRUNCATE, L"%d%%", static_cast<int>(lValue));
-        SendDlgItemMessage(m_Dlg, IDC_DRC_LEVEL_TEXT, WM_SETTEXT, 0, (LPARAM)buffer.data());
+        SendDlgItemMessage(m_Dlg, IDC_DRC_LEVEL_TEXT, WM_SETTEXT, 0, reinterpret_cast<LPARAM>(buffer.data()));
         break;
     }
     // Let the parent class handle the message.
@@ -463,7 +462,7 @@ INT_PTR CLAVAudioSettingsProp::OnReceiveMessage(HWND hwnd, UINT uMsg, WPARAM wPa
 /////////////////////////////////////////////////////////////////////////////////////////////////////////
 // Mixer Configurations
 
-CLAVAudioMixingProp::CLAVAudioMixingProp(LPUNKNOWN pUnk, HRESULT *phr)
+CLAVAudioMixingProp::CLAVAudioMixingProp(LPUNKNOWN pUnk, [[maybe_unused]] HRESULT *phr)
     : CBaseDSPropPage(NAME("LAVCAudioMixing"), pUnk, IDD_PROPPAGE_AUDIO_MIXING, IDS_MIXER)
 {
 }
@@ -488,7 +487,7 @@ HRESULT CLAVAudioMixingProp::OnDisconnect()
     return S_OK;
 }
 
-static DWORD dwSpkLayouts[] = {
+static DWORD dwSpkLayouts[]{ 
     AV_CH_LAYOUT_MONO,    AV_CH_LAYOUT_STEREO,  AV_CH_LAYOUT_2_2,
     AV_CH_LAYOUT_5POINT1, AV_CH_LAYOUT_6POINT1, AV_CH_LAYOUT_7POINT1,
 };
@@ -505,7 +504,7 @@ static DWORD get_speaker_index(DWORD dwLayout)
 HRESULT CLAVAudioMixingProp::OnApplyChanges()
 {
     ASSERT(m_pAudioSettings != nullptr);
-    HRESULT const hr = S_OK;
+    const HRESULT hr{ S_OK };
     DWORD dwVal{ 0U };
     BOOL bVal{ FALSE };
 
@@ -535,14 +534,14 @@ HRESULT CLAVAudioMixingProp::OnApplyChanges()
 
     m_pAudioSettings->SetMixingFlags(dwMixingFlags);
 
-    BOOL const bDolby = static_cast<BOOL>(SendDlgItemMessage(m_Dlg, IDC_MIXMODE_DOLBY, BM_GETCHECK, 0, 0));
-    BOOL const bDPL2 = static_cast<BOOL>(SendDlgItemMessage(m_Dlg, IDC_MIXMODE_DPL2, BM_GETCHECK, 0, 0));
+    const BOOL bDolby{ static_cast<BOOL>(SendDlgItemMessage(m_Dlg, IDC_MIXMODE_DOLBY, BM_GETCHECK, 0, 0)) };
+    const BOOL bDPL2{ static_cast<BOOL>(SendDlgItemMessage(m_Dlg, IDC_MIXMODE_DPL2, BM_GETCHECK, 0, 0)) };
     m_pAudioSettings->SetMixingMode(bDolby ? MatrixEncoding_Dolby
                                            : (bDPL2 ? MatrixEncoding_DPLII : MatrixEncoding_None));
 
-    DWORD const dwMixCenter = static_cast<DWORD>(SendDlgItemMessage(m_Dlg, IDC_MIX_LEVEL_CENTER, TBM_GETPOS, 0, 0));
-    DWORD const dwMixSurround = static_cast<DWORD>(SendDlgItemMessage(m_Dlg, IDC_MIX_LEVEL_SURROUND, TBM_GETPOS, 0, 0));
-    DWORD const dwMixLFE = static_cast<DWORD>(SendDlgItemMessage(m_Dlg, IDC_MIX_LEVEL_LFE, TBM_GETPOS, 0, 0));
+    const DWORD dwMixCenter{ static_cast<DWORD>(SendDlgItemMessage(m_Dlg, IDC_MIX_LEVEL_CENTER, TBM_GETPOS, 0, 0)) };
+    const DWORD dwMixSurround{ static_cast<DWORD>(SendDlgItemMessage(m_Dlg, IDC_MIX_LEVEL_SURROUND, TBM_GETPOS, 0, 0)) };
+    const DWORD dwMixLFE{ static_cast<DWORD>(SendDlgItemMessage(m_Dlg, IDC_MIX_LEVEL_LFE, TBM_GETPOS, 0, 0)) };
     m_pAudioSettings->SetMixingLevels(dwMixCenter, dwMixSurround, dwMixLFE);
 
     LoadData();
@@ -562,20 +561,20 @@ HRESULT CLAVAudioMixingProp::OnActivate()
     }
     ASSERT(m_pAudioSettings != nullptr);
 
-    WCHAR spkMono[] = L"Mono";
-    WCHAR spkStereo[] = L"Stereo";
-    WCHAR spkQuadro[] = L"4.0";
-    WCHAR spk51Surround[] = L"5.1";
-    WCHAR spk61Surround[] = L"6.1";
-    WCHAR spk71Surround[] = L"7.1";
+    WCHAR spkMono[]{ L"Mono" };
+    WCHAR spkStereo[]{ L"Stereo" };
+    WCHAR spkQuadro[]{ L"4.0" };
+    WCHAR spk51Surround[]{ L"5.1" };
+    WCHAR spk61Surround[]{ L"6.1" };
+    WCHAR spk71Surround[]{ L"7.1" };
 
     SendDlgItemMessage(m_Dlg, IDC_OUTPUT_SPEAKERS, CB_RESETCONTENT, 0, 0);
-    SendDlgItemMessage(m_Dlg, IDC_OUTPUT_SPEAKERS, CB_ADDSTRING, 0, (LPARAM)spkMono);
-    SendDlgItemMessage(m_Dlg, IDC_OUTPUT_SPEAKERS, CB_ADDSTRING, 0, (LPARAM)spkStereo);
-    SendDlgItemMessage(m_Dlg, IDC_OUTPUT_SPEAKERS, CB_ADDSTRING, 0, (LPARAM)spkQuadro);
-    SendDlgItemMessage(m_Dlg, IDC_OUTPUT_SPEAKERS, CB_ADDSTRING, 0, (LPARAM)spk51Surround);
-    SendDlgItemMessage(m_Dlg, IDC_OUTPUT_SPEAKERS, CB_ADDSTRING, 0, (LPARAM)spk61Surround);
-    SendDlgItemMessage(m_Dlg, IDC_OUTPUT_SPEAKERS, CB_ADDSTRING, 0, (LPARAM)spk71Surround);
+    SendDlgItemMessage(m_Dlg, IDC_OUTPUT_SPEAKERS, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(spkMono));
+    SendDlgItemMessage(m_Dlg, IDC_OUTPUT_SPEAKERS, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(spkStereo));
+    SendDlgItemMessage(m_Dlg, IDC_OUTPUT_SPEAKERS, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(spkQuadro));
+    SendDlgItemMessage(m_Dlg, IDC_OUTPUT_SPEAKERS, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(spk51Surround));
+    SendDlgItemMessage(m_Dlg, IDC_OUTPUT_SPEAKERS, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(spk61Surround));
+    SendDlgItemMessage(m_Dlg, IDC_OUTPUT_SPEAKERS, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(spk71Surround));
 
     SendDlgItemMessage(m_Dlg, IDC_MIX_LEVEL_CENTER, TBM_SETRANGE, 0, MAKELONG(0, 10000));
     SendDlgItemMessage(m_Dlg, IDC_MIX_LEVEL_CENTER, TBM_SETTICFREQ, 100, 0);
@@ -626,11 +625,11 @@ HRESULT CLAVAudioMixingProp::OnActivate()
 
         std::array<WCHAR, 10U> buffer{};
         _snwprintf_s(buffer.data(), buffer.size(), _TRUNCATE, L"%.2f", static_cast<double>(m_dwMixCenter) / 10000.0);
-        SendDlgItemMessage(m_Dlg, IDC_MIX_LEVEL_CENTER_TEXT, WM_SETTEXT, 0, (LPARAM)buffer.data());
+        SendDlgItemMessage(m_Dlg, IDC_MIX_LEVEL_CENTER_TEXT, WM_SETTEXT, 0, reinterpret_cast<LPARAM>(buffer.data()));
         _snwprintf_s(buffer.data(), buffer.size(), _TRUNCATE, L"%.2f", static_cast<double>(m_dwMixSurround) / 10000.0);
-        SendDlgItemMessage(m_Dlg, IDC_MIX_LEVEL_SURROUND_TEXT, WM_SETTEXT, 0, (LPARAM)buffer.data());
+        SendDlgItemMessage(m_Dlg, IDC_MIX_LEVEL_SURROUND_TEXT, WM_SETTEXT, 0, reinterpret_cast<LPARAM>(buffer.data()));
         _snwprintf_s(buffer.data(), buffer.size(), _TRUNCATE, L"%.2f", static_cast<double>(m_dwMixLFE) / 10000.0);
-        SendDlgItemMessage(m_Dlg, IDC_MIX_LEVEL_LFE_TEXT, WM_SETTEXT, 0, (LPARAM)buffer.data());
+        SendDlgItemMessage(m_Dlg, IDC_MIX_LEVEL_LFE_TEXT, WM_SETTEXT, 0, reinterpret_cast<LPARAM>(buffer.data()));
     }
 
     return hr;
@@ -638,7 +637,7 @@ HRESULT CLAVAudioMixingProp::OnActivate()
 
 HRESULT CLAVAudioMixingProp::LoadData()
 {
-    HRESULT const hr = S_OK;
+    const HRESULT hr{ S_OK };
 
     m_dwSpeakerLayout = m_pAudioSettings->GetMixingLayout();
     m_bMixing = m_pAudioSettings->GetMixingEnabled();
@@ -721,7 +720,7 @@ INT_PTR CLAVAudioMixingProp::OnReceiveMessage(HWND hwnd, UINT uMsg, WPARAM wPara
         }
         break;
     case WM_HSCROLL:
-        if ((HWND)lParam == GetDlgItem(m_Dlg, IDC_MIX_LEVEL_CENTER))
+        if (reinterpret_cast<HWND>(lParam) == GetDlgItem(m_Dlg, IDC_MIX_LEVEL_CENTER))
         {
             lValue = SendDlgItemMessage(m_Dlg, IDC_MIX_LEVEL_CENTER, TBM_GETPOS, 0, 0);
             if (lValue != m_dwMixCenter)
@@ -730,9 +729,9 @@ INT_PTR CLAVAudioMixingProp::OnReceiveMessage(HWND hwnd, UINT uMsg, WPARAM wPara
             }
             std::array<WCHAR, 10U> buffer{};
             _snwprintf_s(buffer.data(), buffer.size(), _TRUNCATE, L"%.2f", static_cast<double>(lValue) / 10000.0);
-            SendDlgItemMessage(m_Dlg, IDC_MIX_LEVEL_CENTER_TEXT, WM_SETTEXT, 0, (LPARAM)buffer.data());
+            SendDlgItemMessage(m_Dlg, IDC_MIX_LEVEL_CENTER_TEXT, WM_SETTEXT, 0, reinterpret_cast<LPARAM>(buffer.data()));
         }
-        else if ((HWND)lParam == GetDlgItem(m_Dlg, IDC_MIX_LEVEL_SURROUND))
+        else if (reinterpret_cast<HWND>(lParam) == GetDlgItem(m_Dlg, IDC_MIX_LEVEL_SURROUND))
         {
             lValue = SendDlgItemMessage(m_Dlg, IDC_MIX_LEVEL_SURROUND, TBM_GETPOS, 0, 0);
             if (lValue != m_dwMixSurround)
@@ -741,9 +740,9 @@ INT_PTR CLAVAudioMixingProp::OnReceiveMessage(HWND hwnd, UINT uMsg, WPARAM wPara
             }
             std::array<WCHAR, 10U> buffer{};
             _snwprintf_s(buffer.data(), buffer.size(), _TRUNCATE, L"%.2f", static_cast<double>(lValue) / 10000.0);
-            SendDlgItemMessage(m_Dlg, IDC_MIX_LEVEL_SURROUND_TEXT, WM_SETTEXT, 0, (LPARAM)buffer.data());
+            SendDlgItemMessage(m_Dlg, IDC_MIX_LEVEL_SURROUND_TEXT, WM_SETTEXT, 0, reinterpret_cast<LPARAM>(buffer.data()));
         }
-        else if ((HWND)lParam == GetDlgItem(m_Dlg, IDC_MIX_LEVEL_LFE))
+        else if (reinterpret_cast<HWND>(lParam) == GetDlgItem(m_Dlg, IDC_MIX_LEVEL_LFE))
         {
             lValue = SendDlgItemMessage(m_Dlg, IDC_MIX_LEVEL_LFE, TBM_GETPOS, 0, 0);
             if (lValue != m_dwMixLFE)
@@ -752,7 +751,7 @@ INT_PTR CLAVAudioMixingProp::OnReceiveMessage(HWND hwnd, UINT uMsg, WPARAM wPara
             }
             std::array<WCHAR, 10U> buffer{};
             _snwprintf_s(buffer.data(), buffer.size(), _TRUNCATE, L"%.2f", static_cast<double>(lValue) / 10000.0);
-            SendDlgItemMessage(m_Dlg, IDC_MIX_LEVEL_LFE_TEXT, WM_SETTEXT, 0, (LPARAM)buffer.data());
+            SendDlgItemMessage(m_Dlg, IDC_MIX_LEVEL_LFE_TEXT, WM_SETTEXT, 0, reinterpret_cast<LPARAM>(buffer.data()));
         }
         break;
     }
@@ -763,7 +762,7 @@ INT_PTR CLAVAudioMixingProp::OnReceiveMessage(HWND hwnd, UINT uMsg, WPARAM wPara
 /////////////////////////////////////////////////////////////////////////////////////////////////////////
 // Format Configurations
 
-CLAVAudioFormatsProp::CLAVAudioFormatsProp(LPUNKNOWN pUnk, HRESULT *phr)
+CLAVAudioFormatsProp::CLAVAudioFormatsProp(LPUNKNOWN pUnk, [[maybe_unused]] HRESULT *phr)
     : CBaseDSPropPage(NAME("LAVCAudioFormats"), pUnk, IDD_PROPPAGE_FORMATS, IDS_FORMATS)
 {
 }
@@ -791,9 +790,9 @@ HRESULT CLAVAudioFormatsProp::OnDisconnect()
 HRESULT CLAVAudioFormatsProp::OnApplyChanges()
 {
     ASSERT(m_pAudioSettings != nullptr);
-    HRESULT const hr = S_OK;
+    const HRESULT hr{ S_OK };
 
-    HWND hlv = GetDlgItem(m_Dlg, IDC_CODECS);
+    HWND hlv{ GetDlgItem(m_Dlg, IDC_CODECS) };
 
     // Get checked state
     BOOL bFlag{ FALSE };
@@ -823,11 +822,11 @@ HRESULT CLAVAudioFormatsProp::OnActivate()
     // Setup ListView control for format configuration
     SendDlgItemMessage(m_Dlg, IDC_CODECS, CCM_DPISCALE, TRUE, 0);
 
-    HWND hlv = GetDlgItem(m_Dlg, IDC_CODECS);
+    HWND hlv{ GetDlgItem(m_Dlg, IDC_CODECS) };
     ListView_SetExtendedListViewStyle(hlv, LVS_EX_CHECKBOXES | LVS_EX_FULLROWSELECT | LVS_EX_GRIDLINES);
 
     int nCol{ 1 };
-    LVCOLUMN lvc = {LVCF_WIDTH, 0, 20, nullptr};
+    LVCOLUMN lvc{ LVCF_WIDTH, 0, 20, nullptr };
     ListView_InsertColumn(hlv, 0, &lvc);
     ListView_AddCol(hlv, nCol, 75, L"Codec", false);
     ListView_AddCol(hlv, nCol, 350, L"Description", false);
@@ -843,18 +842,18 @@ HRESULT CLAVAudioFormatsProp::OnActivate()
     int nItem{ 0 };
     for (nItem = 0; nItem < Codec_AudioNB; ++nItem)
     {
-        const codec_config_t *config = get_codec_config(static_cast<LAVAudioCodec>(nItem));
+        const codec_config_t * config{ get_codec_config(static_cast<LAVAudioCodec>(nItem)) };
 
         // Create main entry
         lvi.iItem = nItem + 1;
         ListView_InsertItem(hlv, &lvi);
 
         // Set sub item texts
-        ATL::CA2W const name(config->name);
-        ListView_SetItemText(hlv, nItem, 1, (LPWSTR)name);
+        const ATL::CA2W name(config->name);
+        ListView_SetItemText(hlv, nItem, 1, const_cast<LPWSTR>(static_cast<LPCWSTR>(name)));
 
-        ATL::CA2W const desc(config->description);
-        ListView_SetItemText(hlv, nItem, 2, (LPWSTR)desc);
+        const ATL::CA2W desc(config->description);
+        ListView_SetItemText(hlv, nItem, 2, const_cast<LPWSTR>(static_cast<LPCWSTR>(desc)));
     }
 
     hr = LoadData();
@@ -872,7 +871,7 @@ HRESULT CLAVAudioFormatsProp::OnActivate()
 
 HRESULT CLAVAudioFormatsProp::LoadData()
 {
-    HRESULT const hr = S_OK;
+    const HRESULT hr{ S_OK };
     for (unsigned i{ 0U }; i < Codec_AudioNB; ++i) {
         m_bFormats[i] = m_pAudioSettings->GetFormatConfiguration(static_cast<LAVAudioCodec>(i)) != 0;
     }
@@ -884,14 +883,14 @@ INT_PTR CLAVAudioFormatsProp::OnReceiveMessage(HWND hwnd, UINT uMsg, WPARAM wPar
     switch (uMsg)
     {
     case WM_NOTIFY:
-        NMHDR *hdr = (LPNMHDR)lParam;
+        NMHDR * hdr{ reinterpret_cast<LPNMHDR>(lParam) };
         if (hdr->idFrom == IDC_CODECS)
         {
             switch (hdr->code)
             {
             case LVN_ITEMCHANGED:
-                LPNMLISTVIEW nmlv = (LPNMLISTVIEW)lParam;
-                bool const check = ListView_GetCheckState(hdr->hwndFrom, nmlv->iItem) ? true : false;
+                LPNMLISTVIEW nmlv{ reinterpret_cast<LPNMLISTVIEW>(lParam) };
+                const bool check{ ListView_GetCheckState(hdr->hwndFrom, nmlv->iItem) ? true : false };
                 if (check != m_bFormats[nmlv->iItem])
                 {
                     SetDirty();
@@ -914,7 +913,7 @@ static std::array<int, MAX_CHANNELS> iddVolumeControls{IDC_VOLUME1, IDC_VOLUME2,
 static std::array<int, MAX_CHANNELS> iddVolumeDescs{IDC_VOLUME1_DESC, IDC_VOLUME2_DESC, IDC_VOLUME3_DESC, IDC_VOLUME4_DESC,
                                            IDC_VOLUME5_DESC, IDC_VOLUME6_DESC, IDC_VOLUME7_DESC, IDC_VOLUME8_DESC};
 
-CLAVAudioStatusProp::CLAVAudioStatusProp(LPUNKNOWN pUnk, HRESULT *phr)
+CLAVAudioStatusProp::CLAVAudioStatusProp(LPUNKNOWN pUnk, [[maybe_unused]] HRESULT *phr)
     : CBaseDSPropPage(NAME("LAVCAudioStatusProp"), pUnk, IDD_PROPPAGE_STATUS, IDS_STATUS)
 {
 }
@@ -964,16 +963,16 @@ HRESULT CLAVAudioStatusProp::OnActivate()
     {
         std::array<WCHAR, 100U> buffer{};
         _snwprintf_s(buffer.data(), buffer.size(), _TRUNCATE, L"%d / 0x%x", nDecodeChannels, dwDecodeChannelMask);
-        SendDlgItemMessage(m_Dlg, IDC_INPUT_CHANNEL, WM_SETTEXT, 0, (LPARAM)buffer.data());
+        SendDlgItemMessage(m_Dlg, IDC_INPUT_CHANNEL, WM_SETTEXT, 0, reinterpret_cast<LPARAM>(buffer.data()));
 
         _snwprintf_s(buffer.data(), buffer.size(), _TRUNCATE, L"%d", nDecodeSampleRate);
-        SendDlgItemMessage(m_Dlg, IDC_INPUT_SAMPLERATE, WM_SETTEXT, 0, (LPARAM)buffer.data());
+        SendDlgItemMessage(m_Dlg, IDC_INPUT_SAMPLERATE, WM_SETTEXT, 0, reinterpret_cast<LPARAM>(buffer.data()));
 
         _snwprintf_s(buffer.data(), buffer.size(), _TRUNCATE, L"%S", codec);
-        SendDlgItemMessage(m_Dlg, IDC_INPUT_CODEC, WM_SETTEXT, 0, (LPARAM)buffer.data());
+        SendDlgItemMessage(m_Dlg, IDC_INPUT_CODEC, WM_SETTEXT, 0, reinterpret_cast<LPARAM>(buffer.data()));
 
         _snwprintf_s(buffer.data(), buffer.size(), _TRUNCATE, L"%S", decodeFormat);
-        SendDlgItemMessage(m_Dlg, IDC_INPUT_FORMAT, WM_SETTEXT, 0, (LPARAM)buffer.data());
+        SendDlgItemMessage(m_Dlg, IDC_INPUT_FORMAT, WM_SETTEXT, 0, reinterpret_cast<LPARAM>(buffer.data()));
     }
 
     const char *outputFormat{ nullptr };
@@ -988,23 +987,23 @@ HRESULT CLAVAudioStatusProp::OnActivate()
         if (hr == S_OK)
         {
             _snwprintf_s(buffer.data(), buffer.size(), _TRUNCATE, L"%d / 0x%x", nOutputChannels, dwOutputChannelMask);
-            SendDlgItemMessage(m_Dlg, IDC_OUTPUT_CHANNEL, WM_SETTEXT, 0, (LPARAM)buffer.data());
+            SendDlgItemMessage(m_Dlg, IDC_OUTPUT_CHANNEL, WM_SETTEXT, 0, reinterpret_cast<LPARAM>(buffer.data()));
 
             _snwprintf_s(buffer.data(), buffer.size(), _TRUNCATE, L"%d", nOutputSampleRate);
-            SendDlgItemMessage(m_Dlg, IDC_OUTPUT_SAMPLERATE, WM_SETTEXT, 0, (LPARAM)buffer.data());
+            SendDlgItemMessage(m_Dlg, IDC_OUTPUT_SAMPLERATE, WM_SETTEXT, 0, reinterpret_cast<LPARAM>(buffer.data()));
 
             _snwprintf_s(buffer.data(), buffer.size(), _TRUNCATE, L"PCM");
-            SendDlgItemMessage(m_Dlg, IDC_OUTPUT_CODEC, WM_SETTEXT, 0, (LPARAM)buffer.data());
+            SendDlgItemMessage(m_Dlg, IDC_OUTPUT_CODEC, WM_SETTEXT, 0, reinterpret_cast<LPARAM>(buffer.data()));
 
             _snwprintf_s(buffer.data(), buffer.size(), _TRUNCATE, L"%S", outputFormat);
-            SendDlgItemMessage(m_Dlg, IDC_OUTPUT_FORMAT, WM_SETTEXT, 0, (LPARAM)buffer.data());
+            SendDlgItemMessage(m_Dlg, IDC_OUTPUT_FORMAT, WM_SETTEXT, 0, reinterpret_cast<LPARAM>(buffer.data()));
 
             m_nChannels = nOutputChannels;
         }
         else
         {
             _snwprintf_s(buffer.data(), buffer.size(), _TRUNCATE, L"Bitstreaming");
-            SendDlgItemMessage(m_Dlg, IDC_OUTPUT_CODEC, WM_SETTEXT, 0, (LPARAM)buffer.data());
+            SendDlgItemMessage(m_Dlg, IDC_OUTPUT_CODEC, WM_SETTEXT, 0, reinterpret_cast<LPARAM>(buffer.data()));
         }
     }
 
@@ -1021,7 +1020,7 @@ HRESULT CLAVAudioStatusProp::OnActivate()
     {
         SendDlgItemMessage(m_Dlg, iddVolumeControls[i], PBM_SETRANGE, 0, MAKELPARAM(0, 50));
         _snwprintf_s(chBuffer.data(), chBuffer.size(), _TRUNCATE, L"%S", get_channel_desc(get_flag_from_channel(dwOutputChannelMask, static_cast<WORD>(i))));
-        SendDlgItemMessage(m_Dlg, iddVolumeDescs[i], WM_SETTEXT, 0, (LPARAM)chBuffer.data());
+        SendDlgItemMessage(m_Dlg, iddVolumeDescs[i], WM_SETTEXT, 0, reinterpret_cast<LPARAM>(chBuffer.data()));
     }
 
     return hr;
@@ -1038,10 +1037,10 @@ void CLAVAudioStatusProp::UpdateVolumeDisplay()
 {
     for (int i{ 0 }; i < m_nChannels; ++i)
     {
-        float fDB = 0.0f;
+        float fDB{ 0.0f };
         if (SUCCEEDED(m_pAudioStatus->GetChannelVolumeAverage(static_cast<WORD>(i), &fDB)))
         {
-            int const value = static_cast<int>(fDB) + 50;
+            const int value{ static_cast<int>(fDB) + 50 };
             SendDlgItemMessage(m_Dlg, iddVolumeControls[i], PBM_SETPOS, value, 0);
         }
         else

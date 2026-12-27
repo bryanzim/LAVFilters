@@ -39,9 +39,11 @@ template <class T> class CSynchronizedQueue : public CCritSec
         CAutoLock lock(this);
 
         if (m_queue.empty())
+        {
             return nullptr;
+        }
 
-        T item = m_queue.front();
+        T item{ m_queue.front() };
         m_queue.pop_front();
 
         return item;

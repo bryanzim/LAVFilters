@@ -29,7 +29,7 @@
 // Queue a new packet at the end of the list
 void CPacketQueue::Queue(Packet *pPacket)
 {
-    CAutoLock const cAutoLock(this);
+    const CAutoLock cAutoLock(this);
 
     if (pPacket) {
         m_dataSize += static_cast<std::size_t>(pPacket->GetDataSize());
@@ -41,13 +41,13 @@ void CPacketQueue::Queue(Packet *pPacket)
 // Get a packet from the beginning of the list
 Packet *CPacketQueue::Get()
 {
-    CAutoLock const cAutoLock(this);
+    const CAutoLock cAutoLock(this);
 
     if (m_queue.size() == 0)
     {
         return nullptr;
     }
-    Packet *pPacket = m_queue.front();
+    Packet * pPacket{ m_queue.front() };
     m_queue.pop_front();
 
     if (pPacket) {
@@ -60,7 +60,7 @@ Packet *CPacketQueue::Get()
 // Get the size of the queue
 std::size_t CPacketQueue::Size()
 {
-    CAutoLock const cAutoLock(this);
+    const CAutoLock cAutoLock(this);
 
     return m_queue.size();
 }
@@ -68,7 +68,7 @@ std::size_t CPacketQueue::Size()
 // Get the size of the queue
 std::size_t CPacketQueue::DataSize()
 {
-    CAutoLock const cAutoLock(this);
+    const CAutoLock cAutoLock(this);
 
     return m_dataSize;
 }
@@ -76,7 +76,7 @@ std::size_t CPacketQueue::DataSize()
 // Clear the List (all elements are free'ed)
 void CPacketQueue::Clear()
 {
-    CAutoLock const cAutoLock(this);
+    const CAutoLock cAutoLock(this);
 
     DbgLog((LOG_TRACE, 10, L"CPacketQueue::Clear() - clearing queue with %d entries", m_queue.size()));
 

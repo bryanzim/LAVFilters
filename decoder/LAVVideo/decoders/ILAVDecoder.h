@@ -35,7 +35,8 @@
  * The actual number of valid bits is stored in the LAVFrame
  */
 // clang-format off
-typedef enum LAVPixelFormat {
+enum LAVPixelFormat
+{
     LAVPixFmt_None = -1,
     /* planar YUV */
     LAVPixFmt_YUV420,      ///< YUV 4:2:0, 8 bit
@@ -69,19 +70,19 @@ typedef enum LAVPixelFormat {
     LAVPixFmt_D3D11,       ///< D3D11 Surface
 
     LAVPixFmt_NB,          ///< number of formats
-} LAVPixelFormat;
+};
 // clang-format on
 
 /**
  * Structure describing a pixel format
  */
-typedef struct LAVPixFmtDesc
+struct LAVPixFmtDesc
 {
     int codedbytes;     ///< coded byte per pixel in one plane (for packed and multibyte formats)
     int planes;         ///< number of planes
     std::array<int, 4U> planeWidth{}; ///< log2 width factor
     std::array<int, 4U> planeHeight{}; ///< log2 height factor
-} LAVPixFmtDesc;
+};
 
 /**
  * Get the Pixel Format Descriptor for the given format
@@ -96,29 +97,29 @@ AVPixelFormat getFFPixelFormatFromLAV(LAVPixelFormat pixFmt, int bpp);
 /**
  * Map the FFmpeg pixel format to LAV
  */
-typedef struct AVPixelFormatMapping
+struct AVPixelFormatMapping
 {
     AVPixelFormat ffpixfmt;
     LAVPixelFormat lavpixfmt;
     BOOL conversion{ FALSE };
     int bpp{ 0 };
-} AVPixelFormatMapping;
+};
 AVPixelFormatMapping getFFToLAVPixFmtMapping(AVPixelFormat pixfmt);
 
-typedef struct LAVDirectBuffer
+struct LAVDirectBuffer
 {
     BYTE *data[4U];       ///< pointer to the picture planes
     std::array<std::ptrdiff_t, 4U> stride{}; ///< stride of the planes (in bytes)
 
     UINT Width, Height;  ///< width/height of the locked texture
-} LAVDirectBuffer;
+};
 
-typedef struct LAVFrameSideData
+struct LAVFrameSideData
 {
     GUID guidType; ///< type of the side data
     BYTE *data;    ///< side data
     std::size_t size;   ///< size
-} LAVFrameSideData;
+};
 
 /**
  * A Video Frame
@@ -132,7 +133,7 @@ typedef struct LAVFrameSideData
  * NYI: Some Post-Processing filters will require to hang on to frames longer then the normal delivery process.
  * NYI: That means that the image buffers should not be re-used unless "destruct" released them.
  */
-typedef struct LAVFrame
+struct LAVFrame
 {
     int width;  ///< width of the frame (in pixel)
     int height; ///< height of the frame (in pixel)
@@ -179,7 +180,7 @@ typedef struct LAVFrame
     bool direct{ false };
     bool (*direct_lock)(struct LAVFrame *, struct LAVDirectBuffer *);
     void (*direct_unlock)(struct LAVFrame *);
-} LAVFrame;
+};
 
 /**
  * Allocate buffers for the LAVFrame "data" element to fit the pixfmt with the given stride
@@ -225,12 +226,12 @@ BYTE *GetLAVFrameSideData(LAVFrame *pFrame, GUID guidType, std::size_t *pSize);
  */
 bool ValidateLAVFrameBuffers(LAVFrame *pFrame);
 
-typedef struct LAVPinInfo
+struct LAVPinInfo
 {
     DWORD flags;           ///< Flags that describe the video content (see ILAVPinInfo.h for valid values)
     AVPixelFormat pix_fmt; ///< The pixel format used
     int has_b_frames{ 0 };
-} LAVPinInfo;
+};
 
 /**
  * Interface into the LAV Video core for the decoder implementations

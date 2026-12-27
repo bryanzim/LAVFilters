@@ -29,6 +29,7 @@
 #include <list>
 #include <string>
 
+
 #define LCID_NOSUBTITLES -1
 
 // SafeRelease Template, for type safety
@@ -44,11 +45,13 @@ template <class T> void SafeRelease(T **ppT)
 #ifdef _DEBUG
 #define DBG_TIMING(x, l, y)                                                      \
     {                                                                            \
-        DWORD start = timeGetTime();                                             \
+        DWORD start{ timeGetTime() };                                             \
         y;                                                                       \
-        DWORD end = timeGetTime();                                               \
+        DWORD end{ timeGetTime() };                                               \
         if (end - start > l)                                                     \
+        {
             DbgLog((LOG_CUSTOM5, 10, L"TIMING: %S took %u ms", x, end - start)); \
+        }
     }
 extern void DbgSetLogFile(LPCTSTR szLogFile);
 extern void DbgSetLogFileDesktop(LPCTSTR szLogFile);
@@ -96,7 +99,7 @@ extern void DbgCloseLogFile();
 template <class T> static CUnknown *WINAPI CreateInstance(LPUNKNOWN lpunk, HRESULT *phr)
 {
     *phr = S_OK;
-    CUnknown *punk = new T(lpunk, phr);
+    CUnknown * punk{ new T(lpunk, phr) };
     if (punk == nullptr)
     {
         *phr = E_OUTOFMEMORY;

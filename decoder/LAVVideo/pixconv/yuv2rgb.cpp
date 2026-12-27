@@ -24,14 +24,13 @@
 
 #include <emmintrin.h>
 
-#include <array>
-#include <cstddef>
-#include <cstdint>
-
-
 #ifdef _WIN32
 #include <ppl.h>
 #endif
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
 
 
 #pragma warning(push)
@@ -391,7 +390,7 @@ __forceinline static int yuv2rgb_convert_pixels(const std::uint8_t *&srcY, const
     if (dithertype == LAVDither_Random)
     {
         /* Load random dithering coeffs from the dithers buffer */
-        int const offset = (pos % (DITHER_STEPS * 4 * 2)) * 6;
+        const int offset{ static_cast<int>((pos % (DITHER_STEPS * 4 * 2)) * 6) };
         xmm2 = _mm_load_si128(reinterpret_cast<const __m128i *>((dithers + 0 + offset)));
         xmm3 = _mm_load_si128(reinterpret_cast<const __m128i *>((dithers + 8 + offset)));
         xmm4 = _mm_load_si128(reinterpret_cast<const __m128i *>((dithers + 16 + offset)));
@@ -399,9 +398,9 @@ __forceinline static int yuv2rgb_convert_pixels(const std::uint8_t *&srcY, const
     else
     {
         /* Load dithering coeffs and combine them for two lines */
-        const std::uint16_t *d1 = dither_8x8_256[line % 8].data();
+        const std::uint16_t * d1{ dither_8x8_256[line % 8].data() };
         xmm2 = _mm_load_si128(reinterpret_cast<const __m128i *>(d1));
-        const std::uint16_t *d2 = dither_8x8_256[(line + 1) % 8].data();
+        const std::uint16_t * d2{ dither_8x8_256[(line + 1) % 8].data() };
         xmm3 = _mm_load_si128(reinterpret_cast<const __m128i *>(d2));
 
         xmm4 = xmm2;
@@ -444,7 +443,7 @@ __forceinline static int yuv2rgb_convert_pixels(const std::uint8_t *&srcY, const
     else
     {
         // RGB 24 output is terribly inefficient due to the un-aligned size of 3 bytes per pixel
-        std::uint32_t eax;
+        std::uint32_t eax{};
         alignas(16) std::array<std::uint8_t, 32U> rgbbuf{};
         *reinterpret_cast<std::uint32_t *>(rgbbuf.data()) = _mm_cvtsi128_si32(xmm1);
         xmm1 = _mm_srli_si128(xmm1, 4);
@@ -485,18 +484,18 @@ static int __stdcall yuv2rgb_convert(const std::uint8_t *srcY, const std::uint8_
                                      std::ptrdiff_t dstStride, std::ptrdiff_t sliceYStart, std::ptrdiff_t sliceYEnd,
                                      const RGBCoeffs *coeffs, const std::uint16_t *dithers)
 {
-    const std::uint8_t *y = srcY;
-    const std::uint8_t *u = srcU;
-    const std::uint8_t *v = srcV;
-    std::uint8_t *rgb = dst;
+    const std::uint8_t * y{ srcY };
+    const std::uint8_t * u{ srcU };
+    const std::uint8_t * v{ srcV };
+    std::uint8_t * rgb{ dst };
 
-    std::ptrdiff_t line = sliceYStart;
-    std::ptrdiff_t lastLine = sliceYEnd;
+    std::ptrdiff_t line{ sliceYStart };
+    std::ptrdiff_t lastLine{ sliceYEnd };
     bool lastLineInOddHeight{ false };
 
-    const std::ptrdiff_t endx = width - 4;
+    const std::ptrdiff_t endx{ width - 4 };
 
-    const std::uint16_t *lineDither = dithers;
+    const std::uint16_t * lineDither{ dithers };
 
     _mm_sfence();
 
@@ -589,7 +588,7 @@ static int __stdcall yuv2rgb_convert(const std::uint8_t *srcY, const std::uint8_
 
 DECLARE_CONV_FUNC_IMPL(convert_yuv_rgb)
 {
-    const RGBCoeffs *coeffs = getRGBCoeffs(width, height);
+    const RGBCoeffs * coeffs{ getRGBCoeffs(width, height) };
     if (coeffs == nullptr) { return E_OUTOFMEMORY; }
 
     if (!m_bRGBConvInit)
@@ -598,8 +597,8 @@ DECLARE_CONV_FUNC_IMPL(convert_yuv_rgb)
         InitRGBConvDispatcher();
     }
 
-    BOOL const bYCgCo = (m_ColorProps.VideoTransferMatrix == 7);
-    int shift = max(bpp - 8, 0);
+    const BOOL bYCgCo{ (m_ColorProps.VideoTransferMatrix == 7) };
+    int shift{ max(bpp - 8, 0) };
     ASSERT(((shift >= 0) && (shift <= 8)));
 
     int outFmt{ -1 };
@@ -610,9 +609,8 @@ DECLARE_CONV_FUNC_IMPL(convert_yuv_rgb)
     default: ASSERT(0);
     }
 
-    LAVDitherMode ditherMode = m_pSettings->GetDitherMode();
-    const std::uint16_t *dithers =
-        (ditherMode == LAVDither_Random) ? GetRandomDitherCoeffs(height, DITHER_STEPS * 3, 4, 0) : nullptr;
+    LAVDitherMode ditherMode{ m_pSettings->GetDitherMode() };
+    const std::uint16_t * dithers{ (ditherMode == LAVDither_Random) ? GetRandomDitherCoeffs(height, DITHER_STEPS * 3, 4, 0) : nullptr };
     if ((ditherMode == LAVDither_Random) && (dithers == nullptr))
     {
         ditherMode = LAVDither_Ordered;
@@ -628,7 +626,7 @@ DECLARE_CONV_FUNC_IMPL(convert_yuv_rgb)
         shift = 8;
     }
 
-    YUVRGBConversionFunc convFn = m_RGBConvFuncs[outFmt][ditherMode][bYCgCo][inputFormat][shift];
+    YUVRGBConversionFunc convFn{ m_RGBConvFuncs[outFmt][ditherMode][bYCgCo][inputFormat][shift] };
     if (convFn == nullptr)
     {
         ASSERT(0);
@@ -643,13 +641,12 @@ DECLARE_CONV_FUNC_IMPL(convert_yuv_rgb)
     }
     else
     {
-        const int is_odd =
-            ((inputFormat == LAVPixFmt_YUV420) || (inputFormat == LAVPixFmt_NV12) || (inputFormat == LAVPixFmt_P016));
-        const std::ptrdiff_t lines_per_thread = (height / m_NumThreads) & ~1;
+        const int is_odd{ ((inputFormat == LAVPixFmt_YUV420) || (inputFormat == LAVPixFmt_NV12) || (inputFormat == LAVPixFmt_P016)) };
+        const std::ptrdiff_t lines_per_thread{ (height / m_NumThreads) & ~1 };
 
         Concurrency::parallel_for(0, m_NumThreads, [&](int i) {
-            const std::ptrdiff_t starty = (i * lines_per_thread);
-            const std::ptrdiff_t endy = (i == (m_NumThreads - 1)) ? height : starty + lines_per_thread + is_odd;
+            const std::ptrdiff_t starty{ (i * lines_per_thread) };
+            const std::ptrdiff_t endy{ (i == (m_NumThreads - 1)) ? height : starty + lines_per_thread + is_odd };
             convFn(src[0U], src[1U], src[2U], dst[0U], width, height, srcStride[0U], srcStride[1U], dstStride[0U],
                    starty + (i ? is_odd : 0), endy, coeffs, dithers);
         });
@@ -684,7 +681,7 @@ DECLARE_CONV_FUNC_IMPL(convert_yuv_rgb)
 
 void CLAVPixFmtConverter::InitRGBConvDispatcher()
 {
-    ZeroMemory(&m_RGBConvFuncs, sizeof(m_RGBConvFuncs));
+    std::memset(&m_RGBConvFuncs, 0, sizeof(m_RGBConvFuncs));
 
     CONV_FUNC(LAVPixFmt_NV12, 0);
     CONV_FUNC(LAVPixFmt_P016, 8);
@@ -707,15 +704,15 @@ const RGBCoeffs *CLAVPixFmtConverter::getRGBCoeffs(int width, int height)
             if (m_rgbCoeffs == nullptr) { return nullptr; }
         }
 
-        DXVA2_VideoTransferMatrix matrix = static_cast<DXVA2_VideoTransferMatrix>(m_ColorProps.VideoTransferMatrix);
+        DXVA2_VideoTransferMatrix matrix{ static_cast<DXVA2_VideoTransferMatrix>(m_ColorProps.VideoTransferMatrix) };
         if (matrix == DXVA2_VideoTransferMatrix_Unknown)
         {
             matrix = ((swsHeight > 576) || (swsWidth > 1024)) ? DXVA2_VideoTransferMatrix_BT709
                                                           : DXVA2_VideoTransferMatrix_BT601;
         }
 
-        BOOL const inFullRange = (m_ColorProps.NominalRange == DXVA2_NominalRange_0_255);
-        BOOL const outFullRange = (swsOutputRange == 0) ? inFullRange : (swsOutputRange == 2);
+        const BOOL inFullRange{ (m_ColorProps.NominalRange == DXVA2_NominalRange_0_255) };
+        const BOOL outFullRange{ (swsOutputRange == 0) ? inFullRange : (swsOutputRange == 2) };
 
         int inputWhite, inputBlack, inputChroma, outputWhite, outputBlack;
         if (inFullRange)
@@ -775,10 +772,10 @@ const RGBCoeffs *CLAVPixFmtConverter::getRGBCoeffs(int width, int height)
             break;
         }
 
-        double const in_y_range = inputWhite - inputBlack;
-        double const chr_range = 128 - inputChroma;
+        const double in_y_range{ static_cast<double>(inputWhite - inputBlack) };
+        const double chr_range{ static_cast<double>(128 - inputChroma) };
 
-        double const cspOptionsRGBrange = outputWhite - outputBlack;
+        const double cspOptionsRGBrange{ static_cast<double>(outputWhite - outputBlack) };
 
         double y_mul, vr_mul, ug_mul, vg_mul, ub_mul;
         y_mul = cspOptionsRGBrange / in_y_range;
@@ -786,15 +783,15 @@ const RGBCoeffs *CLAVPixFmtConverter::getRGBCoeffs(int width, int height)
         ug_mul = (cspOptionsRGBrange / chr_range) * (1.0 - Kb) * Kb / Kg;
         vg_mul = (cspOptionsRGBrange / chr_range) * (1.0 - Kr) * Kr / Kg;
         ub_mul = (cspOptionsRGBrange / chr_range) * (1.0 - Kb);
-        short const sub = static_cast<short>(min(outputBlack, inputBlack));
-        short const Ysub = static_cast<short>(inputBlack - sub);
-        short const RGB_add1 = static_cast<short>(outputBlack - sub);
+        const short sub{ static_cast<short>(min(outputBlack, inputBlack)) };
+        const short Ysub{ static_cast<short>(inputBlack - sub) };
+        const short RGB_add1{ static_cast<short>(outputBlack - sub) };
 
-        short const cy = short(y_mul * 16384 + 0.5);
-        short const crv = short(vr_mul * 8192 + 0.5);
-        short const cgu = short(-ug_mul * 8192 - 0.5);
-        short const cgv = short(-vg_mul * 8192 - 0.5);
-        short const cbu = short(ub_mul * 8192 + 0.5);
+        const short cy{ short(y_mul * 16384 + 0.5) };
+        const short crv{ short(vr_mul * 8192 + 0.5) };
+        const short cgu{ short(-ug_mul * 8192 - 0.5) };
+        const short cgv{ short(-vg_mul * 8192 - 0.5) };
+        const short cbu{ short(ub_mul * 8192 + 0.5) };
 
         m_rgbCoeffs->Ysub = _mm_set1_epi16(Ysub << 6);
         m_rgbCoeffs->cy = _mm_set1_epi16(cy);

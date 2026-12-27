@@ -23,13 +23,12 @@
 
 #include "PopupMenu.h"
 
-#include <array>
-#include <cwchar>
-
-
 #ifdef _WIN32
 #include <Qnetwork.h>
 #endif
+
+#include <array>
+#include <cwchar>
 
 
 #define STREAM_CMD_OFFSET 100
@@ -56,10 +55,11 @@ HMENU CLAVSplitterTrayIcon::GetPopupMenu()
         if (FAILED(pStreamSelect->Count(&dwStreams))) {
             dwStreams = 0;
         }
-        DWORD dwLastGroup = DWORD_MAX;
+        DWORD dwLastGroup{ DWORD_MAX };
         for (DWORD i{ 0U }; i < dwStreams; ++i)
         {
-            DWORD dwFlags = 0, dwGroup = 0;
+            DWORD dwFlags{ 0U };
+            DWORD dwGroup{ 0U };
             LPWSTR pszName{ nullptr };
             if (FAILED(pStreamSelect->Info(i, nullptr, &dwFlags, nullptr, &dwGroup, &pszName, nullptr, nullptr))) {
                 continue;
@@ -91,7 +91,8 @@ HMENU CLAVSplitterTrayIcon::GetPopupMenu()
     IAMExtendedSeeking *pExSeeking{ nullptr };
     if (SUCCEEDED(m_pFilter->QueryInterface(IID_IAMExtendedSeeking, reinterpret_cast<void **>(&pExSeeking))))
     {
-        long count = 0, current = 0;
+        long count{ 0 };
+        long current{ 0 };
         if (FAILED(pExSeeking->get_MarkerCount(&count))) {
             count = 0;
         }
@@ -114,16 +115,16 @@ HMENU CLAVSplitterTrayIcon::GetPopupMenu()
             }
 
             // Create compound chapter name
-            int const total_seconds = static_cast<int>((markerTime + 0.5));
-            int const seconds = total_seconds % 60;
-            int const minutes = total_seconds / 60 % 60;
-            int const hours = total_seconds / 3600;
+            const int total_seconds{ static_cast<int>((markerTime + 0.5)) };
+            const int seconds{ total_seconds % 60 };
+            const int minutes{ total_seconds / 60 % 60 };
+            const int hours{ total_seconds / 3600 };
             std::array<WCHAR, 512U> chapterName{};
             _snwprintf_s(chapterName.data(), chapterName.size(), _TRUNCATE, L"%s\t[%02d:%02d:%02d]", bstrName, hours, minutes, seconds);
 
             // Sanitize any tab chars in the chapter name (replace by space)
             // More then one tab in the string messes with the popup menu rendering
-            WCHAR *nextMatch, *tabMatch = std::wcsstr(chapterName.data(), L"\t");
+            WCHAR *nextMatch, *tabMatch{ std::wcsstr(chapterName.data(), L"\t") };
             while ((nextMatch = std::wcsstr(tabMatch + 1, L"\t")) != nullptr)
             {
                 *tabMatch = L' ';
@@ -144,11 +145,11 @@ HMENU CLAVSplitterTrayIcon::GetPopupMenu()
 
     menu.AddItem(STREAM_CMD_OFFSET - 1, L"Properties");
 
-    HMENU hMenu = menu.Finish();
+    HMENU hMenu{ menu.Finish() };
     return hMenu;
 }
 
-HRESULT CLAVSplitterTrayIcon::ProcessMenuCommand(HMENU hMenu, int cmd)
+HRESULT CLAVSplitterTrayIcon::ProcessMenuCommand([[maybe_unused]] HMENU hMenu, int cmd)
 {
     CheckPointer(m_pFilter, E_FAIL);
     DbgLog((LOG_TRACE, 10, L"Menu Command %d", cmd));
@@ -171,7 +172,7 @@ HRESULT CLAVSplitterTrayIcon::ProcessMenuCommand(HMENU hMenu, int cmd)
                 goto failchapterseek;
             }
 
-            REFERENCE_TIME rtMarkerTime = static_cast<REFERENCE_TIME>((markerTime * 10000000.0));
+            REFERENCE_TIME rtMarkerTime{ static_cast<REFERENCE_TIME>((markerTime * 10000000.0)) };
 
             // Try to get the graph to seek on, its much safer than directly trying to seek on LAV
             FILTER_INFO info;

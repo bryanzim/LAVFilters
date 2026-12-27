@@ -23,7 +23,7 @@
 
 #include <cstddef>
 
-typedef enum
+enum NALU_TYPE
 {
     NALU_TYPE_UNKNOWN = 0,
     NALU_TYPE_SLICE = 1,
@@ -39,7 +39,7 @@ typedef enum
     NALU_TYPE_EOSTREAM = 11,
     NALU_TYPE_FILL = 12,
     NALU_TYPE_SPS_SUB = 15,
-} NALU_TYPE;
+};
 
 // HEVC nal_unit_type is 6 bits. It does not fit in NALU_TYPE, whose enumerators stop at 15.
 enum HEVC_NALU_TYPE : unsigned char {
@@ -54,7 +54,7 @@ class CH264Nalu
   protected:
     int forbidden_bit{ 0 };                       //! should be always FALSE
     int nal_reference_idc{ 0 };                   //! NALU_PRIORITY_xxxx
-    NALU_TYPE nal_unit_type = NALU_TYPE_UNKNOWN; //! NALU_TYPE_xxxx
+    NALU_TYPE nal_unit_type{ NALU_TYPE_UNKNOWN }; //! NALU_TYPE_xxxx
 
     std::size_t m_nNALStartPos{ 0U }; //! NALU start (including startcode / size)
     std::size_t m_nNALDataPos{ 0U };  //! Useful part
@@ -79,7 +79,7 @@ class CH264Nalu
     [[nodiscard]] constexpr const BYTE *GetDataBuffer() noexcept { return m_pBuffer + m_nNALDataPos; }
     std::size_t GetRoundedDataLength() const
     {
-        std::size_t const nSize = m_nCurPos - m_nNALDataPos;
+        const std::size_t nSize{ m_nCurPos - m_nNALDataPos };
         return nSize + 128 - (nSize % 128);
     }
 

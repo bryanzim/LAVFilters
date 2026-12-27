@@ -23,21 +23,20 @@
 
 #include "LAVAudio.h"
 
-#include <array>
-#include <cstdint>
-#include <cstring>
-
-
 #pragma warning(push)
 #pragma warning(disable : 4101)
 #pragma warning(disable : 5033)
 extern "C"
 {
 #define AVCODEC_X86_MATHOPS_H
-#include "libavcodec/get_bits.h"
-#include "libavformat/spdif.h"
+#include <libavcodec/get_bits.h>
+#include <libavformat/spdif.h>
 }
 #pragma warning(pop)
+
+#include <array>
+#include <cstdint>
+#include <cstring>
 
 #define MAT_BUFFER_SIZE (61440)
 #define MAT_BUFFER_LIMIT (MAT_BUFFER_SIZE - 24 /* MAT end code size */)
@@ -53,7 +52,7 @@ void CLAVAudio::MATWriteHeader()
 {
     ASSERT(m_bsOutput.GetCount() == 0);
 
-    DWORD const dwSize = BURST_HEADER_SIZE + sizeof(mat_start_code);
+    const DWORD dwSize{ BURST_HEADER_SIZE + sizeof(mat_start_code) };
 
     // reserve size for the IEC header and the MAT start code
     if (FAILED(m_bsOutput.SetSize(dwSize)))
@@ -61,7 +60,7 @@ void CLAVAudio::MATWriteHeader()
         return;
     }
 
-    BYTE *p = m_bsOutput.Ptr();
+    BYTE * p{ m_bsOutput.Ptr() };
 
     // IEC burst header
     AV_WB16(p + 0, SYNCWORD1);
@@ -99,7 +98,7 @@ void CLAVAudio::MATWritePadding()
 {
     if (m_TrueHDMATState.padding > 0)
     {
-        int const remaining = MATFillDataBuffer(nullptr, m_TrueHDMATState.padding, true);
+        const int remaining{ MATFillDataBuffer(nullptr, m_TrueHDMATState.padding, true) };
 
         // not all padding could be written to the buffer, write it later
         if (remaining >= 0)
@@ -117,7 +116,7 @@ void CLAVAudio::MATWritePadding()
 
 void CLAVAudio::MATAppendData(const BYTE * const p, int size)
 {
-    HRESULT const hr = p ? m_bsOutput.Append(p, static_cast<DWORD>(size)) : m_bsOutput.AppendZero(static_cast<DWORD>(size));
+    const HRESULT hr{ p ? m_bsOutput.Append(p, static_cast<DWORD>(size)) : m_bsOutput.AppendZero(static_cast<DWORD>(size)) };
     if (FAILED(hr))
     {
         return;
@@ -134,7 +133,7 @@ int CLAVAudio::MATFillDataBuffer(const BYTE *const p, int size, bool padding)
         return size;
     }
 
-    int remaining = size;
+    int remaining{ size };
 
     // Write MAT middle marker, if needed
     // The MAT middle marker always needs to be in the exact same spot, any audio data will be split.
@@ -143,7 +142,7 @@ int CLAVAudio::MATFillDataBuffer(const BYTE *const p, int size, bool padding)
     if ((m_bsOutput.GetCount() <= MAT_POS_MIDDLE) && (m_bsOutput.GetCount() + size > MAT_POS_MIDDLE))
     {
         // write as much data before the middle code as we can
-        int const nBytesBefore = MAT_POS_MIDDLE - m_bsOutput.GetCount();
+        const int nBytesBefore{ static_cast<int>(MAT_POS_MIDDLE - m_bsOutput.GetCount()) };
         MATAppendData(p, nBytesBefore);
         remaining -= nBytesBefore;
 
@@ -168,7 +167,7 @@ int CLAVAudio::MATFillDataBuffer(const BYTE *const p, int size, bool padding)
     if (m_bsOutput.GetCount() + size >= MAT_BUFFER_LIMIT)
     {
         // write as much data before the middle code as we can
-        int const nBytesBefore = MAT_BUFFER_LIMIT - m_bsOutput.GetCount();
+        const int nBytesBefore{ static_cast<int>(MAT_BUFFER_LIMIT - m_bsOutput.GetCount()) };
         MATAppendData(p, nBytesBefore);
         remaining -= nBytesBefore;
 
@@ -200,7 +199,7 @@ void CLAVAudio::MATPadAndFlush(HRESULT *hrDeliver)
 
     if (m_bsOutput.GetCount() < MAT_BUFFER_SIZE)
     {
-        int const room{ MAT_BUFFER_LIMIT - static_cast<int>(m_bsOutput.GetCount()) };
+        const int room{ MAT_BUFFER_LIMIT - static_cast<int>(m_bsOutput.GetCount()) };
         if (room > 0)
         {
             MATFillDataBuffer(nullptr, room, true);
@@ -208,7 +207,7 @@ void CLAVAudio::MATPadAndFlush(HRESULT *hrDeliver)
         if ((m_bsOutput.GetCount() > 0U) && (m_bsOutput.GetCount() < MAT_BUFFER_SIZE) &&
             (m_bsOutput.GetCount() <= static_cast<DWORD>(MAT_BUFFER_LIMIT)))
         {
-            int const tail{ MAT_BUFFER_LIMIT - static_cast<int>(m_bsOutput.GetCount()) };
+            const int tail{ MAT_BUFFER_LIMIT - static_cast<int>(m_bsOutput.GetCount()) };
             if (tail > 0)
             {
                 MATAppendData(nullptr, tail);
@@ -252,7 +251,7 @@ static bool ParseTrueHDMajorSyncHeaders(const BYTE *p, int buffsize, int &ratebi
     int major_sync_size{ 28 };
     if (p[29U] & 1)
     {
-        int const extension_size = p[30U] >> 4;
+        const int extension_size{ p[30U] >> 4 };
         major_sync_size += 2 + extension_size * 2;
     }
 
@@ -279,7 +278,7 @@ static bool ParseTrueHDMajorSyncHeaders(const BYTE *p, int buffsize, int &ratebi
     skip_bits1(&gb);    // variable_rate
     skip_bits(&gb, 15); // peak_data_rate
 
-    int const num_substreams = get_bits(&gb, 4);
+    const int num_substreams{ static_cast<int>(get_bits(&gb, 4)) };
     skip_bits_long(&gb, 4 + (major_sync_size - 17) * 8);
 
     // substream directory
@@ -289,7 +288,7 @@ static bool ParseTrueHDMajorSyncHeaders(const BYTE *p, int buffsize, int &ratebi
         {
             return true;
         }
-        int const extra_substream_word = get_bits1(&gb);
+        const int extra_substream_word{ static_cast<int>(get_bits1(&gb)) };
         skip_bits1(&gb);    // restart_nonexistent
         skip_bits1(&gb);    // crc_present
         skip_bits1(&gb);    // reserved
@@ -327,7 +326,7 @@ static bool ParseTrueHDMajorSyncHeaders(const BYTE *p, int buffsize, int &ratebi
                 {
                     break;
                 }
-                unsigned int const syncWord{ get_bits(&gb, kRestartSyncBits) };
+                const unsigned int syncWord{ get_bits(&gb, kRestartSyncBits) };
                 if (syncWord == kRestartSyncWord)
                 {
                     skip_bits1(&gb); // noise_type
@@ -346,10 +345,10 @@ static bool ParseTrueHDMajorSyncHeaders(const BYTE *p, int buffsize, int &ratebi
 
 // output_timing leads the input timing by one access unit. The delta is a signed
 // 16-bit sample count, the same conversion the FFmpeg TrueHD IEC 61937 muxer uses.
-[[nodiscard]] constexpr int TrueHDOutputInputOffset(std::uint16_t const outputTiming, std::uint16_t const frameSamples,
-                                                    std::uint16_t const frameTime) noexcept
+[[nodiscard]] constexpr int TrueHDOutputInputOffset(const std::uint16_t outputTiming, const std::uint16_t frameSamples,
+                                                    const std::uint16_t frameTime) noexcept
 {
-    std::uint16_t const previousOutput = static_cast<std::uint16_t>(outputTiming - frameSamples);
+    const std::uint16_t previousOutput{ static_cast<std::uint16_t>(outputTiming - frameSamples) };
     return static_cast<std::int16_t>(static_cast<std::uint16_t>(previousOutput - frameTime));
 }
 
@@ -385,11 +384,11 @@ HRESULT CLAVAudio::BitstreamTrueHD(const BYTE *p, int buffsize, HRESULT *hrDeliv
         return S_FALSE;
     }
 
-    std::uint16_t const frame_time = AV_RB16(p + 2);
+    const std::uint16_t frame_time{ AV_RB16(p + 2) };
 
-    int const rateShift = m_TrueHDMATState.ratebits & 7;
-    std::uint16_t const frame_samples = static_cast<std::uint16_t>(40U << rateShift);
-    int const bytesPerSample = 64 >> rateShift;
+    const int rateShift{ m_TrueHDMATState.ratebits & 7 };
+    const std::uint16_t frame_samples{ static_cast<std::uint16_t>(40U << rateShift) };
+    const int bytesPerSample{ 64 >> rateShift };
     constexpr int kTrueHDMaxPadding{ 61424 * 2 };
     bool discontinuity{ false };
 
@@ -401,15 +400,14 @@ HRESULT CLAVAudio::BitstreamTrueHD(const BYTE *p, int buffsize, HRESULT *hrDeliv
             discontinuity = true;
             m_TrueHDMATState.prev_frametime_valid = false;
 
-            int const currentOffset = TrueHDOutputInputOffset(output_timing, frame_samples, frame_time);
-            int const nominalSpacing = static_cast<int>(frame_samples) * bytesPerSample;
+            const int currentOffset{ TrueHDOutputInputOffset(output_timing, frame_samples, frame_time) };
+            const int nominalSpacing{ static_cast<int>(frame_samples) * bytesPerSample };
             // previousPadding already includes any unpaid size vs the last access unit. Do not also
             // subtract paddingDebt here — that debt is the same overrun and would short the splice pad.
-            int const previousPadding = (m_TrueHDMATState.prev_mat_framesize != 0U)
+            const int previousPadding{ (m_TrueHDMATState.prev_mat_framesize != 0U)
                                              ? (nominalSpacing - static_cast<int>(m_TrueHDMATState.prev_mat_framesize))
-                                             : 0;
-            int const totalPadding =
-                previousPadding + ((m_TrueHDMATState.nOutputTimeOffset - currentOffset) * bytesPerSample);
+                                             : 0 };
+            const int totalPadding{ previousPadding + ((m_TrueHDMATState.nOutputTimeOffset - currentOffset) * bytesPerSample) };
 
             // A negative result is time we could not pull forward. Keep it as debt when it is only an
             // overrun, so later spare padding can repay it. A multi-frame timing word is not a real gap.
@@ -450,20 +448,20 @@ HRESULT CLAVAudio::BitstreamTrueHD(const BYTE *p, int buffsize, HRESULT *hrDeliv
         // to the next sample and leaving the HDMI stream late.
         if (m_TrueHDMATState.prev_frametime_valid && (bytesPerSample > 0))
         {
-            std::uint16_t const sampleDelta = static_cast<std::uint16_t>(frame_time - m_TrueHDMATState.prev_frametime);
-            int const slotBytes = static_cast<int>(sampleDelta) * bytesPerSample;
-            int slotPadding = slotBytes - static_cast<int>(m_TrueHDMATState.prev_mat_framesize);
+            const std::uint16_t sampleDelta{ static_cast<std::uint16_t>(frame_time - m_TrueHDMATState.prev_frametime) };
+            const int slotBytes{ static_cast<int>(sampleDelta) * bytesPerSample };
+            int slotPadding{ slotBytes - static_cast<int>(m_TrueHDMATState.prev_mat_framesize) };
             if (slotPadding > kTrueHDMaxPadding)
             {
                 slotPadding = 0;
             }
 
-            int framePadding = slotPadding - m_TrueHDMATState.paddingDebt;
+            int framePadding{ slotPadding - m_TrueHDMATState.paddingDebt };
             if (framePadding < 0)
             {
                 // Cap the carry at two MAT frames. Beyond that the timing word is not a real overrun,
                 // and repaying it would pull later audio forward by a noticeable amount.
-                int unpaid = -framePadding;
+                int unpaid{ -framePadding };
                 if (unpaid > kTrueHDMaxPadding)
                 {
                     unpaid = kTrueHDMaxPadding;
@@ -527,7 +525,7 @@ HRESULT CLAVAudio::BitstreamTrueHD(const BYTE *p, int buffsize, HRESULT *hrDeliv
     }
 
     // write actual audio data to the buffer
-    int remaining = MATFillDataBuffer(p, buffsize);
+    int remaining{ MATFillDataBuffer(p, buffsize) };
 
     // not all data could be written, or the buffer is full
     if (remaining || (m_bsOutput.GetCount() == MAT_BUFFER_SIZE))

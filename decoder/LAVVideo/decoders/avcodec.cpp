@@ -24,30 +24,26 @@
 #include "ByteParser.h"
 #include "IMediaSideData.h"
 #include "IMediaSideDataFFmpeg.h"
+#include "lavf_log.h"
 #include "Media.h"
 #include "moreuuids.h"
 #include "parsers/H264SequenceParser.h"
 #include "parsers/MPEG2HeaderParser.h"
 #include "parsers/VC1HeaderParser.h"
 
+extern "C"
+{
+#include <libavutil/dovi_meta.h>
+#include <libavutil/hdr_dynamic_metadata.h>
+#include <libavutil/mastering_display_metadata.h>
+#include <libavutil/pixdesc.h>
+};
+
 #include <array>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
-
-
-#ifdef DEBUG
-#include "lavf_log.h"
-#endif
-
-extern "C"
-{
-#include "libavutil/dovi_meta.h"
-#include "libavutil/hdr_dynamic_metadata.h"
-#include "libavutil/mastering_display_metadata.h"
-#include "libavutil/pixdesc.h"
-};
 
 ////////////////////////////////////////////////////////////////////////////////
 // Constructor
@@ -65,7 +61,7 @@ ILAVDecoder *CreateDecoderAVCodec()
 static DXVA2_ExtendedFormat GetDXVA2ExtendedFlags(AVFrame *frame)
 {
     DXVA2_ExtendedFormat fmt;
-    ZeroMemory(&fmt, sizeof(fmt));
+    std::memset(&fmt, 0, sizeof(fmt));
 
     fillDXVAExtFormat(fmt, -1, frame->color_primaries, frame->colorspace, frame->color_trc, frame->chroma_location);
 
@@ -74,9 +70,9 @@ static DXVA2_ExtendedFormat GetDXVA2ExtendedFlags(AVFrame *frame)
     }
 
     // Color Range, 0-255 or 16-235
-    BOOL const ffFullRange = (frame->color_range == AVCOL_RANGE_JPEG) || (frame->format == AV_PIX_FMT_YUVJ420P) ||
+    const BOOL ffFullRange{ (frame->color_range == AVCOL_RANGE_JPEG) || (frame->format == AV_PIX_FMT_YUVJ420P) ||
                        (frame->format == AV_PIX_FMT_YUVJ422P) || (frame->format == AV_PIX_FMT_YUVJ444P) ||
-                       (frame->format == AV_PIX_FMT_YUVJ440P) || (frame->format == AV_PIX_FMT_YUVJ411P);
+                       (frame->format == AV_PIX_FMT_YUVJ440P) || (frame->format == AV_PIX_FMT_YUVJ411P) };
     fmt.NominalRange =
         ffFullRange ? DXVA2_NominalRange_0_255
                        : (frame->color_range == AVCOL_RANGE_MPEG) ? DXVA2_NominalRange_16_235
@@ -85,7 +81,7 @@ static DXVA2_ExtendedFormat GetDXVA2ExtendedFlags(AVFrame *frame)
     return fmt;
 }
 
-static AVCodecID ff_interlace_capable[] = {AV_CODEC_ID_DNXHD,  AV_CODEC_ID_DVVIDEO,  AV_CODEC_ID_FRWU,
+static AVCodecID ff_interlace_capable[]{ AV_CODEC_ID_DNXHD,  AV_CODEC_ID_DVVIDEO,  AV_CODEC_ID_FRWU,
                                            AV_CODEC_ID_MJPEG,  AV_CODEC_ID_MPEG4,    AV_CODEC_ID_MPEG2VIDEO,
                                            AV_CODEC_ID_H264,   AV_CODEC_ID_VC1,      AV_CODEC_ID_PNG,
                                            AV_CODEC_ID_PRORES, AV_CODEC_ID_RAWVIDEO, AV_CODEC_ID_UTVIDEO};
@@ -137,22 +133,23 @@ STDMETHODIMP CDecAvcodec::InitDecoder(AVCodecID codec, const CMediaType *pmt, co
     m_pAVCtx = avcodec_alloc_context3(m_pAVCodec);
     CheckPointer(m_pAVCtx, E_POINTER);
 
-    DWORD dwDecFlags = m_pCallback->GetDecodeFlags();
+    DWORD dwDecFlags{ m_pCallback->GetDecodeFlags() };
 
     // Use parsing for mpeg1/2 at all times, or H264/HEVC when its not from LAV Splitter
     if ((codec == AV_CODEC_ID_MPEG1VIDEO) || (codec == AV_CODEC_ID_MPEG2VIDEO) ||
         (!(dwDecFlags & LAV_VIDEO_DEC_FLAG_LAVSPLITTER) &&
-         (pmt->subtype == MEDIASUBTYPE_H264 || pmt->subtype == MEDIASUBTYPE_h264 || pmt->subtype == MEDIASUBTYPE_X264 ||
-          pmt->subtype == MEDIASUBTYPE_x264 || pmt->subtype == MEDIASUBTYPE_H264_bis ||
-          pmt->subtype == MEDIASUBTYPE_HEVC || pmt->subtype == MEDIASUBTYPE_H265)))
+         ((pmt->subtype == MEDIASUBTYPE_H264) || (pmt->subtype == MEDIASUBTYPE_h264) || (pmt->subtype == MEDIASUBTYPE_X264) ||
+          (pmt->subtype == MEDIASUBTYPE_x264) || (pmt->subtype == MEDIASUBTYPE_H264_bis) ||
+          (pmt->subtype == MEDIASUBTYPE_HEVC) || (pmt->subtype == MEDIASUBTYPE_H265))))
     {
         m_pParser = av_parser_init(codec);
     }
 
-    LONG biRealWidth = pBMI->biWidth, biRealHeight = pBMI->biHeight;
+    LONG biRealWidth{ pBMI->biWidth };
+    LONG biRealHeight{ pBMI->biHeight };
     if ((pmt->formattype == FORMAT_VideoInfo) || (pmt->formattype == FORMAT_MPEGVideo))
     {
-        VIDEOINFOHEADER *vih = reinterpret_cast<VIDEOINFOHEADER *>(pmt->Format());
+        VIDEOINFOHEADER * vih{ reinterpret_cast<VIDEOINFOHEADER *>(pmt->Format()) };
         if ((vih->rcTarget.right != 0) && (vih->rcTarget.bottom != 0))
         {
             biRealWidth = vih->rcTarget.right;
@@ -161,7 +158,7 @@ STDMETHODIMP CDecAvcodec::InitDecoder(AVCodecID codec, const CMediaType *pmt, co
     }
     else if ((pmt->formattype == FORMAT_VideoInfo2) || (pmt->formattype == FORMAT_MPEG2Video))
     {
-        VIDEOINFOHEADER2 *vih2 = reinterpret_cast<VIDEOINFOHEADER2 *>(pmt->Format());
+        VIDEOINFOHEADER2 * vih2{ reinterpret_cast<VIDEOINFOHEADER2 *>(pmt->Format()) };
         if ((vih2->rcTarget.right != 0) && (vih2->rcTarget.bottom != 0))
         {
             biRealWidth = vih2->rcTarget.right;
@@ -170,7 +167,9 @@ STDMETHODIMP CDecAvcodec::InitDecoder(AVCodecID codec, const CMediaType *pmt, co
         // Uncompressed decoders need the container's field order to flag their decoded frames.
         if (((codec == AV_CODEC_ID_V210) || (codec == AV_CODEC_ID_RAWVIDEO)) &&
             (vih2->dwInterlaceFlags & AMINTERLACE_IsInterlaced))
+        {
             m_pAVCtx->field_order = (vih2->dwInterlaceFlags & AMINTERLACE_Field1First) ? AV_FIELD_TT : AV_FIELD_BB;
+        }
     }
 
     m_pAVCtx->codec_id = codec;
@@ -183,7 +182,7 @@ STDMETHODIMP CDecAvcodec::InitDecoder(AVCodecID codec, const CMediaType *pmt, co
 
     // Setup threading
     // Thread Count. 0 = auto detect
-    int thread_count = m_pSettings->GetNumThreads();
+    int thread_count{ static_cast<int>(m_pSettings->GetNumThreads()) };
     if (thread_count == 0)
     {
         thread_count = av_cpu_count();
@@ -203,15 +202,15 @@ STDMETHODIMP CDecAvcodec::InitDecoder(AVCodecID codec, const CMediaType *pmt, co
     getExtraData(*pmt, nullptr, &extralen);
 
     BOOL bH264avc{ FALSE };
-    if ((pmt->formattype == FORMAT_MPEG2Video) && (m_pAVCtx->codec_tag == MAKEFOURCC('a', 'v', 'c', '1') ||
-                                                 m_pAVCtx->codec_tag == MAKEFOURCC('A', 'V', 'C', '1') ||
-                                                 m_pAVCtx->codec_tag == MAKEFOURCC('C', 'C', 'V', '1')))
+    if ((pmt->formattype == FORMAT_MPEG2Video) && ((m_pAVCtx->codec_tag == MAKEFOURCC('a', 'v', 'c', '1')) ||
+                                                 (m_pAVCtx->codec_tag == MAKEFOURCC('A', 'V', 'C', '1')) ||
+                                                 (m_pAVCtx->codec_tag == MAKEFOURCC('C', 'C', 'V', '1'))))
     {
         // Reconstruct AVC1 extradata format
         DbgLog((LOG_TRACE, 10, L"-> Processing AVC1 extradata of %d bytes", extralen));
-        MPEG2VIDEOINFO *mp2vi = reinterpret_cast<MPEG2VIDEOINFO *>(pmt->Format());
+        MPEG2VIDEOINFO * mp2vi{ reinterpret_cast<MPEG2VIDEOINFO *>(pmt->Format()) };
         extralen += 7;
-        BYTE *extra = reinterpret_cast<std::uint8_t *>(av_mallocz(extralen + AV_INPUT_BUFFER_PADDING_SIZE));
+        BYTE * extra{ reinterpret_cast<std::uint8_t *>(av_mallocz(extralen + AV_INPUT_BUFFER_PADDING_SIZE)) };
         extra[0U] = 1;
         extra[1U] = static_cast<BYTE>(mp2vi->dwProfile);
         extra[2U] = 0;
@@ -223,16 +222,16 @@ STDMETHODIMP CDecAvcodec::InitDecoder(AVCodecID codec, const CMediaType *pmt, co
         if (extralen > 7)
         {
             // Actually copy the metadata into our new buffer
-            std::size_t actual_len;
+            std::size_t actual_len{};
             getExtraData(*pmt, extra + 6, &actual_len);
 
             // Count the number of SPS/PPS in them and set the length
             // We'll put them all into one block and add a second block with 0 elements afterwards
             // The parsing logic does not care what type they are, it just expects 2 blocks.
-            BYTE *p = extra + 6, *end = extra + 6 + actual_len;
+            BYTE *p{ extra + 6 }, *end{ extra + 6 + actual_len };
             while (p + 1 < end)
             {
-                unsigned const len = ((static_cast<unsigned>(p[0U]) << 8) | p[1U]) + 2;
+                const unsigned len{ ((static_cast<unsigned>(p[0U]) << 8) | p[1U]) + 2 };
                 if (p + len > end)
                 {
                     break;
@@ -282,7 +281,7 @@ STDMETHODIMP CDecAvcodec::InitDecoder(AVCodecID codec, const CMediaType *pmt, co
                     m_pAVCtx->color_trc = static_cast<AVColorTransferCharacteristic>(AV_RB8(extra + 12));
                     m_pAVCtx->colorspace = static_cast<AVColorSpace>(AV_RB8(extra + 13));
 
-                    int const bitdepth = AV_RB8(extra + 10) >> 4;
+                    const int bitdepth{ AV_RB8(extra + 10) >> 4 };
                     if ((m_pAVCtx->profile == 2) && (bitdepth == 10))
                     {
                         m_pAVCtx->pix_fmt = AV_PIX_FMT_YUV420P10;
@@ -312,11 +311,11 @@ STDMETHODIMP CDecAvcodec::InitDecoder(AVCodecID codec, const CMediaType *pmt, co
                 av1.BitSkip(5); // level idx
 
                 av1.BitSkip(1); // tier
-                int const high_bitdepth = av1.BitRead(1);
-                int const twelve_bit = av1.BitRead(1);
-                int const monochrome = av1.BitRead(1);
-                int const chroma_x = av1.BitRead(1);
-                int const chroma_y = av1.BitRead(1);
+                const int high_bitdepth{ static_cast<int>(av1.BitRead(1)) };
+                const int twelve_bit{ static_cast<int>(av1.BitRead(1)) };
+                const int monochrome{ static_cast<int>(av1.BitRead(1)) };
+                const int chroma_x{ static_cast<int>(av1.BitRead(1)) };
+                const int chroma_y{ static_cast<int>(av1.BitRead(1)) };
                 av1.BitSkip(2); // chroma sample position
 
                 // determine pixel format
@@ -387,8 +386,8 @@ STDMETHODIMP CDecAvcodec::InitDecoder(AVCodecID codec, const CMediaType *pmt, co
     {
         if ((codec == AV_CODEC_ID_VP6) || (codec == AV_CODEC_ID_VP6A) || (codec == AV_CODEC_ID_VP6F))
         {
-            int const cropH = pBMI->biWidth - biRealWidth;
-            int const cropV = pBMI->biHeight - biRealHeight;
+            const int cropH{ pBMI->biWidth - biRealWidth };
+            const int cropV{ pBMI->biHeight - biRealHeight };
             if ((cropH >= 0) && (cropH <= 0x0f) && (cropV >= 0) && (cropV <= 0x0f))
             {
                 m_pAVCtx->extradata = reinterpret_cast<std::uint8_t *>(av_mallocz(1 + AV_INPUT_BUFFER_PADDING_SIZE));
@@ -401,8 +400,8 @@ STDMETHODIMP CDecAvcodec::InitDecoder(AVCodecID codec, const CMediaType *pmt, co
     m_CurrentThread = 0;
     m_rtStartCache = AV_NOPTS_VALUE;
 
-    LAVPinInfo lavPinInfo = {0};
-    BOOL const bLAVInfoValid = SUCCEEDED(m_pCallback->GetLAVPinInfo(lavPinInfo));
+    LAVPinInfo lavPinInfo{};
+    const BOOL bLAVInfoValid{ SUCCEEDED(m_pCallback->GetLAVPinInfo(lavPinInfo)) };
 
     m_bInputPadded = (dwDecFlags & LAV_VIDEO_DEC_FLAG_LAVSPLITTER);
 
@@ -433,13 +432,13 @@ STDMETHODIMP CDecAvcodec::InitDecoder(AVCodecID codec, const CMediaType *pmt, co
 
     // Stop time is unreliable, drop it and calculate it
     m_bCalculateStopTime = ((codec == AV_CODEC_ID_H264) || (codec == AV_CODEC_ID_DIRAC) ||
-                            (codec == AV_CODEC_ID_MPEG4 && pmt->formattype == FORMAT_MPEG2Video) ||
-                            (codec == AV_CODEC_ID_VC1 && !(dwDecFlags & LAV_VIDEO_DEC_FLAG_ONLY_DTS)));
+                            ((codec == AV_CODEC_ID_MPEG4) && (pmt->formattype == FORMAT_MPEG2Video)) ||
+                            ((codec == AV_CODEC_ID_VC1) && !(dwDecFlags & LAV_VIDEO_DEC_FLAG_ONLY_DTS)));
 
     // Real Video content has some odd timestamps
     // LAV Splitter does them allright with RV30/RV40, everything else screws them up
     m_bRVDropBFrameTimings = ((codec == AV_CODEC_ID_RV10) || (codec == AV_CODEC_ID_RV20) ||
-                              ((codec == AV_CODEC_ID_RV30 || codec == AV_CODEC_ID_RV40) &&
+                              (((codec == AV_CODEC_ID_RV30) || (codec == AV_CODEC_ID_RV40)) &&
                                (!(dwDecFlags & LAV_VIDEO_DEC_FLAG_LAVSPLITTER) ||
                                 (bLAVInfoValid && (lavPinInfo.flags & LAV_STREAM_FLAG_RV34_MKV)))));
 
@@ -456,9 +455,9 @@ STDMETHODIMP CDecAvcodec::InitDecoder(AVCodecID codec, const CMediaType *pmt, co
 
     m_bHasPalette = (m_pAVCtx->bits_per_coded_sample <= 8) && m_pAVCtx->extradata_size &&
                     !(dwDecFlags & LAV_VIDEO_DEC_FLAG_LAVSPLITTER) &&
-                    (codec == AV_CODEC_ID_MSVIDEO1 || codec == AV_CODEC_ID_MSRLE || codec == AV_CODEC_ID_CINEPAK ||
-                     codec == AV_CODEC_ID_8BPS || codec == AV_CODEC_ID_QPEG || codec == AV_CODEC_ID_QTRLE ||
-                     codec == AV_CODEC_ID_TSCC);
+                    ((codec == AV_CODEC_ID_MSVIDEO1) || (codec == AV_CODEC_ID_MSRLE) || (codec == AV_CODEC_ID_CINEPAK) ||
+                     (codec == AV_CODEC_ID_8BPS) || (codec == AV_CODEC_ID_QPEG) || (codec == AV_CODEC_ID_QTRLE) ||
+                     (codec == AV_CODEC_ID_TSCC));
 
     if (FAILED(AdditionaDecoderInit()))
     {
@@ -489,8 +488,8 @@ STDMETHODIMP CDecAvcodec::InitDecoder(AVCodecID codec, const CMediaType *pmt, co
 
         for (int i{ 0 }; i < pSideData->side_data_elems; ++i)
         {
-            const AVPacketSideData *src_sd = &pSideData->side_data[i];
-            AVPacketSideData *dst_sd = &m_pAVCtx->coded_side_data[i];
+            const AVPacketSideData * src_sd{ &pSideData->side_data[i] };
+            AVPacketSideData * dst_sd{ &m_pAVCtx->coded_side_data[i] };
 
             dst_sd->data = reinterpret_cast<std::uint8_t *>(av_memdup(src_sd->data, src_sd->size));
             if (!dst_sd->data) { return E_OUTOFMEMORY; }
@@ -505,7 +504,7 @@ STDMETHODIMP CDecAvcodec::InitDecoder(AVCodecID codec, const CMediaType *pmt, co
     AVDictionary *options{ nullptr };
 
     // workaround for old/broken x264 streams
-    int const nX264Build = m_pCallback->GetX264Build();
+    const int nX264Build{ m_pCallback->GetX264Build() };
     if ((codec == AV_CODEC_ID_H264) && (nX264Build != -1))
     {
         av_dict_set_int(&options, "x264_build", nX264Build, 0);
@@ -513,7 +512,7 @@ STDMETHODIMP CDecAvcodec::InitDecoder(AVCodecID codec, const CMediaType *pmt, co
 
     // Open the decoder
     m_bInInit = TRUE;
-    int const ret = avcodec_open2(m_pAVCtx, m_pAVCodec, &options);
+    const int ret{ avcodec_open2(m_pAVCtx, m_pAVCodec, &options) };
     m_bInInit = FALSE;
 
     // the dict now contains all options that could not be applied
@@ -555,7 +554,7 @@ STDMETHODIMP CDecAvcodec::InitDecoder(AVCodecID codec, const CMediaType *pmt, co
     {
         if (codec == AV_CODEC_ID_MPEG2VIDEO)
         {
-            CMPEG2HeaderParser const mpeg2Parser(m_pAVCtx->extradata, m_pAVCtx->extradata_size);
+            const CMPEG2HeaderParser mpeg2Parser(m_pAVCtx->extradata, m_pAVCtx->extradata_size);
             if (mpeg2Parser.hdr.valid)
             {
                 if (mpeg2Parser.hdr.chroma < 2)
@@ -583,7 +582,7 @@ STDMETHODIMP CDecAvcodec::InitDecoder(AVCodecID codec, const CMediaType *pmt, co
         }
         else if (codec == AV_CODEC_ID_VC1)
         {
-            CVC1HeaderParser const vc1parser(m_pAVCtx->extradata, m_pAVCtx->extradata_size);
+            const CVC1HeaderParser vc1parser(m_pAVCtx->extradata, m_pAVCtx->extradata_size);
             if (vc1parser.hdr.valid) {
                 m_iInterlaced = (vc1parser.hdr.interlaced ? -1 : 0);
             }
@@ -664,9 +663,9 @@ static void lav_avframe_free(LAVFrame *frame)
     av_frame_free(reinterpret_cast<AVFrame **>(&frame->priv_data));
 }
 
-static void avpacket_mediasample_free(void *opaque, std::uint8_t *buffer)
+static void avpacket_mediasample_free(void *opaque, [[maybe_unused]] std::uint8_t *buffer)
 {
-    IMediaSample *pSample = reinterpret_cast<IMediaSample *>(opaque);
+    IMediaSample * pSample{ reinterpret_cast<IMediaSample *>(opaque) };
     SafeRelease(&pSample);
 }
 
@@ -724,7 +723,7 @@ STDMETHODIMP CDecAvcodec::FillAVPacketData(AVPacket *avpkt, const std::uint8_t *
 }
 
 STDMETHODIMP CDecAvcodec::Decode(const BYTE *buffer, int buflen, REFERENCE_TIME rtStartIn, REFERENCE_TIME rtStopIn,
-                                 BOOL bSyncPoint, BOOL bDiscontinuity, IMediaSample *pSample)
+                                 BOOL bSyncPoint, [[maybe_unused]] BOOL bDiscontinuity, IMediaSample *pSample)
 {
     CheckPointer(m_pAVCtx, E_UNEXPECTED);
 
@@ -760,7 +759,7 @@ STDMETHODIMP CDecAvcodec::Decode(const BYTE *buffer, int buflen, REFERENCE_TIME 
         }
 
         // build an AVPacket
-        AVPacket *avpkt = av_packet_alloc();
+        AVPacket * avpkt{ av_packet_alloc() };
 
         // set data pointers
         if ((avpkt == nullptr) || FAILED(FillAVPacketData(avpkt, buffer, buflen, pSample, true)))
@@ -779,7 +778,7 @@ STDMETHODIMP CDecAvcodec::Decode(const BYTE *buffer, int buflen, REFERENCE_TIME 
         avpkt->flags = bSyncPoint ? AV_PKT_FLAG_KEY : 0;
 
         // perform decoding
-        HRESULT const hr = DecodePacket(avpkt, rtStartIn, rtStopIn);
+        const HRESULT hr{ DecodePacket(avpkt, rtStartIn, rtStopIn) };
 
         // free packet after
         av_packet_free(&avpkt);
@@ -797,16 +796,16 @@ STDMETHODIMP CDecAvcodec::Decode(const BYTE *buffer, int buflen, REFERENCE_TIME 
 STDMETHODIMP CDecAvcodec::ParsePacket(const BYTE *buffer, int buflen, REFERENCE_TIME rtStartIn, REFERENCE_TIME rtStopIn,
                                       IMediaSample *pSample)
 {
-    BOOL const bFlush = (buffer == nullptr);
+    const BOOL bFlush{ (buffer == nullptr) };
     int used_bytes{ 0 };
-    std::uint8_t *pDataBuffer = const_cast<std::uint8_t *>(reinterpret_cast<const std::uint8_t *>(buffer));
+    std::uint8_t * pDataBuffer{ const_cast<std::uint8_t *>(reinterpret_cast<const std::uint8_t *>(buffer)) };
     HRESULT hr{ S_OK };
 
     // re-allocate with padding, if needed
     if ((m_bInputPadded == false) && (buflen > 0))
     {
         // re-allocate buffer to have enough space
-        BYTE *pBuf = reinterpret_cast<BYTE *>(av_fast_realloc(m_pFFBuffer, &m_nFFBufferSize, buflen + AV_INPUT_BUFFER_PADDING_SIZE));
+        BYTE * pBuf{ reinterpret_cast<BYTE *>(av_fast_realloc(m_pFFBuffer, &m_nFFBufferSize, buflen + AV_INPUT_BUFFER_PADDING_SIZE)) };
         if (!pBuf) { return E_FAIL; }
 
         m_pFFBuffer = pBuf;
@@ -820,7 +819,8 @@ STDMETHODIMP CDecAvcodec::ParsePacket(const BYTE *buffer, int buflen, REFERENCE_
     // loop over the data buffer until the parser has consumed all data
     while ((buflen > 0) || bFlush)
     {
-        REFERENCE_TIME rtStart = rtStartIn, rtStop = rtStopIn;
+        REFERENCE_TIME rtStart{ rtStartIn };
+        REFERENCE_TIME rtStop{ rtStopIn };
 
         std::uint8_t *pOutBuffer{ nullptr };
         int pOutLen{ 0 };
@@ -845,10 +845,9 @@ STDMETHODIMP CDecAvcodec::ParsePacket(const BYTE *buffer, int buflen, REFERENCE_
         // overwrite the cache
         // Some broken MKV muxers append the 9-byte MPEG picture header (00 00 01 00 ...) to the previous access
         // unit. That carry must not shift the timestamp. Any other size difference is a real split frame.
-        bool const mpegPictureCarry =
-            ((m_nCodecId == AV_CODEC_ID_MPEG1VIDEO) || (m_nCodecId == AV_CODEC_ID_MPEG2VIDEO)) && (used_bytes >= 0) &&
+        const bool mpegPictureCarry{ ((m_nCodecId == AV_CODEC_ID_MPEG1VIDEO) || (m_nCodecId == AV_CODEC_ID_MPEG2VIDEO)) && (used_bytes >= 0) &&
             ((pOutLen - used_bytes) == 9) && (pOutBuffer != nullptr) &&
-            (pOutBuffer[0U] == 0x00) && (pOutBuffer[1U] == 0x00) && (pOutBuffer[2U] == 0x01) && (pOutBuffer[3U] == 0x00);
+            (pOutBuffer[0U] == 0x00) && (pOutBuffer[1U] == 0x00) && (pOutBuffer[2U] == 0x01) && (pOutBuffer[3U] == 0x00) };
         if (used_bytes > pOutLen)
         {
             if (rtStartIn != AV_NOPTS_VALUE) {
@@ -870,7 +869,7 @@ STDMETHODIMP CDecAvcodec::ParsePacket(const BYTE *buffer, int buflen, REFERENCE_
         // decode any parsed data
         if (pOutLen > 0)
         {
-            AVPacket *avpkt = av_packet_alloc();
+            AVPacket * avpkt{ av_packet_alloc() };
 
             // set data pointers
             if ((avpkt == nullptr) || FAILED(FillAVPacketData(avpkt, pOutBuffer, pOutLen, pSample, false)))
@@ -913,7 +912,8 @@ STDMETHODIMP CDecAvcodec::DecodePacket(AVPacket *avpkt, REFERENCE_TIME rtStartIn
     int ret{ 0 };
     BOOL bEndOfSequence{ FALSE };
     BOOL bDeliverFirst{ FALSE };
-    REFERENCE_TIME rtStart = rtStartIn, rtStop = rtStopIn;
+    REFERENCE_TIME rtStart{ rtStartIn };
+    REFERENCE_TIME rtStop{ rtStopIn };
 
     // packet pre-processing
     if (avpkt)
@@ -921,7 +921,7 @@ STDMETHODIMP CDecAvcodec::DecodePacket(AVPacket *avpkt, REFERENCE_TIME rtStartIn
         // EOS/GOP detection for mpeg2 video streams
         if (m_nCodecId == AV_CODEC_ID_MPEG2VIDEO)
         {
-            int const state = CheckForSequenceMarkers(m_nCodecId, avpkt->data, avpkt->size, &m_MpegParserState);
+            const int state{ CheckForSequenceMarkers(m_nCodecId, avpkt->data, avpkt->size, &m_MpegParserState) };
             if (state & STATE_EOS_FOUND)
             {
                 bEndOfSequence = TRUE;
@@ -955,7 +955,7 @@ STDMETHODIMP CDecAvcodec::DecodePacket(AVPacket *avpkt, REFERENCE_TIME rtStartIn
                 return E_FAIL;
             }
 
-            int profile = VP9Header.BitRead(1) | (VP9Header.BitRead(1) << 1);
+            int profile{ static_cast<int>(VP9Header.BitRead(1) | (VP9Header.BitRead(1) << 1)) };
             if (profile == 3) {
                 profile += VP9Header.BitRead(1);
             }
@@ -974,9 +974,9 @@ STDMETHODIMP CDecAvcodec::DecodePacket(AVPacket *avpkt, REFERENCE_TIME rtStartIn
         if (m_bHasPalette)
         {
             m_bHasPalette = FALSE;
-            std::uint32_t *pal = reinterpret_cast<std::uint32_t *>(av_packet_new_side_data(avpkt, AV_PKT_DATA_PALETTE, AVPALETTE_SIZE));
-            int const pal_size = FFMIN((1 << m_pAVCtx->bits_per_coded_sample) << 2, m_pAVCtx->extradata_size);
-            std::uint8_t *pal_src = m_pAVCtx->extradata + m_pAVCtx->extradata_size - pal_size;
+            std::uint32_t * pal{ reinterpret_cast<std::uint32_t *>(av_packet_new_side_data(avpkt, AV_PKT_DATA_PALETTE, AVPALETTE_SIZE)) };
+            const int pal_size{ FFMIN((1 << m_pAVCtx->bits_per_coded_sample) << 2, m_pAVCtx->extradata_size) };
+            std::uint8_t * pal_src{ m_pAVCtx->extradata + m_pAVCtx->extradata_size - pal_size };
 
             for (int i{ 0 }; i < pal_size / 4; ++i) {
                 pal[i] = 0xFF << 24 | AV_RL32(pal_src + 4 * i);
@@ -1034,8 +1034,8 @@ send_packet:
 
         // Judge frame usability
         // This determines if a frame is artifact free and can be delivered.
-        bool const discardUntilKey = (m_bResumeAtKeyFrame && m_bWaitingForKeyFrame && (ret >= 0) &&
-                                      ((m_pFrame->flags & AV_FRAME_FLAG_KEY) == 0));
+        const bool discardUntilKey{ (m_bResumeAtKeyFrame && m_bWaitingForKeyFrame && (ret >= 0) &&
+                                      ((m_pFrame->flags & AV_FRAME_FLAG_KEY) == 0)) };
         if (m_bResumeAtKeyFrame && m_bWaitingForKeyFrame && (ret >= 0) && (m_pFrame->flags & AV_FRAME_FLAG_KEY))
         {
             DbgLog((LOG_TRACE, 50, L"::Decode() - Found Key-Frame, resuming decoding at %I64d", m_pFrame->pts));
@@ -1098,7 +1098,7 @@ send_packet:
         }
         else if (m_pAVCtx->active_thread_type & FF_THREAD_FRAME)
         {
-            unsigned const index = m_CurrentThread;
+            const unsigned index{ static_cast<unsigned>(m_CurrentThread) };
             rtStart = m_tcThreadBuffer[index].rtStart;
             rtStop = m_tcThreadBuffer[index].rtStop;
         }
@@ -1116,7 +1116,7 @@ send_packet:
         // All required values collected, deliver the frame
         ///////////////////////////////////////////////////////////////////////////////////////////////
         LAVFrame *pOutFrame{ nullptr };
-        HRESULT const hrFrame = AllocateFrame(&pOutFrame);
+        const HRESULT hrFrame{ AllocateFrame(&pOutFrame) };
         if (FAILED(hrFrame))
         {
             av_frame_unref(m_pFrame);
@@ -1124,8 +1124,8 @@ send_packet:
         }
 
         AVRational display_aspect_ratio;
-        std::int64_t const num = static_cast<std::int64_t>(m_pFrame->sample_aspect_ratio.num) * m_pFrame->width;
-        std::int64_t const den = static_cast<std::int64_t>(m_pFrame->sample_aspect_ratio.den) * m_pFrame->height;
+        const std::int64_t num{ static_cast<std::int64_t>(m_pFrame->sample_aspect_ratio.num) * m_pFrame->width };
+        const std::int64_t den{ static_cast<std::int64_t>(m_pFrame->sample_aspect_ratio.den) * m_pFrame->height };
         av_reduce(&display_aspect_ratio.num, &display_aspect_ratio.den, num, den, INT_MAX);
 
         pOutFrame->width = m_pFrame->width;
@@ -1148,7 +1148,7 @@ send_packet:
         }
 
         if ((m_pFrame->flags & AV_FRAME_FLAG_INTERLACED) || (!m_pAVCtx->progressive_sequence &&
-                                           (m_nCodecId == AV_CODEC_ID_H264 || m_nCodecId == AV_CODEC_ID_MPEG2VIDEO)))
+                                           ((m_nCodecId == AV_CODEC_ID_H264) || (m_nCodecId == AV_CODEC_ID_MPEG2VIDEO))))
         {
             if (!m_nSoftTelecine) {
                 m_iInterlaced = 1;
@@ -1159,21 +1159,21 @@ send_packet:
         }
 
         // Don't apply aggressive deinterlacing to content that looks soft-telecined, as it would destroy the content
-        bool const bAggressiveFlag =
-            ((m_iInterlaced == 1) && (m_pSettings->GetDeinterlacingMode() == DeintMode_Aggressive)) && !m_nSoftTelecine;
+        const bool bAggressiveFlag{ 
+            ((m_iInterlaced == 1) && (m_pSettings->GetDeinterlacingMode() == DeintMode_Aggressive)) && !m_nSoftTelecine };
 
         pOutFrame->interlaced = ((m_pFrame->flags & AV_FRAME_FLAG_INTERLACED) || bAggressiveFlag ||
                                  (m_pSettings->GetDeinterlacingMode() == DeintMode_Force)) &&
             !(m_pSettings->GetDeinterlacingMode() == DeintMode_Disable);
 
-        LAVDeintFieldOrder const fo = m_pSettings->GetDeintFieldOrder();
+        const LAVDeintFieldOrder fo{ m_pSettings->GetDeintFieldOrder() };
         pOutFrame->tff =
             (fo == DeintFieldOrder_Auto) ? !!(m_pFrame->flags & AV_FRAME_FLAG_TOP_FIELD_FIRST) : (fo == DeintFieldOrder_TopFieldFirst);
 
         pOutFrame->rtStart = rtStart;
         pOutFrame->rtStop = rtStop;
 
-        AVPixelFormatMapping const map = getFFToLAVPixFmtMapping(static_cast<AVPixelFormat>(m_pFrame->format));
+        const AVPixelFormatMapping map{ getFFToLAVPixFmtMapping(static_cast<AVPixelFormat>(m_pFrame->format)) };
         pOutFrame->format = map.lavpixfmt;
         pOutFrame->sw_format = pOutFrame->format;
         pOutFrame->bpp = map.bpp;
@@ -1182,14 +1182,13 @@ send_packet:
             pOutFrame->avgFrameDuration = GetFrameDuration();
         }
 
-        AVFrameSideData *sdHDR = av_frame_get_side_data(m_pFrame, AV_FRAME_DATA_MASTERING_DISPLAY_METADATA);
+        AVFrameSideData * sdHDR{ av_frame_get_side_data(m_pFrame, AV_FRAME_DATA_MASTERING_DISPLAY_METADATA) };
         if (sdHDR)
         {
             if (sdHDR->size == sizeof(AVMasteringDisplayMetadata))
             {
-                AVMasteringDisplayMetadata *metadata = reinterpret_cast<AVMasteringDisplayMetadata *>(sdHDR->data);
-                MediaSideDataHDR *hdr =
-                    reinterpret_cast<MediaSideDataHDR *>(AddLAVFrameSideData(pOutFrame, IID_MediaSideDataHDR, sizeof(MediaSideDataHDR)));
+                AVMasteringDisplayMetadata * metadata{ reinterpret_cast<AVMasteringDisplayMetadata *>(sdHDR->data) };
+                MediaSideDataHDR * hdr{ reinterpret_cast<MediaSideDataHDR *>(AddLAVFrameSideData(pOutFrame, IID_MediaSideDataHDR, sizeof(MediaSideDataHDR))) };
                 if (hdr) { processFFHDRData(hdr, metadata); }
             }
             else
@@ -1198,14 +1197,14 @@ send_packet:
             }
         }
 
-        AVFrameSideData *sdHDRContentLightLevel = av_frame_get_side_data(m_pFrame, AV_FRAME_DATA_CONTENT_LIGHT_LEVEL);
+        AVFrameSideData * sdHDRContentLightLevel{ av_frame_get_side_data(m_pFrame, AV_FRAME_DATA_CONTENT_LIGHT_LEVEL) };
         if (sdHDRContentLightLevel)
         {
             if (sdHDRContentLightLevel->size == sizeof(AVContentLightMetadata))
             {
-                AVContentLightMetadata *metadata = reinterpret_cast<AVContentLightMetadata *>(sdHDRContentLightLevel->data);
-                MediaSideDataHDRContentLightLevel *hdr = reinterpret_cast<MediaSideDataHDRContentLightLevel *>(AddLAVFrameSideData(
-                    pOutFrame, IID_MediaSideDataHDRContentLightLevel, sizeof(MediaSideDataHDRContentLightLevel)));
+                AVContentLightMetadata * metadata{ reinterpret_cast<AVContentLightMetadata *>(sdHDRContentLightLevel->data) };
+                MediaSideDataHDRContentLightLevel * hdr{ reinterpret_cast<MediaSideDataHDRContentLightLevel *>(AddLAVFrameSideData(
+                    pOutFrame, IID_MediaSideDataHDRContentLightLevel, sizeof(MediaSideDataHDRContentLightLevel))) };
                 if (hdr)
                 {
                     hdr->MaxCLL = metadata->MaxCLL;
@@ -1219,14 +1218,14 @@ send_packet:
             }
         }
 
-        AVFrameSideData *sdHDR10Plus = av_frame_get_side_data(m_pFrame, AV_FRAME_DATA_DYNAMIC_HDR_PLUS);
+        AVFrameSideData * sdHDR10Plus{ av_frame_get_side_data(m_pFrame, AV_FRAME_DATA_DYNAMIC_HDR_PLUS) };
         if (sdHDR10Plus)
         {
             if (sdHDR10Plus->size == sizeof(AVDynamicHDRPlus))
             {
-                AVDynamicHDRPlus *metadata = reinterpret_cast<AVDynamicHDRPlus *>(sdHDR10Plus->data);
-                MediaSideDataHDR10Plus *hdr = reinterpret_cast<MediaSideDataHDR10Plus *>(AddLAVFrameSideData(
-                    pOutFrame, IID_MediaSideDataHDR10Plus, sizeof(MediaSideDataHDR10Plus)));
+                AVDynamicHDRPlus * metadata{ reinterpret_cast<AVDynamicHDRPlus *>(sdHDR10Plus->data) };
+                MediaSideDataHDR10Plus * hdr{ reinterpret_cast<MediaSideDataHDR10Plus *>(AddLAVFrameSideData(
+                    pOutFrame, IID_MediaSideDataHDR10Plus, sizeof(MediaSideDataHDR10Plus))) };
                 if (hdr)
                 {
                     processFFHDR10PlusData(hdr, metadata, m_pFrame->width, m_pFrame->height);
@@ -1234,9 +1233,9 @@ send_packet:
                     #pragma warning(push)
                     #pragma warning(disable : 4996)
                     // legacy format without the version info
-                    std::size_t const offset = offsetof(MediaSideDataHDR10Plus, num_windows);
-                    BYTE *hdrLegacy = reinterpret_cast<BYTE *>(AddLAVFrameSideData(pOutFrame, IID_MediaSideDataHDR10PlusOld,
-                                                                  sizeof(MediaSideDataHDR10Plus) - offset));
+                    const std::size_t offset{ offsetof(MediaSideDataHDR10Plus, num_windows) };
+                    BYTE * hdrLegacy{ reinterpret_cast<BYTE *>(AddLAVFrameSideData(pOutFrame, IID_MediaSideDataHDR10PlusOld,
+                                                                  sizeof(MediaSideDataHDR10Plus) - offset)) };
                     if (hdrLegacy)
                     {
                         std::memcpy(hdrLegacy, (reinterpret_cast<BYTE *>(hdr)) + offset, sizeof(MediaSideDataHDR10Plus) - offset);
@@ -1250,12 +1249,12 @@ send_packet:
             }
         }
 
-        AVFrameSideData *sdDOVI = av_frame_get_side_data(m_pFrame, AV_FRAME_DATA_DOVI_METADATA);
+        AVFrameSideData * sdDOVI{ av_frame_get_side_data(m_pFrame, AV_FRAME_DATA_DOVI_METADATA) };
         if (sdDOVI)
         {
-            AVDOVIMetadata *metadata = reinterpret_cast<AVDOVIMetadata *>(sdDOVI->data);
-            MediaSideDataDOVIMetadata *hdr = reinterpret_cast<MediaSideDataDOVIMetadata *>(AddLAVFrameSideData(
-                pOutFrame, IID_MediaSideDataDOVIMetadataV2, sizeof(MediaSideDataDOVIMetadata)));
+            AVDOVIMetadata * metadata{ reinterpret_cast<AVDOVIMetadata *>(sdDOVI->data) };
+            MediaSideDataDOVIMetadata * hdr{ reinterpret_cast<MediaSideDataDOVIMetadata *>(AddLAVFrameSideData(
+                pOutFrame, IID_MediaSideDataDOVIMetadataV2, sizeof(MediaSideDataDOVIMetadata))) };
             if (hdr)
             {
                 processFFDOVIData(hdr, metadata);
@@ -1263,24 +1262,24 @@ send_packet:
                 #pragma warning(push)
                 #pragma warning(disable: 4996)
                 // legacy format without extensions
-                BYTE *hdrLegacy = reinterpret_cast<BYTE *>(AddLAVFrameSideData(
-                    pOutFrame, IID_MediaSideDataDOVIMetadata, offsetof(MediaSideDataDOVIMetadata, Extensions)));
+                BYTE * hdrLegacy{ reinterpret_cast<BYTE *>(AddLAVFrameSideData(
+                    pOutFrame, IID_MediaSideDataDOVIMetadata, offsetof(MediaSideDataDOVIMetadata, Extensions))) };
                 if (hdrLegacy) { std::memcpy(hdrLegacy, hdr, offsetof(MediaSideDataDOVIMetadata, Extensions)); }
                 #pragma warning(pop)
             }
         }
 
-        AVFrameSideData *sdDOVIRPU = av_frame_get_side_data(m_pFrame, AV_FRAME_DATA_DOVI_RPU_BUFFER);
+        AVFrameSideData * sdDOVIRPU{ av_frame_get_side_data(m_pFrame, AV_FRAME_DATA_DOVI_RPU_BUFFER) };
         if (sdDOVIRPU)
         {
-            BYTE *pDVRPU = AddLAVFrameSideData(pOutFrame, IID_MediaSideDataDOVIRPU, sdDOVIRPU->size);
+            BYTE * pDVRPU{ AddLAVFrameSideData(pOutFrame, IID_MediaSideDataDOVIRPU, sdDOVIRPU->size) };
             if (pDVRPU) { std::memcpy(pDVRPU, sdDOVIRPU->data, sdDOVIRPU->size); }
         }
 
-        AVFrameSideData *sdCC = av_frame_get_side_data(m_pFrame, AV_FRAME_DATA_A53_CC);
+        AVFrameSideData * sdCC{ av_frame_get_side_data(m_pFrame, AV_FRAME_DATA_A53_CC) };
         if (sdCC)
         {
-            BYTE *CC = AddLAVFrameSideData(pOutFrame, IID_MediaSideDataEIA608CC, sdCC->size);
+            BYTE * CC{ AddLAVFrameSideData(pOutFrame, IID_MediaSideDataEIA608CC, sdCC->size) };
             if (CC) { std::memcpy(CC, sdCC->data, sdCC->size); }
         }
 
@@ -1290,7 +1289,7 @@ send_packet:
         }
         else
         {
-            AVFrame *pFrameRef = av_frame_alloc();
+            AVFrame * pFrameRef{ av_frame_alloc() };
             av_frame_ref(pFrameRef, m_pFrame);
 
             for (int i{ 0 }; i < 4; ++i)
@@ -1351,7 +1350,7 @@ send_packet:
         if (bEndOfSequence)
         {
             bEndOfSequence = FALSE;
-            LAVFrame *const pFlush = m_pCallback->GetFlushFrame();
+            LAVFrame *const pFlush{ m_pCallback->GetFlushFrame() };
             if (pFlush == nullptr)
             {
                 av_frame_unref(m_pFrame);
@@ -1399,14 +1398,14 @@ void CDecAvcodec::ClearH264StartupStill()
 
 static void ReplaceH264StartupBuffers(LAVFrame *pFrame, LAVFrame *pSrc)
 {
-    REFERENCE_TIME const rtStart = pFrame->rtStart;
-    REFERENCE_TIME const rtStop = pFrame->rtStop;
-    int const flags = pFrame->flags;
+    const REFERENCE_TIME rtStart{ pFrame->rtStart };
+    const REFERENCE_TIME rtStop{ pFrame->rtStop };
+    const int flags{ pFrame->flags };
     FreeLAVFrameBuffers(pFrame);
-    pFrame->data[0] = pSrc->data[0];
-    pFrame->data[1] = pSrc->data[1];
-    pFrame->data[2] = pSrc->data[2];
-    pFrame->data[3] = pSrc->data[3];
+    pFrame->data[0U] = pSrc->data[0U];
+    pFrame->data[1U] = pSrc->data[1U];
+    pFrame->data[2U] = pSrc->data[2U];
+    pFrame->data[3U] = pSrc->data[3U];
     pFrame->stride = pSrc->stride;
     pFrame->destruct = pSrc->destruct;
     pFrame->priv_data = pSrc->priv_data;
@@ -1428,7 +1427,7 @@ static bool FillH264StartupBlack(LAVFrame *pFrame)
         return false;
     }
 
-    LAVFrame black = *pFrame;
+    LAVFrame black{ *pFrame };
     black.destruct = nullptr;
     black.priv_data = nullptr;
     black.side_data = nullptr;
@@ -1438,25 +1437,25 @@ static bool FillH264StartupBlack(LAVFrame *pFrame)
         return false;
     }
 
-    LAVPixFmtDesc const desc = getPixelFormatDesc(pFrame->format);
-    int const bpp = (pFrame->bpp >= 8) ? pFrame->bpp : 8;
-    bool const msb = (pFrame->format == LAVPixFmt_P016);
-    int const shift = msb ? 8 : ((bpp > 8) ? (bpp - 8) : 0);
-    std::uint16_t const y = static_cast<std::uint16_t>(16u << shift);
-    std::uint16_t const c = static_cast<std::uint16_t>(128u << shift);
+    const LAVPixFmtDesc desc{ getPixelFormatDesc(pFrame->format) };
+    const int bpp{ (pFrame->bpp >= 8) ? pFrame->bpp : 8 };
+    const bool msb{ (pFrame->format == LAVPixFmt_P016) };
+    const int shift{ msb ? 8 : ((bpp > 8) ? (bpp - 8) : 0) };
+    const std::uint16_t y{ static_cast<std::uint16_t>(16u << shift) };
+    const std::uint16_t c{ static_cast<std::uint16_t>(128u << shift) };
 
     for (int plane{ 0 }; plane < desc.planes; ++plane)
     {
-        BYTE *dst = black.data[plane];
+        BYTE * dst{ black.data[plane] };
         if (dst == nullptr)
         {
             FreeLAVFrameBuffers(&black);
             return false;
         }
 
-        int const rows = pFrame->height / desc.planeHeight[plane];
-        int const cols = pFrame->width / desc.planeWidth[plane];
-        std::uint16_t const sample = (plane == 0) ? y : c;
+        const int rows{ pFrame->height / desc.planeHeight[plane] };
+        const int cols{ pFrame->width / desc.planeWidth[plane] };
+        const std::uint16_t sample{ (plane == 0) ? y : c };
         for (int row{ 0 }; row < rows; ++row)
         {
             if (desc.codedbytes == 1)
@@ -1465,7 +1464,7 @@ static bool FillH264StartupBlack(LAVFrame *pFrame)
             }
             else
             {
-                auto *samples = reinterpret_cast<std::uint16_t *>(dst);
+                auto * samples{ reinterpret_cast<std::uint16_t *>(dst) };
                 for (int col{ 0 }; col < cols; ++col)
                 {
                     samples[col] = sample;
@@ -1489,12 +1488,12 @@ bool CDecAvcodec::ApplyH264StartupConceal(LAVFrame *pFrame)
         return true;
     }
 
-    bool const unsafe = (pFrame->flags & LAV_FRAME_FLAG_H264_UNSAFE) != 0;
-    bool const recoveryPic = (pFrame->key_frame != 0) || (pFrame->frame_type == 'I');
+    const bool unsafe{ (pFrame->flags & LAV_FRAME_FLAG_H264_UNSAFE) != 0 };
+    const bool recoveryPic{ (pFrame->key_frame != 0) || (pFrame->frame_type == 'I') };
 
     if (unsafe)
     {
-        bool concealed = false;
+        bool concealed{ false };
         if (m_pH264StartupStill != nullptr)
         {
             LAVFrame *pRepeat{ nullptr };
@@ -1563,7 +1562,7 @@ STDMETHODIMP CDecAvcodec::Flush()
     m_tcBFrameDelay[1U].rtStart = m_tcBFrameDelay[1U].rtStop = AV_NOPTS_VALUE;
 
     if ((!(m_pCallback->GetDecodeFlags() & LAV_VIDEO_DEC_FLAG_DVD)) &&
-        (m_nCodecId == AV_CODEC_ID_H264 || m_nCodecId == AV_CODEC_ID_MPEG2VIDEO))
+        ((m_nCodecId == AV_CODEC_ID_H264) || (m_nCodecId == AV_CODEC_ID_MPEG2VIDEO)))
     {
         CDecAvcodec::InitDecoder(m_nCodecId, &m_pCallback->GetInputMediaType(), nullptr);
     }
@@ -1579,8 +1578,8 @@ STDMETHODIMP CDecAvcodec::EndOfStream()
 
 STDMETHODIMP CDecAvcodec::GetPixelFormat(LAVPixelFormat *pPix, int *pBpp, LAVPixelFormat *pPixSoftware)
 {
-    AVPixelFormat const pixfmt = m_pAVCtx ? m_pAVCtx->pix_fmt : AV_PIX_FMT_NONE;
-    AVPixelFormatMapping const mapping = getFFToLAVPixFmtMapping(pixfmt);
+    const AVPixelFormat pixfmt{ m_pAVCtx ? m_pAVCtx->pix_fmt : AV_PIX_FMT_NONE };
+    const AVPixelFormatMapping mapping{ getFFToLAVPixFmtMapping(pixfmt) };
     if (pPix) {
         *pPix = mapping.lavpixfmt;
     }
@@ -1596,13 +1595,13 @@ STDMETHODIMP CDecAvcodec::GetPixelFormat(LAVPixelFormat *pPix, int *pBpp, LAVPix
 STDMETHODIMP CDecAvcodec::ConvertPixFmt(AVFrame *pFrame, LAVFrame *pOutFrame)
 {
     // Allocate the buffers to write into
-    HRESULT const hr = AllocLAVFrameBuffers(pOutFrame);
+    const HRESULT hr{ AllocLAVFrameBuffers(pOutFrame) };
     if (FAILED(hr)) {
         return hr;
     }
 
     // Map to swscale compatible format
-    AVPixelFormat const dstFormat = getFFPixelFormatFromLAV(pOutFrame->format, pOutFrame->bpp);
+    const AVPixelFormat dstFormat{ getFFPixelFormatFromLAV(pOutFrame->format, pOutFrame->bpp) };
 
     // Get a context
     m_pSwsContext = sws_getCachedContext(m_pSwsContext, pFrame->width, pFrame->height, static_cast<AVPixelFormat>(pFrame->format),
@@ -1622,10 +1621,15 @@ STDMETHODIMP CDecAvcodec::ConvertPixFmt(AVFrame *pFrame, LAVFrame *pOutFrame)
 
 STDMETHODIMP_(REFERENCE_TIME) CDecAvcodec::GetFrameDuration()
 {
-    if ((m_pAVCtx->framerate.den) && (m_pAVCtx->framerate.num)) { return (REF_SECOND_MULT * m_pAVCtx->framerate.den / m_pAVCtx->framerate.num); }
-
-    if ((m_pAVCtx->time_base.den) && (m_pAVCtx->time_base.num)) { return (REF_SECOND_MULT * m_pAVCtx->time_base.num / m_pAVCtx->time_base.den) *
-               ((m_pAVCtx->codec_descriptor && m_pAVCtx->codec_descriptor->props & AV_CODEC_PROP_FIELDS) ? 2 : 1); }
+    if ((m_pAVCtx->framerate.den) && (m_pAVCtx->framerate.num))
+    {
+        return (REF_SECOND_MULT * m_pAVCtx->framerate.den / m_pAVCtx->framerate.num);
+    }
+    if ((m_pAVCtx->time_base.den) && (m_pAVCtx->time_base.num))
+    {
+        return (REF_SECOND_MULT * m_pAVCtx->time_base.num / m_pAVCtx->time_base.den) *
+               ((m_pAVCtx->codec_descriptor && (m_pAVCtx->codec_descriptor->props & AV_CODEC_PROP_FIELDS)) ? 2 : 1);
+    }
     return 0;
 }
 

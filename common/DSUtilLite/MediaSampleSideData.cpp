@@ -90,11 +90,11 @@ STDMETHODIMP_(ULONG) CMediaSampleSideData::Release()
 
 void CMediaSampleSideData::ReleaseSideData()
 {
-    CAutoLock const Lock(&m_csSideData);
+    const CAutoLock Lock(&m_csSideData);
 
-    for (auto it = m_SideData.begin(); it != m_SideData.end(); ++it)
+    for (auto it{ m_SideData.begin() }; it != m_SideData.end(); ++it)
     {
-        SideDataEntry *sd = &(it->second);
+        SideDataEntry * sd{ &(it->second) };
         _aligned_free(sd->pData);
     }
 
@@ -106,13 +106,13 @@ STDMETHODIMP CMediaSampleSideData::SetSideData(GUID guidType, const BYTE *pData,
 {
     if (!pData || !size) { return E_POINTER; }
 
-    CAutoLock const Lock(&m_csSideData);
+    const CAutoLock Lock(&m_csSideData);
 
-    auto const it = m_SideData.find(guidType);
+    const auto it{ m_SideData.find(guidType) };
     if (it != m_SideData.end())
     {
-        SideDataEntry *sd = &(it->second);
-        BYTE *newData = reinterpret_cast<BYTE *>(_aligned_realloc(sd->pData, size, 16));
+        SideDataEntry * sd{ &(it->second) };
+        BYTE * newData{ reinterpret_cast<BYTE *>(_aligned_realloc(sd->pData, size, 16)) };
         if (newData)
         {
             sd->size = size;
@@ -148,9 +148,9 @@ STDMETHODIMP CMediaSampleSideData::GetSideData(GUID guidType, const BYTE **pData
 {
     if (!pData || !pSize) { return E_POINTER; }
 
-    CAutoLock const Lock(&m_csSideData);
+    const CAutoLock Lock(&m_csSideData);
 
-    auto const it = m_SideData.find(guidType);
+    const auto it{ m_SideData.find(guidType) };
     if (it != m_SideData.end())
     {
         *pData = it->second.pData;

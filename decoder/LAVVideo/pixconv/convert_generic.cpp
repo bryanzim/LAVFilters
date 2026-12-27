@@ -21,16 +21,15 @@
 
 #include "pixconv_internal.h"
 
+extern "C"
+{
+#include <libavutil/intreadwrite.h>
+}
+
 #include <array>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
-
-
-extern "C"
-{
-#include "libavutil/intreadwrite.h"
-};
 
 #define ALIGN(x, a) (((x) + (a)-1UL) & ~((a)-1UL))
 
@@ -38,7 +37,7 @@ DECLARE_CONV_FUNC_IMPL(convert_generic)
 {
     HRESULT hr{ S_OK };
 
-    AVPixelFormat const inputFmt = GetFFInput();
+    const AVPixelFormat inputFmt{ GetFFInput() };
 
     switch (m_OutputPixFmt)
     {
@@ -99,16 +98,16 @@ inline SwsContext *CLAVPixFmtConverter::GetSWSContext(int width, int height, enu
         m_pSwsContext = sws_getCachedContext(m_pSwsContext, width, height, srcPix, width, height, dstPix,
                                              flags | SWS_PRINT_INFO, nullptr, nullptr, nullptr);
 
-        int *inv_tbl = nullptr, *tbl = nullptr;
+        int *inv_tbl{ nullptr }, *tbl{ nullptr };
         int srcRange, dstRange, brightness, contrast, saturation;
-        int const ret = sws_getColorspaceDetails(m_pSwsContext, &inv_tbl, &srcRange, &tbl, &dstRange, &brightness, &contrast,
-                                           &saturation);
+        const int ret{ sws_getColorspaceDetails(m_pSwsContext, &inv_tbl, &srcRange, &tbl, &dstRange, &brightness, &contrast,
+                                           &saturation) };
         if (ret >= 0)
         {
             const int *rgbTbl{ nullptr };
             if (m_ColorProps.VideoTransferMatrix != DXVA2_VideoTransferMatrix_Unknown)
             {
-                int colorspace = SWS_CS_ITU709;
+                int colorspace{ SWS_CS_ITU709 };
                 switch (m_ColorProps.VideoTransferMatrix)
                 {
                 case DXVA2_VideoTransferMatrix_BT709: colorspace = SWS_CS_ITU709; break;
@@ -119,7 +118,7 @@ inline SwsContext *CLAVPixFmtConverter::GetSWSContext(int width, int height, enu
             }
             else
             {
-                BOOL const isHD = ((height >= 720) || (width >= 1280));
+                const BOOL isHD{ ((height >= 720) || (width >= 1280)) };
                 rgbTbl = sws_getCoefficients(isHD ? SWS_CS_ITU709 : SWS_CS_ITU601);
             }
             srcRange = dstRange = (m_ColorProps.NominalRange == DXVA2_NominalRange_0_255);
@@ -135,14 +134,14 @@ inline SwsContext *CLAVPixFmtConverter::GetSWSContext(int width, int height, enu
 HRESULT CLAVPixFmtConverter::swscale_scale(enum AVPixelFormat srcPix, enum AVPixelFormat dstPix,
                                            const std::uint8_t *const src[4U], const std::ptrdiff_t srcStride[4U],
                                            std::uint8_t *dst[4U], int width, int height, const std::ptrdiff_t dstStride[4U],
-                                           LAVOutPixFmtDesc pixFmtDesc, bool swapPlanes12)
+                                           [[maybe_unused]] LAVOutPixFmtDesc pixFmtDesc, bool swapPlanes12)
 {
-    SwsContext *ctx = GetSWSContext(width, height, srcPix, dstPix, SWS_BILINEAR);
+    SwsContext * ctx{ GetSWSContext(width, height, srcPix, dstPix, SWS_BILINEAR) };
     CheckPointer(m_pSwsContext, E_POINTER);
 
     if (swapPlanes12)
     {
-        std::uint8_t *tmp = dst[1U];
+        std::uint8_t * tmp{ dst[1U] };
         dst[1U] = dst[2U];
         dst[2U] = tmp;
     }
@@ -164,9 +163,9 @@ HRESULT CLAVPixFmtConverter::ConvertTo422Packed(const std::uint8_t *const src[4U
 
     if (m_InputPixFmt != LAVPixFmt_YUV422)
     {
-        std::uint8_t *tmp[4U] = {nullptr};
+        std::uint8_t *tmp[4U]{ nullptr};
         std::array<std::ptrdiff_t, 4U> tmpStride{0};
-        std::ptrdiff_t const scaleStride = FFALIGN(width, 32);
+        const std::ptrdiff_t scaleStride{ FFALIGN(width, 32) };
 
         pTmpBuffer = reinterpret_cast<BYTE *>(av_malloc(height * scaleStride * 2));
         if (pTmpBuffer == nullptr) { return E_OUTOFMEMORY; }
@@ -181,7 +180,7 @@ HRESULT CLAVPixFmtConverter::ConvertTo422Packed(const std::uint8_t *const src[4U
         tmpStride[2U] = scaleStride / 2;
         tmpStride[3U] = 0;
 
-        SwsContext *ctx = GetSWSContext(width, height, GetFFInput(), AV_PIX_FMT_YUV422P, SWS_BILINEAR);
+        SwsContext * ctx{ GetSWSContext(width, height, GetFFInput(), AV_PIX_FMT_YUV422P, SWS_BILINEAR) };
         sws_scale2(ctx, src, srcStride, 0, height, tmp, tmpStride.data());
 
         y = tmp[0U];
@@ -202,15 +201,15 @@ HRESULT CLAVPixFmtConverter::ConvertTo422Packed(const std::uint8_t *const src[4U
 #define YUV422_PACK_UYVY(offset) \
     *idst++ = u[i + offset] | (y[(i + offset) * 2] << 8) | (v[i + offset] << 16) | (y[(i + offset) * 2 + 1] << 24);
 
-    std::uint8_t *out = dst[0U];
-    int const halfwidth = width >> 1;
-    std::ptrdiff_t const halfstride = sourceStride >> 1;
+    std::uint8_t * out{ dst[0U] };
+    const int halfwidth{ width >> 1 };
+    const std::ptrdiff_t halfstride{ sourceStride >> 1 };
 
     if (m_OutputPixFmt == LAVOutPixFmt_YUY2)
     {
         for (line = 0; line < height; ++line)
         {
-            std::uint32_t *idst = reinterpret_cast<std::uint32_t *>(out);
+            std::uint32_t * idst{ reinterpret_cast<std::uint32_t *>(out) };
             for (i = 0; i < (halfwidth - 7); i += 8)
             {
                 YUV422_PACK_YUY2(0)
@@ -236,7 +235,7 @@ HRESULT CLAVPixFmtConverter::ConvertTo422Packed(const std::uint8_t *const src[4U
     {
         for (line = 0; line < height; ++line)
         {
-            std::uint32_t *idst = reinterpret_cast<std::uint32_t *>(out);
+            std::uint32_t * idst{ reinterpret_cast<std::uint32_t *>(out) };
             for (i = 0; i < (halfwidth - 7); i += 8)
             {
                 YUV422_PACK_UYVY(0)
@@ -270,15 +269,15 @@ HRESULT CLAVPixFmtConverter::ConvertToAYUV(const std::uint8_t *const src[4U], co
     const BYTE *y{ nullptr };
     const BYTE *u{ nullptr };
     const BYTE *v{ nullptr };
-    std::ptrdiff_t line, i = 0;
+    std::ptrdiff_t line, i{ 0 };
     std::ptrdiff_t sourceStride{ 0 };
     BYTE *pTmpBuffer{ nullptr };
 
     if (m_InputPixFmt != LAVPixFmt_YUV444)
     {
-        std::uint8_t *tmp[4U] = {nullptr};
+        std::uint8_t *tmp[4U]{ nullptr};
         std::array<std::ptrdiff_t, 4U> tmpStride{0};
-        std::ptrdiff_t const scaleStride = FFALIGN(width, 32);
+        const std::ptrdiff_t scaleStride{ FFALIGN(width, 32) };
 
         pTmpBuffer = reinterpret_cast<BYTE *>(av_malloc(height * scaleStride * 3));
         if (pTmpBuffer == nullptr) { return E_OUTOFMEMORY; }
@@ -292,7 +291,7 @@ HRESULT CLAVPixFmtConverter::ConvertToAYUV(const std::uint8_t *const src[4U], co
         tmpStride[2U] = scaleStride;
         tmpStride[3U] = 0;
 
-        SwsContext *ctx = GetSWSContext(width, height, GetFFInput(), AV_PIX_FMT_YUV444P, SWS_BILINEAR);
+        SwsContext * ctx{ GetSWSContext(width, height, GetFFInput(), AV_PIX_FMT_YUV444P, SWS_BILINEAR) };
         sws_scale2(ctx, src, srcStride, 0, height, tmp, tmpStride.data());
 
         y = tmp[0U];
@@ -310,10 +309,10 @@ HRESULT CLAVPixFmtConverter::ConvertToAYUV(const std::uint8_t *const src[4U], co
 
 #define YUV444_PACK_AYUV(offset) *idst++ = v[i + offset] | (u[i + offset] << 8) | (y[i + offset] << 16) | (0xff << 24);
 
-    BYTE *out = dst[0U];
+    BYTE * out{ dst[0U] };
     for (line = 0; line < height; ++line)
     {
-        std::uint32_t *idst = reinterpret_cast<std::uint32_t *>(out);
+        std::uint32_t * idst{ reinterpret_cast<std::uint32_t *>(out) };
         for (i = 0; i < (width - 7); i += 8)
         {
             YUV444_PACK_AYUV(0)
@@ -346,7 +345,7 @@ HRESULT CLAVPixFmtConverter::ConvertToPX1X(const std::uint8_t *const src[4U], co
     const BYTE *y{ nullptr };
     const BYTE *u{ nullptr };
     const BYTE *v{ nullptr };
-    std::ptrdiff_t line, i = 0;
+    std::ptrdiff_t line, i{ 0 };
     std::ptrdiff_t sourceStride{ 0 };
 
     int shift{ 0 };
@@ -354,11 +353,11 @@ HRESULT CLAVPixFmtConverter::ConvertToPX1X(const std::uint8_t *const src[4U], co
     BYTE *pTmpBuffer{ nullptr };
 
     if (((chromaVertical == 1) && (m_InputPixFmt != LAVPixFmt_YUV422bX)) ||
-        (chromaVertical == 2 && m_InputPixFmt != LAVPixFmt_YUV420bX))
+        ((chromaVertical == 2) && (m_InputPixFmt != LAVPixFmt_YUV420bX)))
     {
-        std::uint8_t *tmp[4U] = {nullptr};
+        std::uint8_t *tmp[4U]{ nullptr};
         std::array<std::ptrdiff_t, 4U> tmpStride{0};
-        std::ptrdiff_t const scaleStride = FFALIGN(width, 32) * 2;
+        const std::ptrdiff_t scaleStride{ FFALIGN(width, 32) * 2 };
 
         pTmpBuffer = reinterpret_cast<BYTE *>(av_malloc(height * scaleStride * 2));
         if (pTmpBuffer == nullptr) { return E_OUTOFMEMORY; }
@@ -372,9 +371,8 @@ HRESULT CLAVPixFmtConverter::ConvertToPX1X(const std::uint8_t *const src[4U], co
         tmpStride[2U] = scaleStride / 2;
         tmpStride[3U] = 0;
 
-        SwsContext *ctx =
-            GetSWSContext(width, height, GetFFInput(),
-                          chromaVertical == 1 ? AV_PIX_FMT_YUV422P16LE : AV_PIX_FMT_YUV420P16LE, SWS_BILINEAR);
+        SwsContext * ctx{ GetSWSContext(width, height, GetFFInput(),
+                          chromaVertical == 1 ? AV_PIX_FMT_YUV422P16LE : AV_PIX_FMT_YUV420P16LE, SWS_BILINEAR) };
         sws_scale2(ctx, src, srcStride, 0, height, tmp, tmpStride.data());
 
         y = tmp[0U];
@@ -393,8 +391,8 @@ HRESULT CLAVPixFmtConverter::ConvertToPX1X(const std::uint8_t *const src[4U], co
     }
 
     // copy Y
-    BYTE *pLineOut = dst[0U];
-    const BYTE *pLineIn = y;
+    BYTE * pLineOut{ dst[0U] };
+    const BYTE * pLineIn{ y };
     for (line = 0; line < height; ++line)
     {
         if (shift == 0)
@@ -403,11 +401,11 @@ HRESULT CLAVPixFmtConverter::ConvertToPX1X(const std::uint8_t *const src[4U], co
         }
         else
         {
-            const std::uint16_t *yc = const_cast<std::uint16_t *>(reinterpret_cast<const std::uint16_t *>(pLineIn));
-            std::uint16_t *idst = reinterpret_cast<std::uint16_t *>(pLineOut);
+            const std::uint16_t * yc{ const_cast<std::uint16_t *>(reinterpret_cast<const std::uint16_t *>(pLineIn)) };
+            std::uint16_t * idst{ reinterpret_cast<std::uint16_t *>(pLineOut) };
             for (i = 0; i < width; ++i)
             {
-                std::uint16_t yv = AV_RL16(yc + i);
+                std::uint16_t yv{ static_cast<std::uint16_t>(AV_RL16(yc + i)) };
                 if (shift) {
                     yv <<= shift;
                 }
@@ -421,16 +419,16 @@ HRESULT CLAVPixFmtConverter::ConvertToPX1X(const std::uint8_t *const src[4U], co
     sourceStride >>= 2;
 
     // Merge U/V
-    BYTE *out = dst[1U];
-    const std::uint16_t *uc = const_cast<std::uint16_t *>(reinterpret_cast<const std::uint16_t *>(u));
-    const std::uint16_t *vc = const_cast<std::uint16_t *>(reinterpret_cast<const std::uint16_t *>(v));
+    BYTE * out{ dst[1U] };
+    const std::uint16_t * uc{ const_cast<std::uint16_t *>(reinterpret_cast<const std::uint16_t *>(u)) };
+    const std::uint16_t * vc{ const_cast<std::uint16_t *>(reinterpret_cast<const std::uint16_t *>(v)) };
     for (line = 0; line < height / chromaVertical; ++line)
     {
-        std::uint32_t *idst = reinterpret_cast<std::uint32_t *>(out);
+        std::uint32_t * idst{ reinterpret_cast<std::uint32_t *>(out) };
         for (i = 0; i < width / 2; ++i)
         {
-            std::uint16_t uv = AV_RL16(uc + i);
-            std::uint16_t vv = AV_RL16(vc + i);
+            std::uint16_t uv{ static_cast<std::uint16_t>(AV_RL16(uc + i)) };
+            std::uint16_t vv{ static_cast<std::uint16_t>(AV_RL16(vc + i)) };
             if (shift)
             {
                 uv <<= shift;
@@ -451,7 +449,7 @@ HRESULT CLAVPixFmtConverter::ConvertToPX1X(const std::uint8_t *const src[4U], co
 #define YUV444_PACKED_LOOP_HEAD(width, height, y, u, v, out) \
     for (int line{ 0 }; line < height; ++line)                \
     {                                                        \
-        std::uint32_t *idst = reinterpret_cast<std::uint32_t *>(out);                    \
+        std::uint32_t *idst{ reinterpret_cast<std::uint32_t *>(out) };                    \
         for (int i{ 0 }; i < width; ++i)                      \
         {                                                    \
             std::uint32_t yv, uv, vv;
@@ -483,9 +481,9 @@ HRESULT CLAVPixFmtConverter::ConvertToY410(const std::uint8_t *const src[4U], co
 
     if ((m_InputPixFmt != LAVPixFmt_YUV444bX) || (m_InBpp > 10))
     {
-        std::uint8_t *tmp[4U] = {nullptr};
+        std::uint8_t *tmp[4U]{ nullptr};
         std::array<std::ptrdiff_t, 4U> tmpStride{0};
-        std::ptrdiff_t const scaleStride = FFALIGN(width, 32);
+        const std::ptrdiff_t scaleStride{ FFALIGN(width, 32) };
 
         pTmpBuffer = reinterpret_cast<BYTE *>(av_malloc(height * scaleStride * 6));
         if (pTmpBuffer == nullptr) { return E_OUTOFMEMORY; }
@@ -499,7 +497,7 @@ HRESULT CLAVPixFmtConverter::ConvertToY410(const std::uint8_t *const src[4U], co
         tmpStride[2U] = scaleStride * 2;
         tmpStride[3U] = 0;
 
-        SwsContext *ctx = GetSWSContext(width, height, GetFFInput(), AV_PIX_FMT_YUV444P10LE, SWS_BILINEAR);
+        SwsContext * ctx{ GetSWSContext(width, height, GetFFInput(), AV_PIX_FMT_YUV444P10LE, SWS_BILINEAR) };
         sws_scale2(ctx, src, srcStride, 0, height, tmp, tmpStride.data());
 
         y = reinterpret_cast<std::uint16_t *>(tmp[0U]);
@@ -519,7 +517,7 @@ HRESULT CLAVPixFmtConverter::ConvertToY410(const std::uint8_t *const src[4U], co
 
 #define YUV444_Y410_PACK *idst++ = (uv & 0x3FF) | ((yv & 0x3FF) << 10) | ((vv & 0x3FF) << 20) | (3 << 30);
 
-    BYTE *out = dst[0U];
+    BYTE * out{ dst[0U] };
     YUV444_PACKED_LOOP_HEAD_LE(width, height, y, u, v, out)
     if (b9Bit)
     {
@@ -545,12 +543,12 @@ HRESULT CLAVPixFmtConverter::ConvertToY416(const std::uint8_t *const src[4U], co
 
     BYTE *pTmpBuffer{ nullptr };
 
-    int shift = (16 - m_InBpp);
+    int shift{ (16 - m_InBpp) };
     if (m_InputPixFmt != LAVPixFmt_YUV444bX)
     {
-        std::uint8_t *tmp[4U] = {nullptr};
+        std::uint8_t *tmp[4U]{ nullptr};
         std::array<std::ptrdiff_t, 4U> tmpStride{0};
-        std::ptrdiff_t const scaleStride = FFALIGN(width, 32);
+        const std::ptrdiff_t scaleStride{ FFALIGN(width, 32) };
 
         pTmpBuffer = reinterpret_cast<BYTE *>(av_malloc(height * scaleStride * 6));
         if (pTmpBuffer == nullptr) { return E_OUTOFMEMORY; }
@@ -564,7 +562,7 @@ HRESULT CLAVPixFmtConverter::ConvertToY416(const std::uint8_t *const src[4U], co
         tmpStride[2U] = scaleStride * 2;
         tmpStride[3U] = 0;
 
-        SwsContext *ctx = GetSWSContext(width, height, GetFFInput(), AV_PIX_FMT_YUV444P16LE, SWS_BILINEAR);
+        SwsContext * ctx{ GetSWSContext(width, height, GetFFInput(), AV_PIX_FMT_YUV444P16LE, SWS_BILINEAR) };
         sws_scale2(ctx, src, srcStride, 0, height, tmp, tmpStride.data());
 
         y = reinterpret_cast<std::uint16_t *>(tmp[0U]);
@@ -581,9 +579,9 @@ HRESULT CLAVPixFmtConverter::ConvertToY416(const std::uint8_t *const src[4U], co
         sourceStride = srcStride[0U] / 2;
     }
 
-    BYTE *out = dst[0U];
+    BYTE * out{ dst[0U] };
     YUV444_PACKED_LOOP_HEAD_LE(width, height, y, u, v, out)
-    std::uint16_t *p = reinterpret_cast<std::uint16_t *>(idst);
+    std::uint16_t * p{ reinterpret_cast<std::uint16_t *>(idst) };
     p[0U] = static_cast<std::uint16_t>(uv << shift);
     p[1U] = static_cast<std::uint16_t>(yv << shift);
     p[2U] = static_cast<std::uint16_t>(vv << shift);
@@ -610,9 +608,9 @@ HRESULT CLAVPixFmtConverter::ConvertTov210(const std::uint8_t *const src[4U], co
 
     if ((m_InputPixFmt != LAVPixFmt_YUV422bX) || (m_InBpp != 10))
     {
-        std::uint8_t *tmp[4U] = {nullptr};
+        std::uint8_t *tmp[4U]{ nullptr};
         std::array<std::ptrdiff_t, 4U> tmpStride{0};
-        std::ptrdiff_t const scaleStride = FFALIGN(width, 32);
+        const std::ptrdiff_t scaleStride{ FFALIGN(width, 32) };
 
         pTmpBuffer = reinterpret_cast<BYTE *>(av_malloc(height * scaleStride * 6));
         if (pTmpBuffer == nullptr) { return E_OUTOFMEMORY; }
@@ -626,7 +624,7 @@ HRESULT CLAVPixFmtConverter::ConvertTov210(const std::uint8_t *const src[4U], co
         tmpStride[2U] = scaleStride;
         tmpStride[3U] = 0;
 
-        SwsContext *ctx = GetSWSContext(width, height, GetFFInput(), AV_PIX_FMT_YUV422P10LE, SWS_BILINEAR);
+        SwsContext * ctx{ GetSWSContext(width, height, GetFFInput(), AV_PIX_FMT_YUV422P10LE, SWS_BILINEAR) };
         sws_scale2(ctx, src, srcStride, 0, height, tmp, tmpStride.data());
 
         y = reinterpret_cast<std::uint16_t *>(tmp[0U]);
@@ -645,14 +643,14 @@ HRESULT CLAVPixFmtConverter::ConvertTov210(const std::uint8_t *const src[4U], co
     }
 
     // Calculate v210 stride
-    std::ptrdiff_t const outStride = (((dstStride[0U] >> 2) + 47) / 48) * 128;
+    const std::ptrdiff_t outStride{ (((dstStride[0U] >> 2) + 47) / 48) * 128 };
 
     // Align width to an even number for processing
     // This may read into the source stride, but otherwise the algorithm won't work.
     width = FFALIGN(width, 2);
 
-    BYTE *pdst = dst[0U];
-    std::uint32_t *p = reinterpret_cast<std::uint32_t *>(pdst);
+    BYTE * pdst{ dst[0U] };
+    std::uint32_t * p{ reinterpret_cast<std::uint32_t *>(pdst) };
     int w{ 0 };
 
 //#define CLIP(v) av_clip(v, 4, 1019)
@@ -667,7 +665,7 @@ HRESULT CLAVPixFmtConverter::ConvertTov210(const std::uint8_t *const src[4U], co
 
     for (int h{ 0 }; h < height; ++h)
     {
-        std::uint32_t val;
+        std::uint32_t val{};
         for (w = 0; w < width - 5; w += 6)
         {
             WRITE_PIXELS(u, y, v);
@@ -718,9 +716,9 @@ HRESULT CLAVPixFmtConverter::ConvertTov410(const std::uint8_t *const src[4U], co
 
     if ((m_InputPixFmt != LAVPixFmt_YUV444bX) || (m_InBpp > 10))
     {
-        std::uint8_t *tmp[4U] = {nullptr};
+        std::uint8_t *tmp[4U]{ nullptr};
         std::array<std::ptrdiff_t, 4U> tmpStride{0};
-        std::ptrdiff_t const scaleStride = FFALIGN(width, 32);
+        const std::ptrdiff_t scaleStride{ FFALIGN(width, 32) };
 
         pTmpBuffer = reinterpret_cast<BYTE *>(av_malloc(height * scaleStride * 6));
         if (pTmpBuffer == nullptr) { return E_OUTOFMEMORY; }
@@ -734,7 +732,7 @@ HRESULT CLAVPixFmtConverter::ConvertTov410(const std::uint8_t *const src[4U], co
         tmpStride[2U] = scaleStride * 2;
         tmpStride[3U] = 0;
 
-        SwsContext *ctx = GetSWSContext(width, height, GetFFInput(), AV_PIX_FMT_YUV444P10LE, SWS_BILINEAR);
+        SwsContext * ctx{ GetSWSContext(width, height, GetFFInput(), AV_PIX_FMT_YUV444P10LE, SWS_BILINEAR) };
         sws_scale2(ctx, src, srcStride, 0, height, tmp, tmpStride.data());
 
         y = reinterpret_cast<std::uint16_t *>(tmp[0U]);
@@ -754,7 +752,7 @@ HRESULT CLAVPixFmtConverter::ConvertTov410(const std::uint8_t *const src[4U], co
 
 #define YUV444_v410_PACK *idst++ = ((uv & 0x3FF) << 2) | ((yv & 0x3FF) << 12) | ((vv & 0x3FF) << 22);
 
-    BYTE *out = dst[0U];
+    BYTE * out{ dst[0U] };
     YUV444_PACKED_LOOP_HEAD_LE(width, height, y, u, v, out)
     if (b9Bit)
     {

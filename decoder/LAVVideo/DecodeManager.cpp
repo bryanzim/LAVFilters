@@ -22,14 +22,13 @@
 
 #include "LAVVideo.h"
 
-#include <array>
-#include <cstdint>
-#include <cwchar>
-
-
 #ifdef _WIN32
 #include <Shlwapi.h>
 #endif
+
+#include <array>
+#include <cstdint>
+#include <cwchar>
 
 
 CDecodeManager::CDecodeManager(CLAVVideo *pLAVVideo)
@@ -47,7 +46,7 @@ CDecodeManager::~CDecodeManager(void)
 
 STDMETHODIMP CDecodeManager::Close()
 {
-    CAutoLock const decoderLock(this);
+    const CAutoLock decoderLock(this);
     SAFE_DELETE(m_pDecoder);
     FreeSideDataCache();
 
@@ -56,19 +55,19 @@ STDMETHODIMP CDecodeManager::Close()
 
 #define HWFORMAT_ENABLED                                                                                       \
     (((codec == AV_CODEC_ID_H264) && m_pLAVVideo->GetHWAccelCodec(HWCodec_H264)) ||                              \
-     ((codec == AV_CODEC_ID_VC1 || codec == AV_CODEC_ID_WMV3) && m_pLAVVideo->GetHWAccelCodec(HWCodec_VC1)) || \
-     ((codec == AV_CODEC_ID_MPEG2VIDEO || codec == AV_CODEC_ID_MPEG1VIDEO) &&                                  \
+     (((codec == AV_CODEC_ID_VC1) || (codec == AV_CODEC_ID_WMV3)) && m_pLAVVideo->GetHWAccelCodec(HWCodec_VC1)) || \
+     (((codec == AV_CODEC_ID_MPEG2VIDEO) || (codec == AV_CODEC_ID_MPEG1VIDEO)) &&                                  \
       m_pLAVVideo->GetHWAccelCodec(HWCodec_MPEG2)) ||                                                          \
-     (codec == AV_CODEC_ID_MPEG4 && m_pLAVVideo->GetHWAccelCodec(HWCodec_MPEG4)) ||                            \
-     (codec == AV_CODEC_ID_HEVC && m_pLAVVideo->GetHWAccelCodec(HWCodec_HEVC)) ||                              \
-     (codec == AV_CODEC_ID_VP9 && m_pLAVVideo->GetHWAccelCodec(HWCodec_VP9))  ||                               \
-     (codec == AV_CODEC_ID_AV1 && m_pLAVVideo->GetHWAccelCodec(HWCodec_AV1)))
+     ((codec == AV_CODEC_ID_MPEG4) && m_pLAVVideo->GetHWAccelCodec(HWCodec_MPEG4)) ||                            \
+     ((codec == AV_CODEC_ID_HEVC) && m_pLAVVideo->GetHWAccelCodec(HWCodec_HEVC)) ||                              \
+     ((codec == AV_CODEC_ID_VP9) && m_pLAVVideo->GetHWAccelCodec(HWCodec_VP9))  ||                               \
+     ((codec == AV_CODEC_ID_AV1) && m_pLAVVideo->GetHWAccelCodec(HWCodec_AV1)))
 
 #define HWRESOLUTION_ENABLED                                                                                           \
     (((pBMI->biHeight <= 576) && (pBMI->biWidth <= 1024) && m_pLAVVideo->GetHWAccelResolutionFlags() & LAVHWResFlag_SD) || \
-     ((pBMI->biHeight > 576 || pBMI->biWidth > 1024) && pBMI->biHeight <= 1200 && pBMI->biWidth <= 1920 &&             \
+     (((pBMI->biHeight > 576) || (pBMI->biWidth > 1024)) && (pBMI->biHeight <= 1200) && (pBMI->biWidth <= 1920) &&             \
       m_pLAVVideo->GetHWAccelResolutionFlags() & LAVHWResFlag_HD) ||                                                   \
-     ((pBMI->biHeight > 1200 || pBMI->biWidth > 1920) && m_pLAVVideo->GetHWAccelResolutionFlags() & LAVHWResFlag_UHD))
+     (((pBMI->biHeight > 1200) || (pBMI->biWidth > 1920)) && m_pLAVVideo->GetHWAccelResolutionFlags() & LAVHWResFlag_UHD))
 
 ILAVDecoder *CDecodeManager::CreateHWAccelDecoder(LAVHWAccel hwAccel)
 {
@@ -88,7 +87,7 @@ ILAVDecoder *CDecodeManager::CreateHWAccelDecoder(LAVHWAccel hwAccel)
     return pDecoder;
 }
 
-STDMETHODIMP CDecodeManager::CreateSideDataCache(const MediaSideDataFFMpeg* pSideData)
+STDMETHODIMP CDecodeManager::CreateSideDataCache(const MediaSideDataFFMpeg * pSideData)
 {
     FreeSideDataCache();
 
@@ -99,8 +98,8 @@ STDMETHODIMP CDecodeManager::CreateSideDataCache(const MediaSideDataFFMpeg* pSid
 
         for (int i{ 0 }; i < pSideData->side_data_elems; ++i)
         {
-            const AVPacketSideData *src_sd = &pSideData->side_data[i];
-            AVPacketSideData *dst_sd = &m_SideDataCache.side_data[i];
+            const AVPacketSideData * src_sd{ &pSideData->side_data[i] };
+            AVPacketSideData * dst_sd{ &m_SideDataCache.side_data[i] };
 
             dst_sd->data = reinterpret_cast<std::uint8_t *>(av_memdup(src_sd->data, src_sd->size));
             if (!dst_sd->data) { return E_OUTOFMEMORY; }
@@ -121,16 +120,16 @@ void CDecodeManager::FreeSideDataCache()
 
 STDMETHODIMP CDecodeManager::CreateDecoder(const CMediaType *pmt, AVCodecID codec, const MediaSideDataFFMpeg *pSideData)
 {
-    CAutoLock const decoderLock(this);
+    const CAutoLock decoderLock(this);
 
     DbgLog(
         (LOG_TRACE, 10, L"CDecodeThread::CreateDecoder(): Creating new decoder for codec %S", avcodec_get_name(codec)));
     HRESULT hr{ S_OK };
     BOOL bWMV9{ FALSE };
 
-    BOOL bHWDecBlackList = (::_wcsicmp(m_processName.c_str(), L"dllhost.exe") == 0) ||
+    BOOL bHWDecBlackList{ (::_wcsicmp(m_processName.c_str(), L"dllhost.exe") == 0) ||
                            (::_wcsicmp(m_processName.c_str(), L"explorer.exe") == 0) ||
-                           (::_wcsicmp(m_processName.c_str(), L"ReClockHelper.dll") == 0);
+                           (::_wcsicmp(m_processName.c_str(), L"ReClockHelper.dll") == 0) };
     DbgLog((LOG_TRACE, 10, L"-> Process is %s, blacklist: %d", m_processName.c_str(), bHWDecBlackList));
 
     BITMAPINFOHEADER *pBMI{ nullptr };
@@ -144,7 +143,7 @@ STDMETHODIMP CDecodeManager::CreateDecoder(const CMediaType *pmt, AVCodecID code
     }
 
     // Declared above the reuse goto. That jump would otherwise skip this initialization.
-    LAVHWAccel const hwAccel = m_pLAVVideo->GetHWAccel();
+    const LAVHWAccel hwAccel{ m_pLAVVideo->GetHWAccel() };
 
     // Try reusing the current HW decoder
     if (m_pDecoder && m_bHWDecoder && !bHWDecBlackList && !m_bHWDecoderFailed && HWFORMAT_ENABLED && HWRESOLUTION_ENABLED)
@@ -168,7 +167,7 @@ softwaredec:
     {
         DbgLog((LOG_TRACE, 10, L"-> No HW Codec, using Software"));
         m_bHWDecoder = FALSE;
-        if ((m_pLAVVideo->GetUseMSWMV9Decoder()) && (codec == AV_CODEC_ID_VC1 || codec == AV_CODEC_ID_WMV3) &&
+        if ((m_pLAVVideo->GetUseMSWMV9Decoder()) && ((codec == AV_CODEC_ID_VC1) || (codec == AV_CODEC_ID_WMV3)) &&
             !m_bWMV9Failed)
         {
             m_pDecoder = CreateDecoderWMV9MFT();
@@ -226,7 +225,7 @@ done:
 
 STDMETHODIMP CDecodeManager::Decode(IMediaSample *pSample)
 {
-    CAutoLock const decoderLock(this);
+    const CAutoLock decoderLock(this);
     HRESULT hr{ S_OK };
 
     if (!m_pDecoder) { return E_UNEXPECTED; }
@@ -253,7 +252,7 @@ STDMETHODIMP CDecodeManager::Decode(IMediaSample *pSample)
             // renderer about no longer delivering DXVA surfaces
         }
 
-        CMediaType  const&mt = m_pLAVVideo->GetInputMediaType();
+        const CMediaType &mt = m_pLAVVideo->GetInputMediaType();
         hr = CreateDecoder(&mt, m_Codec, &m_SideDataCache);
 
         if (SUCCEEDED(hr))
@@ -267,7 +266,7 @@ STDMETHODIMP CDecodeManager::Decode(IMediaSample *pSample)
 
 STDMETHODIMP CDecodeManager::Flush()
 {
-    CAutoLock const decoderLock(this);
+    const CAutoLock decoderLock(this);
 
     if (!m_pDecoder) { return E_UNEXPECTED; }
 
@@ -276,7 +275,7 @@ STDMETHODIMP CDecodeManager::Flush()
 
 STDMETHODIMP CDecodeManager::EndOfStream()
 {
-    CAutoLock const decoderLock(this);
+    const CAutoLock decoderLock(this);
 
     if (!m_pDecoder) { return E_UNEXPECTED; }
 
@@ -285,7 +284,7 @@ STDMETHODIMP CDecodeManager::EndOfStream()
 
 STDMETHODIMP CDecodeManager::InitAllocator(IMemAllocator **ppAlloc)
 {
-    CAutoLock const decoderLock(this);
+    const CAutoLock decoderLock(this);
 
     if (!m_pDecoder) { return E_UNEXPECTED; }
 
@@ -294,7 +293,7 @@ STDMETHODIMP CDecodeManager::InitAllocator(IMemAllocator **ppAlloc)
 
 STDMETHODIMP CDecodeManager::PostConnect(IPin *pPin)
 {
-    CAutoLock const decoderLock(this);
+    const CAutoLock decoderLock(this);
     HRESULT hr{ S_OK };
     if (m_pDecoder)
     {
@@ -302,7 +301,7 @@ STDMETHODIMP CDecodeManager::PostConnect(IPin *pPin)
         if (FAILED(hr))
         {
             m_bHWDecoderFailed = TRUE;
-            CMediaType  const&mt = m_pLAVVideo->GetInputMediaType();
+            const CMediaType &mt = m_pLAVVideo->GetInputMediaType();
             hr = CreateDecoder(&mt, m_Codec, &m_SideDataCache);
         }
     }
@@ -311,7 +310,7 @@ STDMETHODIMP CDecodeManager::PostConnect(IPin *pPin)
 
 STDMETHODIMP CDecodeManager::BreakConnect()
 {
-    CAutoLock const decoderLock(this);
+    const CAutoLock decoderLock(this);
 
     if (!m_pDecoder) { return E_UNEXPECTED; }
 

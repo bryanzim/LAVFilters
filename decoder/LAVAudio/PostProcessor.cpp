@@ -24,16 +24,15 @@
 #include "LAVAudio.h"
 #include "Media.h"
 
+extern "C"
+{
+#include <libavutil/intreadwrite.h>
+}
+
 #include <array>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
-
-
-extern "C"
-{
-#include "libavutil/intreadwrite.h"
-};
 
 // PCM Volume Adjustment Factors, both for integer and float math
 // entries start at 2 channel mixing, half volume
@@ -63,26 +62,26 @@ static std::array<float, 7U> pcm_volume_adjust_float{1.41421356f, 1.73205081f, 2
 static inline void SampleCopyAdjust(BYTE *pOut, const BYTE *pIn, int iFactor, LAVAudioSampleFormat sfSampleFormat)
 {
     ASSERT((((std::abs)(iFactor) > 1) && ((std::abs)(iFactor) <= 8)));
-    const int factorIndex = (std::abs)(iFactor) - 2;
+    const int factorIndex{ (std::abs)(iFactor) - 2 };
 
     switch (sfSampleFormat)
     {
     case SampleFormat_U8: {
-        std::uint8_t *pOutSample = pOut;
-        std::int32_t sample = *pIn + INT8_MIN;
+        std::uint8_t * pOutSample{ pOut };
+        std::int32_t sample{ *pIn + INT8_MIN };
         SCALE_CA(sample, iFactor, pcm_volume_adjust_integer[factorIndex]);
         *pOutSample = av_clip_uint8(sample - INT8_MIN);
     }
     break;
     case SampleFormat_16: {
-        std::int16_t *pOutSample = reinterpret_cast<std::int16_t *>(pOut);
-        std::int32_t sample = *(const_cast<std::int16_t *>(reinterpret_cast<const std::int16_t *>(pIn)));
+        std::int16_t * pOutSample{ reinterpret_cast<std::int16_t *>(pOut) };
+        std::int32_t sample{ *(const_cast<std::int16_t *>(reinterpret_cast<const std::int16_t *>(pIn))) };
         SCALE_CA(sample, iFactor, pcm_volume_adjust_integer[factorIndex]);
         *pOutSample = av_clip_int16(sample);
     }
     break;
     case SampleFormat_24: {
-        std::int32_t sample = (pIn[0U] << 8) + (pIn[1U] << 16) + (pIn[2U] << 24);
+        std::int32_t sample{ (pIn[0U] << 8) + (pIn[1U] << 16) + (pIn[2U] << 24) };
         sample >>= 8;
         SCALE_CA(sample, iFactor, pcm_volume_adjust_integer[factorIndex]);
         sample = av_clip(sample, INT24_MIN, INT24_MAX);
@@ -92,15 +91,15 @@ static inline void SampleCopyAdjust(BYTE *pOut, const BYTE *pIn, int iFactor, LA
     }
     break;
     case SampleFormat_32: {
-        std::int32_t *pOutSample = reinterpret_cast<std::int32_t *>(pOut);
-        std::int64_t sample = *(const_cast<std::int32_t *>(reinterpret_cast<const std::int32_t *>(pIn)));
+        std::int32_t * pOutSample{ reinterpret_cast<std::int32_t *>(pOut) };
+        std::int64_t sample{ *(const_cast<std::int32_t *>(reinterpret_cast<const std::int32_t *>(pIn))) };
         SCALE_CA(sample, iFactor, pcm_volume_adjust_integer[factorIndex]);
         *pOutSample = av_clipl_int32(sample);
     }
     break;
     case SampleFormat_FP32: {
-        float *pOutSample = reinterpret_cast<float *>(pOut);
-        float sample = *(const_cast<float *>(reinterpret_cast<const float *>(pIn)));
+        float * pOutSample{ reinterpret_cast<float *>(pOut) };
+        float sample{ *(const_cast<float *>(reinterpret_cast<const float *>(pIn))) };
         if (iFactor > 0)
         {
             sample *= pcm_volume_adjust_float[factorIndex];
@@ -176,18 +175,18 @@ HRESULT ExtendedChannelMapping(BufferDetails *pcm, const unsigned uOutChannels, 
     }
 #endif
     // Sample Size
-    const unsigned uSampleSize = get_byte_per_sample(pcm->sfFormat);
+    const unsigned uSampleSize{ get_byte_per_sample(pcm->sfFormat) };
 
     // New Output Buffer
-    GrowableArray<BYTE> *out = new GrowableArray<BYTE>();
+    GrowableArray<BYTE> * out{ new GrowableArray<BYTE>() };
     if (FAILED(out->SetSize(uOutChannels * pcm->nSamples * uSampleSize)))
     {
         delete out;
         return E_OUTOFMEMORY;
     }
 
-    const BYTE *pIn = pcm->bBuffer->Ptr();
-    BYTE *pOut = out->Ptr();
+    const BYTE * pIn{ pcm->bBuffer->Ptr() };
+    BYTE * pOut{ out->Ptr() };
 
     for (unsigned i{ 0U }; i < pcm->nSamples; ++i)
     {
@@ -224,7 +223,7 @@ HRESULT ExtendedChannelMapping(BufferDetails *pcm, const unsigned uOutChannels, 
 
 HRESULT CLAVAudio::CheckChannelLayoutConformity(AVChannelLayout * layout)
 {
-    int const channels = layout->nb_channels;
+    const int channels{ layout->nb_channels };
 
     if (layout->order != AV_CHANNEL_ORDER_NATIVE)
     {
@@ -241,7 +240,7 @@ HRESULT CLAVAudio::CheckChannelLayoutConformity(AVChannelLayout * layout)
         goto noprocessing;
     }
 
-    DWORD const dwMask = static_cast<DWORD>(layout->u.mask);
+    const DWORD dwMask{ static_cast<DWORD>(layout->u.mask) };
 
     // We require multi-channel and at least containing stereo
     if (!CHL_CONTAINS_ALL(dwMask, AV_CH_LAYOUT_STEREO) || (channels == 2)) {
@@ -442,16 +441,16 @@ HRESULT CLAVAudio::PadTo32(BufferDetails *buffer)
 {
     ASSERT(buffer->sfFormat == SampleFormat_24);
 
-    const DWORD size = (buffer->nSamples * buffer->layout.nb_channels) * 4;
-    GrowableArray<BYTE> *pcmOut = new GrowableArray<BYTE>();
+    const DWORD size{ (buffer->nSamples * buffer->layout.nb_channels) * 4 };
+    GrowableArray<BYTE> * pcmOut{ new GrowableArray<BYTE>() };
     if (FAILED(pcmOut->SetSize(size)))
     {
         delete pcmOut;
         return E_OUTOFMEMORY;
     }
 
-    const BYTE *pDataIn = buffer->bBuffer->Ptr();
-    BYTE *pDataOut = pcmOut->Ptr();
+    const BYTE * pDataIn{ buffer->bBuffer->Ptr() };
+    BYTE * pDataOut{ pcmOut->Ptr() };
 
     for (unsigned int i{ 0U }; i < buffer->nSamples; ++i)
     {
@@ -475,22 +474,22 @@ HRESULT CLAVAudio::Truncate32Buffer(BufferDetails *buffer)
     ASSERT(((buffer->sfFormat == SampleFormat_32) && (buffer->wBitsPerSample <= 24)));
 
     // Determine the bytes per sample to keep. Cut a 16-bit sample to 24 if 16-bit is disabled for some reason
-    const int bytes_per_sample = (buffer->wBitsPerSample <= 16) && GetSampleFormat(SampleFormat_16) ? 2 : 3;
+    const int bytes_per_sample{ (buffer->wBitsPerSample <= 16) && GetSampleFormat(SampleFormat_16) ? 2 : 3 };
     if ((bytes_per_sample == 3) && !GetSampleFormat(SampleFormat_24)) {
         return S_FALSE;
     }
 
-    const int skip = 4 - bytes_per_sample;
-    const DWORD size = (buffer->nSamples * buffer->layout.nb_channels) * bytes_per_sample;
-    GrowableArray<BYTE> *pcmOut = new GrowableArray<BYTE>();
+    const int skip{ 4 - bytes_per_sample };
+    const DWORD size{ (buffer->nSamples * buffer->layout.nb_channels) * bytes_per_sample };
+    GrowableArray<BYTE> * pcmOut{ new GrowableArray<BYTE>() };
     if (FAILED(pcmOut->SetSize(size)))
     {
         delete pcmOut;
         return E_OUTOFMEMORY;
     }
 
-    const BYTE *pDataIn = buffer->bBuffer->Ptr();
-    BYTE *pDataOut = pcmOut->Ptr();
+    const BYTE * pDataIn{ buffer->bBuffer->Ptr() };
+    BYTE * pDataOut{ pcmOut->Ptr() };
 
     pDataIn += skip;
     for (unsigned int i{ 0U }; i < buffer->nSamples; ++i)
@@ -535,9 +534,9 @@ HRESULT CLAVAudio::PerformAVRProcessing(BufferDetails *buffer)
         av_channel_layout_copy(&chMixingLayout, &buffer->layout);
     }
 
-    LAVAudioSampleFormat const outputFormat = av_channel_layout_compare(&buffer->layout, &chMixingLayout) != 0
+    const LAVAudioSampleFormat outputFormat{ av_channel_layout_compare(&buffer->layout, &chMixingLayout) != 0
                                             ? GetBestAvailableSampleFormat(SampleFormat_FP32)
-                                            : GetBestAvailableSampleFormat(buffer->sfFormat);
+                                            : GetBestAvailableSampleFormat(buffer->sfFormat) };
 
     // Short Circuit some processing
     if ((av_channel_layout_compare(&buffer->layout, &chMixingLayout) == 0) && (!buffer->bPlanar))
@@ -589,16 +588,15 @@ HRESULT CLAVAudio::PerformAVRProcessing(BufferDetails *buffer)
         {
             ASSERT(chMixingLayout.order == AV_CHANNEL_ORDER_NATIVE);
 
-            BOOL const bNormalize = !!(m_settings.MixingFlags & LAV_MIXING_FLAG_NORMALIZE_MATRIX);
-            BOOL const bClipProtection = !!(m_settings.MixingFlags & LAV_MIXING_FLAG_CLIP_PROTECTION);
+            const BOOL bNormalize{ !!(m_settings.MixingFlags & LAV_MIXING_FLAG_NORMALIZE_MATRIX) };
+            const BOOL bClipProtection{ !!(m_settings.MixingFlags & LAV_MIXING_FLAG_CLIP_PROTECTION) };
             av_opt_set_int(m_swrContext, "clip_protection", (!bNormalize && bClipProtection), 0);
             av_opt_set_int(m_swrContext, "internal_sample_fmt", AV_SAMPLE_FMT_FLTP, 0);
 
             // setup matrix parameters
-            const double center_mix_level = static_cast<double>(m_settings.MixingCenterLevel) / 10000.0;
-            const double surround_mix_level = static_cast<double>(m_settings.MixingSurroundLevel) / 10000.0;
-            const double lfe_mix_level =
-                static_cast<double>(m_settings.MixingLFELevel) / 10000.0 / (chMixingLayout.u.mask == AV_CH_LAYOUT_MONO ? 1.0 : M_SQRT1_2);
+            const double center_mix_level{ static_cast<double>(m_settings.MixingCenterLevel) / 10000.0 };
+            const double surround_mix_level{ static_cast<double>(m_settings.MixingSurroundLevel) / 10000.0 };
+            const double lfe_mix_level{ static_cast<double>(m_settings.MixingLFELevel) / 10000.0 / (chMixingLayout.u.mask == AV_CH_LAYOUT_MONO ? 1.0 : M_SQRT1_2) };
 
             av_opt_set_double(m_swrContext, "center_mix_level", center_mix_level, 0);
             av_opt_set_double(m_swrContext, "surround_mix_level", surround_mix_level, 0);
@@ -624,19 +622,18 @@ HRESULT CLAVAudio::PerformAVRProcessing(BufferDetails *buffer)
 
     av_channel_layout_uninit(&chMixingLayout);
 
-    LAVAudioSampleFormat const bufferFormat =
-        (m_sfRemixFormat == SampleFormat_24) ? SampleFormat_32 : m_sfRemixFormat; // avresample always outputs 32-bit
+    const LAVAudioSampleFormat bufferFormat{ (m_sfRemixFormat == SampleFormat_24) ? SampleFormat_32 : m_sfRemixFormat }; // avresample always outputs 32-bit
 
-    GrowableArray<BYTE> *pcmOut = new GrowableArray<BYTE>();
+    GrowableArray<BYTE> * pcmOut{ new GrowableArray<BYTE>() };
     if (FAILED(pcmOut->Allocate(FFALIGN(buffer->nSamples, 32) * m_chRemixLayout.nb_channels *
                                 get_byte_per_sample(bufferFormat))))
     {
         delete pcmOut;
         return E_OUTOFMEMORY;
     }
-    BYTE *pOut = pcmOut->Ptr();
+    BYTE * pOut{ pcmOut->Ptr() };
 
-    BYTE *pIn = buffer->bBuffer->Ptr();
+    BYTE * pIn{ buffer->bBuffer->Ptr() };
     ret = swr_convert(m_swrContext, &pOut, pcmOut->GetAllocated(),
                       reinterpret_cast<const std::uint8_t **>(static_cast<void *>(&pIn)), buffer->nSamples);
     if (ret < 0)
@@ -668,12 +665,12 @@ setuperr:
 HRESULT CLAVAudio::PostProcess(BufferDetails *buffer)
 {
     // Validate channel mask
-    if ((buffer->layout.order == AV_CHANNEL_ORDER_UNSPEC) || (buffer->layout.order == AV_CHANNEL_ORDER_NATIVE && buffer->layout.u.mask == 0) || (buffer->layout.order != AV_CHANNEL_ORDER_UNSPEC && buffer->layout.order != AV_CHANNEL_ORDER_NATIVE))
+    if ((buffer->layout.order == AV_CHANNEL_ORDER_UNSPEC) || ((buffer->layout.order == AV_CHANNEL_ORDER_NATIVE) && (buffer->layout.u.mask == 0)) || ((buffer->layout.order != AV_CHANNEL_ORDER_UNSPEC) && (buffer->layout.order != AV_CHANNEL_ORDER_NATIVE)))
     {
-        int const layout_channels = buffer->layout.nb_channels;
+        const int layout_channels{ buffer->layout.nb_channels };
 
         av_channel_layout_uninit(&buffer->layout);
-        DWORD const dwMask = get_channel_mask(layout_channels);
+        const DWORD dwMask{ get_channel_mask(layout_channels) };
         if (dwMask)
         {
             av_channel_layout_from_mask(&buffer->layout, dwMask);
@@ -713,7 +710,7 @@ HRESULT CLAVAudio::PostProcess(BufferDetails *buffer)
 
     ASSERT(((buffer->layout.order == AV_CHANNEL_ORDER_NATIVE) || (buffer->layout.order == AV_CHANNEL_ORDER_UNSPEC)));
 
-    BOOL const bOverrideMixing = av_channel_layout_check(&m_chOverrideMixer) != 0;
+    const BOOL bOverrideMixing{ av_channel_layout_check(&m_chOverrideMixer) != 0 };
 
     // determine the layout we're mixing to
     AVChannelLayout chMixingLayout{};
@@ -723,9 +720,9 @@ HRESULT CLAVAudio::PostProcess(BufferDetails *buffer)
         av_channel_layout_from_mask(&chMixingLayout, m_settings.MixingLayout);
     }
 
-    BOOL const bMixing = (m_settings.MixingEnabled || bOverrideMixing) &&
-                   (av_channel_layout_compare(&buffer->layout, &chMixingLayout) != 0);
-    LAVAudioSampleFormat const outputFormat = GetBestAvailableSampleFormat(buffer->sfFormat);
+    const BOOL bMixing{ (m_settings.MixingEnabled || bOverrideMixing) &&
+                   (av_channel_layout_compare(&buffer->layout, &chMixingLayout) != 0) };
+    const LAVAudioSampleFormat outputFormat{ GetBestAvailableSampleFormat(buffer->sfFormat) };
     // Perform conversion to layout and sample format, if required
     if (bMixing || (outputFormat != buffer->sfFormat))
     {
@@ -757,10 +754,10 @@ HRESULT CLAVAudio::PostProcess(BufferDetails *buffer)
     // Check if current output uses back layout, and keep it active in that case
     if (buffer->layout.u.mask == AV_CH_LAYOUT_5POINT1)
     {
-        WAVEFORMATEX *wfe = reinterpret_cast<WAVEFORMATEX *>(m_pOutput->CurrentMediaType().Format());
+        WAVEFORMATEX * wfe{ reinterpret_cast<WAVEFORMATEX *>(m_pOutput->CurrentMediaType().Format()) };
         if (wfe->wFormatTag == WAVE_FORMAT_EXTENSIBLE)
         {
-            WAVEFORMATEXTENSIBLE *wfex = reinterpret_cast<WAVEFORMATEXTENSIBLE *>(wfe);
+            WAVEFORMATEXTENSIBLE * wfex{ reinterpret_cast<WAVEFORMATEXTENSIBLE *>(wfe) };
             if (wfex->dwChannelMask == AV_CH_LAYOUT_5POINT1_BACK) {
                 buffer->layout.u.mask = AV_CH_LAYOUT_5POINT1_BACK;
             }
@@ -770,7 +767,7 @@ HRESULT CLAVAudio::PostProcess(BufferDetails *buffer)
     // Mono -> Stereo expansion
     if ((buffer->layout.nb_channels == 1) && m_settings.ExpandMono)
     {
-        ExtendedChannelMap map = {{0, -2}, {0, -2}};
+        ExtendedChannelMap map{ {0, -2}, {0, -2} };
         ExtendedChannelMapping(buffer, 2, map);
         av_channel_layout_uninit(&buffer->layout);
         av_channel_layout_default(&buffer->layout, 2);
@@ -781,13 +778,13 @@ HRESULT CLAVAudio::PostProcess(BufferDetails *buffer)
     {
         if (buffer->layout.u.mask == AV_CH_LAYOUT_6POINT1_BACK)
         {
-            ExtendedChannelMap map = {{0, 0}, {1, 0}, {2, 0}, {3, 0}, {6, -2}, {6, -2}, {4, 0}, {5, 0}};
+            ExtendedChannelMap map{ {0, 0}, {1, 0}, {2, 0}, {3, 0}, {6, -2}, {6, -2}, {4, 0}, {5, 0} };
             ExtendedChannelMapping(buffer, 8, map);
             buffer->layout.u.mask = AV_CH_LAYOUT_7POINT1;
         }
         else if (buffer->layout.u.mask == AV_CH_LAYOUT_6POINT1)
         {
-            ExtendedChannelMap map = {{0, 0}, {1, 0}, {2, 0}, {3, 0}, {4, -2}, {4, -2}, {5, 0}, {6, 0}};
+            ExtendedChannelMap map{ {0, 0}, {1, 0}, {2, 0}, {3, 0}, {4, -2}, {4, -2}, {5, 0}, {6, 0} };
             ExtendedChannelMapping(buffer, 8, map);
             buffer->layout.u.mask = AV_CH_LAYOUT_7POINT1;
         }

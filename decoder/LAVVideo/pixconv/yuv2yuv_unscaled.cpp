@@ -31,17 +31,17 @@
 
 template <int nv12> DECLARE_CONV_FUNC_IMPL(convert_yuv_yv_nv12_dither_le)
 {
-    const std::ptrdiff_t inYStride = srcStride[0U];
-    const std::ptrdiff_t inUVStride = srcStride[1U];
+    const std::ptrdiff_t inYStride{ srcStride[0U] };
+    const std::ptrdiff_t inUVStride{ srcStride[1U] };
 
-    const std::ptrdiff_t outYStride = dstStride[0U];
-    const std::ptrdiff_t outUVStride = dstStride[1U];
+    const std::ptrdiff_t outYStride{ dstStride[0U] };
+    const std::ptrdiff_t outUVStride{ dstStride[1U] };
 
-    std::ptrdiff_t chromaWidth = width;
-    std::ptrdiff_t chromaHeight = height;
+    std::ptrdiff_t chromaWidth{ width };
+    std::ptrdiff_t chromaHeight{ height };
 
-    LAVDitherMode ditherMode = m_pSettings->GetDitherMode();
-    const std::uint16_t *dithers = GetRandomDitherCoeffs(height, 4, 8, 0);
+    LAVDitherMode ditherMode{ m_pSettings->GetDitherMode() };
+    const std::uint16_t * dithers{ GetRandomDitherCoeffs(height, 4, 8, 0) };
     if (dithers == nullptr) {
         ditherMode = LAVDither_Ordered;
     }
@@ -76,8 +76,8 @@ template <int nv12> DECLARE_CONV_FUNC_IMPL(convert_yuv_yv_nv12_dither_le)
             xmm4 = xmm5 = xmm6 = xmm7;
         }
 
-        const std::uint16_t *const y = reinterpret_cast<const std::uint16_t *>((src[0U] + line * inYStride));
-        std::uint16_t *const dy = reinterpret_cast<std::uint16_t *>((dst[0U] + line * outYStride));
+        const std::uint16_t *const y{ reinterpret_cast<const std::uint16_t *>((src[0U] + line * inYStride)) };
+        std::uint16_t *const dy{ reinterpret_cast<std::uint16_t *>((dst[0U] + line * outYStride)) };
 
         for (i = 0; i < width; i += 32)
         {
@@ -97,12 +97,12 @@ template <int nv12> DECLARE_CONV_FUNC_IMPL(convert_yuv_yv_nv12_dither_le)
         // Process U/V for chromaHeight lines
         if (line < chromaHeight)
         {
-            const std::uint16_t *const u = reinterpret_cast<const std::uint16_t *>((src[1U] + line * inUVStride));
-            const std::uint16_t *const v = reinterpret_cast<const std::uint16_t *>((src[2U] + line * inUVStride));
+            const std::uint16_t *const u{ reinterpret_cast<const std::uint16_t *>((src[1U] + line * inUVStride)) };
+            const std::uint16_t *const v{ reinterpret_cast<const std::uint16_t *>((src[2U] + line * inUVStride)) };
 
-            std::uint8_t *const duv = reinterpret_cast<std::uint8_t *>((dst[1U] + line * outUVStride));
-            std::uint8_t *const du = reinterpret_cast<std::uint8_t *>((dst[2U] + line * outUVStride));
-            std::uint8_t *const dv = reinterpret_cast<std::uint8_t *>((dst[1U] + line * outUVStride));
+            std::uint8_t *const duv{ reinterpret_cast<std::uint8_t *>((dst[1U] + line * outUVStride)) };
+            std::uint8_t *const du{ reinterpret_cast<std::uint8_t *>((dst[2U] + line * outUVStride)) };
+            std::uint8_t *const dv{ reinterpret_cast<std::uint8_t *>((dst[1U] + line * outUVStride)) };
 
             for (i = 0; i < chromaWidth; i += 16)
             {
@@ -140,13 +140,12 @@ template HRESULT CLAVPixFmtConverter::convert_yuv_yv_nv12_dither_le<1> CONV_FUNC
 
 DECLARE_CONV_FUNC_IMPL(convert_yuv420_px1x_le)
 {
-    const std::ptrdiff_t inYStride = srcStride[0U];
-    const std::ptrdiff_t inUVStride = srcStride[1U];
-    const std::ptrdiff_t outYStride = dstStride[0U];
-    const std::ptrdiff_t outUVStride = dstStride[1U];
-    const std::ptrdiff_t uvHeight =
-        ((outputFormat == LAVOutPixFmt_P010) || (outputFormat == LAVOutPixFmt_P016)) ? (height >> 1) : height;
-    const std::ptrdiff_t uvWidth = (width + 1) >> 1;
+    const std::ptrdiff_t inYStride{ srcStride[0U] };
+    const std::ptrdiff_t inUVStride{ srcStride[1U] };
+    const std::ptrdiff_t outYStride{ dstStride[0U] };
+    const std::ptrdiff_t outUVStride{ dstStride[1U] };
+    const std::ptrdiff_t uvHeight{ ((outputFormat == LAVOutPixFmt_P010) || (outputFormat == LAVOutPixFmt_P016)) ? (height >> 1) : height };
+    const std::ptrdiff_t uvWidth{ (width + 1) >> 1 };
 
     std::ptrdiff_t line, i;
     __m128i xmm0, xmm1, xmm2;
@@ -156,8 +155,8 @@ DECLARE_CONV_FUNC_IMPL(convert_yuv420_px1x_le)
     // Process Y
     for (line = 0; line < height; ++line)
     {
-        const std::uint16_t *const y = reinterpret_cast<const std::uint16_t *>((src[0U] + line * inYStride));
-        std::uint16_t *const d = reinterpret_cast<std::uint16_t *>((dst[0U] + line * outYStride));
+        const std::uint16_t *const y{ reinterpret_cast<const std::uint16_t *>((src[0U] + line * inYStride)) };
+        std::uint16_t *const d{ reinterpret_cast<std::uint16_t *>((dst[0U] + line * outYStride)) };
 
         for (i = 0; i < width; i += 16)
         {
@@ -172,9 +171,9 @@ DECLARE_CONV_FUNC_IMPL(convert_yuv420_px1x_le)
     // Process UV
     for (line = 0; line < uvHeight; ++line)
     {
-        const std::uint16_t *const u = reinterpret_cast<const std::uint16_t *>((src[1U] + line * inUVStride));
-        const std::uint16_t *const v = reinterpret_cast<const std::uint16_t *>((src[2U] + line * inUVStride));
-        std::uint16_t *const d = reinterpret_cast<std::uint16_t *>((dst[1U] + line * outUVStride));
+        const std::uint16_t *const u{ reinterpret_cast<const std::uint16_t *>((src[1U] + line * inUVStride)) };
+        const std::uint16_t *const v{ reinterpret_cast<const std::uint16_t *>((src[2U] + line * inUVStride)) };
+        std::uint16_t *const d{ reinterpret_cast<std::uint16_t *>((dst[1U] + line * outUVStride)) };
 
         for (i = 0; i < uvWidth; i += 8)
         {
@@ -195,19 +194,19 @@ DECLARE_CONV_FUNC_IMPL(convert_yuv420_px1x_le)
 
 DECLARE_CONV_FUNC_IMPL(convert_yuv_yv)
 {
-    const std::uint8_t *y = src[0U];
-    const std::uint8_t *u = src[1U];
-    const std::uint8_t *v = src[2U];
+    const std::uint8_t * y{ src[0U] };
+    const std::uint8_t * u{ src[1U] };
+    const std::uint8_t * v{ src[2U] };
 
-    const std::ptrdiff_t inLumaStride = srcStride[0U];
-    const std::ptrdiff_t inChromaStride = srcStride[1U];
+    const std::ptrdiff_t inLumaStride{ srcStride[0U] };
+    const std::ptrdiff_t inChromaStride{ srcStride[1U] };
 
-    const std::ptrdiff_t outLumaStride = dstStride[0U];
-    const std::ptrdiff_t outChromaStride = dstStride[1U];
+    const std::ptrdiff_t outLumaStride{ dstStride[0U] };
+    const std::ptrdiff_t outChromaStride{ dstStride[1U] };
 
     std::ptrdiff_t line;
-    std::ptrdiff_t chromaWidth = width;
-    std::ptrdiff_t chromaHeight = height;
+    std::ptrdiff_t chromaWidth{ width };
+    std::ptrdiff_t chromaHeight{ height };
 
     if (inputFormat == LAVPixFmt_YUV420) {
         chromaHeight = chromaHeight >> 1;
@@ -259,14 +258,14 @@ DECLARE_CONV_FUNC_IMPL(convert_yuv_yv)
 
 DECLARE_CONV_FUNC_IMPL(convert_yuv420_nv12)
 {
-    const std::ptrdiff_t inLumaStride = srcStride[0U];
-    const std::ptrdiff_t inChromaStride = srcStride[1U];
+    const std::ptrdiff_t inLumaStride{ srcStride[0U] };
+    const std::ptrdiff_t inChromaStride{ srcStride[1U] };
 
-    const std::ptrdiff_t outLumaStride = dstStride[0U];
-    const std::ptrdiff_t outChromaStride = dstStride[1U];
+    const std::ptrdiff_t outLumaStride{ dstStride[0U] };
+    const std::ptrdiff_t outChromaStride{ dstStride[1U] };
 
-    const std::ptrdiff_t chromaWidth = (width + 1) >> 1;
-    const std::ptrdiff_t chromaHeight = height >> 1;
+    const std::ptrdiff_t chromaWidth{ (width + 1) >> 1 };
+    const std::ptrdiff_t chromaHeight{ height >> 1 };
 
     std::ptrdiff_t line, i;
     __m128i xmm0, xmm1, xmm2, xmm3, xmm4;
@@ -282,9 +281,9 @@ DECLARE_CONV_FUNC_IMPL(convert_yuv420_nv12)
     // U/V
     for (line = 0; line < chromaHeight; ++line)
     {
-        const std::uint8_t *const u = src[1U] + line * inChromaStride;
-        const std::uint8_t *const v = src[2U] + line * inChromaStride;
-        std::uint8_t *const d = dst[1U] + line * outChromaStride;
+        const std::uint8_t *const u{ src[1U] + line * inChromaStride };
+        const std::uint8_t *const v{ src[2U] + line * inChromaStride };
+        std::uint8_t *const d{ dst[1U] + line * outChromaStride };
 
         for (i = 0; i < (chromaWidth - 31); i += 32)
         {
@@ -325,12 +324,12 @@ DECLARE_CONV_FUNC_IMPL(convert_yuv420_nv12)
 
 template <int uyvy> DECLARE_CONV_FUNC_IMPL(convert_yuv422_yuy2_uyvy)
 {
-    const std::ptrdiff_t inLumaStride = srcStride[0U];
-    const std::ptrdiff_t inChromaStride = srcStride[1U];
+    const std::ptrdiff_t inLumaStride{ srcStride[0U] };
+    const std::ptrdiff_t inChromaStride{ srcStride[1U] };
 
-    const std::ptrdiff_t outStride = dstStride[0U];
+    const std::ptrdiff_t outStride{ dstStride[0U] };
 
-    const std::ptrdiff_t chromaWidth = (width + 1) >> 1;
+    const std::ptrdiff_t chromaWidth{ (width + 1) >> 1 };
 
     std::ptrdiff_t line, i;
     __m128i xmm0, xmm1, xmm2, xmm3, xmm4, xmm5;
@@ -339,10 +338,10 @@ template <int uyvy> DECLARE_CONV_FUNC_IMPL(convert_yuv422_yuy2_uyvy)
 
     for (line = 0; line < height; ++line)
     {
-        const std::uint8_t *const y = src[0U] + line * inLumaStride;
-        const std::uint8_t *const u = src[1U] + line * inChromaStride;
-        const std::uint8_t *const v = src[2U] + line * inChromaStride;
-        std::uint8_t *const d = dst[0U] + line * outStride;
+        const std::uint8_t *const y{ src[0U] + line * inLumaStride };
+        const std::uint8_t *const u{ src[1U] + line * inChromaStride };
+        const std::uint8_t *const v{ src[2U] + line * inChromaStride };
+        std::uint8_t *const d{ dst[0U] + line * outStride };
 
         for (i = 0; i < chromaWidth; i += 16)
         {
@@ -395,13 +394,13 @@ template HRESULT CLAVPixFmtConverter::convert_yuv422_yuy2_uyvy<1> CONV_FUNC_PARA
 
 template <int uyvy> DECLARE_CONV_FUNC_IMPL(convert_yuv422_yuy2_uyvy_dither_le)
 {
-    const std::ptrdiff_t inLumaStride = srcStride[0U];
-    const std::ptrdiff_t inChromaStride = srcStride[1U];
-    const std::ptrdiff_t outStride = dstStride[0U];
-    const std::ptrdiff_t chromaWidth = (width + 1) >> 1;
+    const std::ptrdiff_t inLumaStride{ srcStride[0U] };
+    const std::ptrdiff_t inChromaStride{ srcStride[1U] };
+    const std::ptrdiff_t outStride{ dstStride[0U] };
+    const std::ptrdiff_t chromaWidth{ (width + 1) >> 1 };
 
-    LAVDitherMode ditherMode = m_pSettings->GetDitherMode();
-    const std::uint16_t *dithers = GetRandomDitherCoeffs(height, 4, 8, 0);
+    LAVDitherMode ditherMode{ m_pSettings->GetDitherMode() };
+    const std::uint16_t * dithers{ GetRandomDitherCoeffs(height, 4, 8, 0) };
     if (dithers == nullptr) {
         ditherMode = LAVDither_Ordered;
     }
@@ -413,10 +412,10 @@ template <int uyvy> DECLARE_CONV_FUNC_IMPL(convert_yuv422_yuy2_uyvy_dither_le)
 
     for (line = 0; line < height; ++line)
     {
-        const std::uint16_t *const y = reinterpret_cast<const std::uint16_t *>((src[0U] + line * inLumaStride));
-        const std::uint16_t *const u = reinterpret_cast<const std::uint16_t *>((src[1U] + line * inChromaStride));
-        const std::uint16_t *const v = reinterpret_cast<const std::uint16_t *>((src[2U] + line * inChromaStride));
-        std::uint16_t *const d = reinterpret_cast<std::uint16_t *>((dst[0U] + line * outStride));
+        const std::uint16_t *const y{ reinterpret_cast<const std::uint16_t *>((src[0U] + line * inLumaStride)) };
+        const std::uint16_t *const u{ reinterpret_cast<const std::uint16_t *>((src[1U] + line * inChromaStride)) };
+        const std::uint16_t *const v{ reinterpret_cast<const std::uint16_t *>((src[2U] + line * inChromaStride)) };
+        std::uint16_t *const d{ reinterpret_cast<std::uint16_t *>((dst[0U] + line * outStride)) };
 
         // Load dithering coefficients for this line
         if (ditherMode == LAVDither_Random)
@@ -476,11 +475,11 @@ template HRESULT CLAVPixFmtConverter::convert_yuv422_yuy2_uyvy_dither_le<1> CONV
 
 DECLARE_CONV_FUNC_IMPL(convert_nv12_yv12)
 {
-    const std::ptrdiff_t inLumaStride = srcStride[0U];
-    const std::ptrdiff_t inChromaStride = srcStride[1U];
-    const std::ptrdiff_t outLumaStride = dstStride[0U];
-    const std::ptrdiff_t outChromaStride = dstStride[1U];
-    const std::ptrdiff_t chromaHeight = height >> 1;
+    const std::ptrdiff_t inLumaStride{ srcStride[0U] };
+    const std::ptrdiff_t inChromaStride{ srcStride[1U] };
+    const std::ptrdiff_t outLumaStride{ dstStride[0U] };
+    const std::ptrdiff_t outChromaStride{ dstStride[1U] };
+    const std::ptrdiff_t chromaHeight{ height >> 1 };
 
     std::ptrdiff_t line, i;
     __m128i xmm0, xmm1, xmm2, xmm3, xmm7;
@@ -497,9 +496,9 @@ DECLARE_CONV_FUNC_IMPL(convert_nv12_yv12)
 
     for (line = 0; line < chromaHeight; ++line)
     {
-        const std::uint8_t *const uv = src[1U] + line * inChromaStride;
-        std::uint8_t *const dv = dst[1U] + outChromaStride * line;
-        std::uint8_t *const du = dst[2U] + outChromaStride * line;
+        const std::uint8_t *const uv{ src[1U] + line * inChromaStride };
+        std::uint8_t *const dv{ dst[1U] + outChromaStride * line };
+        std::uint8_t *const du{ dst[2U] + outChromaStride * line };
 
         for (i = 0; i < width; i += 32)
         {
@@ -528,14 +527,14 @@ DECLARE_CONV_FUNC_IMPL(convert_nv12_yv12)
 
 DECLARE_CONV_FUNC_IMPL(convert_p010_nv12_sse2)
 {
-    const std::ptrdiff_t inStride = srcStride[0U];
-    const std::ptrdiff_t outStride = dstStride[0U];
-    const std::ptrdiff_t chromaHeight = (height >> 1);
+    const std::ptrdiff_t inStride{ srcStride[0U] };
+    const std::ptrdiff_t outStride{ dstStride[0U] };
+    const std::ptrdiff_t chromaHeight{ (height >> 1) };
 
-    const std::ptrdiff_t byteWidth = width << 1;
+    const std::ptrdiff_t byteWidth{ width << 1 };
 
-    LAVDitherMode ditherMode = m_pSettings->GetDitherMode();
-    const std::uint16_t *dithers = GetRandomDitherCoeffs(height, 2, 8, 0);
+    LAVDitherMode ditherMode{ m_pSettings->GetDitherMode() };
+    const std::uint16_t * dithers{ GetRandomDitherCoeffs(height, 2, 8, 0) };
     if (dithers == nullptr) {
         ditherMode = LAVDither_Ordered;
     }
@@ -560,8 +559,8 @@ DECLARE_CONV_FUNC_IMPL(convert_p010_nv12_sse2)
             xmm3 = xmm2;
         }
 
-        const std::uint8_t *y = (src[0U] + line * inStride);
-        std::uint8_t *dy = (dst[0U] + line * outStride);
+        const std::uint8_t * y{ (src[0U] + line * inStride) };
+        std::uint8_t * dy{ (dst[0U] + line * outStride) };
 
         for (i = 0; i < byteWidth; i += 32)
         {
@@ -593,8 +592,8 @@ DECLARE_CONV_FUNC_IMPL(convert_p010_nv12_sse2)
             xmm3 = xmm2;
         }
 
-        const std::uint8_t *uv = (src[1U] + line * inStride);
-        std::uint8_t *duv = (dst[1U] + line * outStride);
+        const std::uint8_t * uv{ (src[1U] + line * inStride) };
+        std::uint8_t * duv{ (dst[1U] + line * outStride) };
 
         for (i = 0; i < byteWidth; i += 32)
         {
@@ -618,9 +617,9 @@ DECLARE_CONV_FUNC_IMPL(convert_p010_nv12_sse2)
 LAV_TARGET("sse4.1")
 DECLARE_CONV_FUNC_IMPL(convert_y210_p210_sse4)
 {
-    const std::ptrdiff_t inStride = srcStride[0U];
+    const std::ptrdiff_t inStride{ srcStride[0U] };
 
-    const std::ptrdiff_t byteWidth = width << 2;
+    const std::ptrdiff_t byteWidth{ width << 2 };
 
     std::ptrdiff_t line, i;
     __m128i xmm0, xmm1, xmm2, xmm3, xmm4, xmm5, xmm6, xmm7;
@@ -628,9 +627,9 @@ DECLARE_CONV_FUNC_IMPL(convert_y210_p210_sse4)
 
     for (line = 0; line < height; ++line)
     {
-        const std::uint8_t *srcLine = src[0U] + line * inStride;
-        std::uint8_t *dstY = dst[0U] + line * dstStride[0U];
-        std::uint8_t *dstUV = dst[1U] + line * dstStride[1U];
+        const std::uint8_t * srcLine{ src[0U] + line * inStride };
+        std::uint8_t * dstY{ dst[0U] + line * dstStride[0U] };
+        std::uint8_t * dstUV{ dst[1U] + line * dstStride[1U] };
         for (i = 0; i < (byteWidth - 63); i += 64)
         {
             PIXCONV_LOAD_ALIGNED(xmm0, srcLine + i + 0); // Y0 U Y1 V
@@ -666,9 +665,9 @@ DECLARE_CONV_FUNC_IMPL(convert_y210_p210_sse4)
         // process left-over pixel
         for (; i < (byteWidth - 7); i += 8)
         {
-            const std::uint16_t *pixel = reinterpret_cast<const std::uint16_t *>((srcLine + i));
-            std::uint16_t *out_y = reinterpret_cast<std::uint16_t *>((dstY + (i >> 1)));
-            std::uint16_t *out_uv = reinterpret_cast<std::uint16_t *>((dstUV + (i >> 1)));
+            const std::uint16_t * pixel{ reinterpret_cast<const std::uint16_t *>((srcLine + i)) };
+            std::uint16_t * out_y{ reinterpret_cast<std::uint16_t *>((dstY + (i >> 1))) };
+            std::uint16_t * out_uv{ reinterpret_cast<std::uint16_t *>((dstUV + (i >> 1))) };
 
             out_y [0U] = pixel[0U];
             out_uv[0U] = pixel[1U];
@@ -682,9 +681,9 @@ DECLARE_CONV_FUNC_IMPL(convert_y210_p210_sse4)
 
 DECLARE_CONV_FUNC_IMPL(convert_yuy2_yv16_sse2)
 {
-    const std::ptrdiff_t inStride = srcStride[0U];
+    const std::ptrdiff_t inStride{ srcStride[0U] };
 
-    const std::ptrdiff_t byteWidth = width << 1;
+    const std::ptrdiff_t byteWidth{ width << 1 };
 
     std::ptrdiff_t line, i;
     __m128i xmm0, xmm1, xmm2, xmm3, xmm4, xmm5, xmm6, xmm7;
@@ -692,10 +691,10 @@ DECLARE_CONV_FUNC_IMPL(convert_yuy2_yv16_sse2)
 
     for (line = 0; line < height; ++line)
     {
-        const std::uint8_t *srcLine = src[0U] + line * inStride;
-        std::uint8_t *dstY = dst[0U] + line * dstStride[0U];
-        std::uint8_t *dstV = dst[1U] + line * dstStride[1U];
-        std::uint8_t *dstU = dst[2U] + line * dstStride[2U];
+        const std::uint8_t * srcLine{ src[0U] + line * inStride };
+        std::uint8_t * dstY{ dst[0U] + line * dstStride[0U] };
+        std::uint8_t * dstV{ dst[1U] + line * dstStride[1U] };
+        std::uint8_t * dstU{ dst[2U] + line * dstStride[2U] };
         for (i = 0; i < (byteWidth - 63); i += 64)
         {
             PIXCONV_LOAD_ALIGNED(xmm0, srcLine + i + 0); // Y0 U Y1 V
@@ -739,10 +738,10 @@ DECLARE_CONV_FUNC_IMPL(convert_yuy2_yv16_sse2)
         // process left-over pixel
         for (; i < (byteWidth - 3); i += 4)
         {
-            const std::uint8_t *pixel = reinterpret_cast<const std::uint8_t *>((srcLine + i));
-            std::uint8_t *out_y = reinterpret_cast<std::uint8_t *>((dstY + (i >> 1)));
-            std::uint8_t *out_u = reinterpret_cast<std::uint8_t *>((dstU + (i >> 2)));
-            std::uint8_t *out_v = reinterpret_cast<std::uint8_t *>((dstV + (i >> 2)));
+            const std::uint8_t * pixel{ reinterpret_cast<const std::uint8_t *>((srcLine + i)) };
+            std::uint8_t * out_y{ reinterpret_cast<std::uint8_t *>((dstY + (i >> 1))) };
+            std::uint8_t * out_u{ reinterpret_cast<std::uint8_t *>((dstU + (i >> 2))) };
+            std::uint8_t * out_v{ reinterpret_cast<std::uint8_t *>((dstV + (i >> 2))) };
 
             out_y[0U] = pixel[0U];
             out_u[0U] = pixel[1U];

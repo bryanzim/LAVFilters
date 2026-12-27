@@ -27,8 +27,9 @@
 #include <dvdmedia.h>
 #endif
 
+
 // clang-format off
-const AVCodecTag mp_wav_tags[] = {
+const AVCodecTag mp_wav_tags[]{ 
   { AV_CODEC_ID_WAVPACK,           0x5756 },
   { AV_CODEC_ID_TTA,               0x77A1 },
   { AV_CODEC_ID_ADPCM_4XM,         MKTAG('4', 'X', 'M', 'A')},
@@ -66,7 +67,7 @@ const AVCodecTag mp_wav_tags[] = {
 };
 // clang-format on
 
-const struct AVCodecTag *const mp_wav_taglists[] = {avformat_get_riff_audio_tags(), mp_wav_tags, nullptr};
+const struct AVCodecTag *const mp_wav_taglists[]{ avformat_get_riff_audio_tags(), mp_wav_tags, nullptr};
 
 class CLAVFAudioHelper
 {

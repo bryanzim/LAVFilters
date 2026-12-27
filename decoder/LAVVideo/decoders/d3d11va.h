@@ -22,23 +22,22 @@
 #include "d3d11/D3D11SurfaceAllocator.h"
 #include "DecBase.h"
 
+extern "C"
+{
+#include <libavcodec/d3d11va.h>
+#include <libavcodec/h265_rext_profiles.h>
+#include <libavutil/hwcontext.h>
+#include <libavutil/hwcontext_d3d11va.h>
+}
+
 #ifdef _WIN32
 #include <d3d11.h>
 #include <dxgi.h>
 #endif
 
-
-extern "C"
-{
-#include "libavcodec/d3d11va.h"
-#include "libavcodec/h265_rext_profiles.h"
-#include "libavutil/hwcontext.h"
-#include "libavutil/hwcontext_d3d11va.h"
-}
-
 #define D3D11_QUEUE_SURFACES 4
 
-typedef HRESULT(WINAPI *PFN_CREATE_DXGI_FACTORY1)(REFIID riid, void **ppFactory);
+using PFN_CREATE_DXGI_FACTORY1 = HRESULT (WINAPI *)(REFIID riid, void **ppFactory);
 
 class CDecD3D11 : public CDecAvcodec
 {
@@ -123,7 +122,7 @@ class CDecD3D11 : public CDecAvcodec
     DWORD m_dwSurfaceWidth{ 0U };
     DWORD m_dwSurfaceHeight{ 0U };
     DWORD m_dwSurfaceCount{ 0U };
-    DXGI_FORMAT m_SurfaceFormat = DXGI_FORMAT_UNKNOWN;
+    DXGI_FORMAT m_SurfaceFormat{ DXGI_FORMAT_UNKNOWN };
 
     BOOL m_bReadBackFallback{ FALSE };
     BOOL m_bDirect{ FALSE };
@@ -139,7 +138,7 @@ class CDecD3D11 : public CDecAvcodec
 
     LAVFrame *m_FrameQueue[D3D11_QUEUE_SURFACES];
     int m_FrameQueuePosition{ 0 };
-    int m_DisplayDelay = D3D11_QUEUE_SURFACES;
+    int m_DisplayDelay{ D3D11_QUEUE_SURFACES };
 
     struct
     {
@@ -148,7 +147,7 @@ class CDecD3D11 : public CDecAvcodec
 
         HMODULE dxgilib;
         PFN_CREATE_DXGI_FACTORY1 mCreateDXGIFactory1;
-    } dx = {nullptr};
+    } dx{ nullptr};
 
     DXGI_ADAPTER_DESC m_AdapterDesc{};
 

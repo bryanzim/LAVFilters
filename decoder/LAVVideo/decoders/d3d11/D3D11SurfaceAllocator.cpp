@@ -23,13 +23,12 @@
 
 #include "decoders/d3d11va.h"
 
-#include <cstdint>
-
-
 extern "C"
 {
-#include "libavutil/hwcontext.h"
+#include <libavutil/hwcontext.h>
 }
+
+#include <cstdint>
 
 CD3D11MediaSample::CD3D11MediaSample(CD3D11SurfaceAllocator *pAllocator, AVFrame *pFrame, HRESULT *phr)
     : CMediaSampleSideData(NAME("CD3D11MediaSample"), static_cast<CBaseAllocator *>(pAllocator), phr, nullptr, 0)
@@ -73,7 +72,7 @@ STDMETHODIMP_(ULONG) CD3D11MediaSample::AddRef()
 STDMETHODIMP_(ULONG) CD3D11MediaSample::Release()
 {
     // Return a temporary variable for thread safety.
-    ULONG const cRef = __super::Release();
+    const ULONG cRef{ __super::Release() };
     return cRef;
 }
 
@@ -98,9 +97,9 @@ STDMETHODIMP CD3D11MediaSample::GetD3D11Texture(int nView, ID3D11Texture2D **ppT
     return E_FAIL;
 }
 
-static void bufref_release_sample(void *opaque, std::uint8_t *data)
+static void bufref_release_sample(void *opaque, [[maybe_unused]] std::uint8_t *data)
 {
-    CD3D11MediaSample *pSample = reinterpret_cast<CD3D11MediaSample *>(opaque);
+    CD3D11MediaSample * pSample{ reinterpret_cast<CD3D11MediaSample *>(opaque) };
     pSample->Release();
 }
 
@@ -156,7 +155,7 @@ HRESULT CD3D11SurfaceAllocator::Alloc(void)
     DbgLog((LOG_TRACE, 10, L"CD3D11SurfaceAllocator::Alloc()"));
     HRESULT hr{ S_OK };
 
-    CAutoLock const cObjectLock(this);
+    const CAutoLock cObjectLock(this);
 
     if (m_pDec == nullptr) { return E_FAIL; }
 
@@ -170,7 +169,7 @@ HRESULT CD3D11SurfaceAllocator::Alloc(void)
     Free();
 
     // get the frames context from the decoder
-    AVBufferRef *pDecoderFramesCtx = m_pDec->m_pFramesCtx;
+    AVBufferRef * pDecoderFramesCtx{ m_pDec->m_pFramesCtx };
     if (pDecoderFramesCtx == nullptr) { return S_FALSE; }
 
     m_pFramesCtx = av_buffer_ref(pDecoderFramesCtx);
@@ -179,8 +178,8 @@ HRESULT CD3D11SurfaceAllocator::Alloc(void)
     // create samples
     for (int i{ 0 }; i < m_lCount; ++i)
     {
-        AVFrame *pFrame = av_frame_alloc();
-        int const ret = av_hwframe_get_buffer(m_pFramesCtx, pFrame, 0);
+        AVFrame * pFrame{ av_frame_alloc() };
+        const int ret{ av_hwframe_get_buffer(m_pFramesCtx, pFrame, 0) };
         if (ret < 0)
         {
             av_frame_free(&pFrame);
@@ -188,7 +187,7 @@ HRESULT CD3D11SurfaceAllocator::Alloc(void)
             return E_FAIL;
         }
 
-        CD3D11MediaSample *pSample = new CD3D11MediaSample(this, pFrame, &hr);
+        CD3D11MediaSample * pSample{ new CD3D11MediaSample(this, pFrame, &hr) };
         if ((pSample == nullptr) || FAILED(hr))
         {
             delete pSample;
@@ -207,7 +206,7 @@ HRESULT CD3D11SurfaceAllocator::Alloc(void)
 
 void CD3D11SurfaceAllocator::Free(void)
 {
-    CAutoLock const lock(this);
+    const CAutoLock lock(this);
     CMediaSample *pSample{ nullptr };
 
     do
@@ -225,7 +224,7 @@ void CD3D11SurfaceAllocator::Free(void)
 
 STDMETHODIMP CD3D11SurfaceAllocator::ReleaseBuffer(IMediaSample *pSample)
 {
-    CD3D11MediaSample *pD3D11Sample = dynamic_cast<CD3D11MediaSample *>(pSample);
+    CD3D11MediaSample * pD3D11Sample{ dynamic_cast<CD3D11MediaSample *>(pSample) };
     if (pD3D11Sample && (pD3D11Sample->m_pAllocatorCookie != m_pFramesCtx))
     {
         DbgLog((LOG_TRACE, 10, L"CD3D11SurfaceAllocator::ReleaseBuffer: Freeing late sample"));
@@ -241,7 +240,7 @@ STDMETHODIMP CD3D11SurfaceAllocator::ReleaseBuffer(IMediaSample *pSample)
 STDMETHODIMP_(void) CD3D11SurfaceAllocator::ForceDecommit()
 {
     {
-        CAutoLock const lock(this);
+        const CAutoLock lock(this);
 
         if (m_bCommitted || !m_bDecommitInProgress) {
             return;

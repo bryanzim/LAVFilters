@@ -32,33 +32,32 @@
 #include "growarray.h"
 #include "SubRenderIntf.h"
 
+#pragma warning(push)
+#pragma warning(disable : 4244)
+extern "C"
+{
+#define __STDC_CONSTANT_MACROS
+#include <libavcodec/avcodec.h>
+#include <libavfilter/avfilter.h>
+#include <libavfilter/buffersink.h>
+#include <libavfilter/buffersrc.h>
+#include <libavutil/cpu.h>
+#include <libavutil/intreadwrite.h>
+#include <libavutil/opt.h>
+#include <libavutil/pixdesc.h>
+#include <libswscale/swscale.h>
+}
+#pragma warning(pop)
+
 #ifdef _WIN32
-#include <Windows.h>
 #include <atlbase.h>
 #include <atlconv.h>
 #include <Commctrl.h>
 #include <d3d9.h>
 #include <dvdmedia.h>
 #include <dxva2api.h>
+#include <Windows.h>
 #endif
-
-
-#pragma warning(push)
-#pragma warning(disable : 4244)
-extern "C"
-{
-#define __STDC_CONSTANT_MACROS
-#include "libavcodec/avcodec.h"
-#include "libavfilter/avfilter.h"
-#include "libavfilter/buffersink.h"
-#include "libavfilter/buffersrc.h"
-#include "libavutil/cpu.h"
-#include "libavutil/intreadwrite.h"
-#include "libavutil/opt.h"
-#include "libavutil/pixdesc.h"
-#include "libswscale/swscale.h"
-}
-#pragma warning(pop)
 
 
 #define REF_SECOND_MULT 10000000LL

@@ -65,13 +65,13 @@ struct WAVEFORMATEX_HDMV_LPCM;
 
 struct BufferDetails
 {
-    GrowableArray<BYTE> *bBuffer = nullptr;          // PCM Buffer
-    LAVAudioSampleFormat sfFormat = SampleFormat_16; // Sample Format
+    GrowableArray<BYTE> *bBuffer{ nullptr };          // PCM Buffer
+    LAVAudioSampleFormat sfFormat{ SampleFormat_16 }; // Sample Format
     WORD wBitsPerSample{ 0U };                         // Bits per sample
     DWORD dwSamplesPerSec{ 0U };                       // Samples per second
     unsigned nSamples{ 0U };   // Samples in the buffer (every sample is sizeof(sfFormat) * nChannels in the buffer)
     AVChannelLayout layout{};
-    REFERENCE_TIME rtStart = AV_NOPTS_VALUE; // Start Time of the buffer
+    REFERENCE_TIME rtStart{ AV_NOPTS_VALUE }; // Start Time of the buffer
     BOOL bPlanar{ FALSE };                    // Planar (not used)
 
     explicit BufferDetails() { bBuffer = new GrowableArray<BYTE>(); };
@@ -178,10 +178,10 @@ class __declspec(uuid("E8E73B6B-4CB3-44A4-BE99-4F7BCB96E491")) CLAVAudio
 
   public:
     // Pin Configuration
-    const static AMOVIESETUP_MEDIATYPE sudPinTypesIn[];
-    const static UINT sudPinTypesInCount;
-    const static AMOVIESETUP_MEDIATYPE sudPinTypesOut[];
-    const static UINT sudPinTypesOutCount;
+    static const AMOVIESETUP_MEDIATYPE sudPinTypesIn[];
+    static const UINT sudPinTypesInCount;
+    static const AMOVIESETUP_MEDIATYPE sudPinTypesOut[];
+    static const UINT sudPinTypesOutCount;
 
   private:
     enum DTSBitstreamMode
@@ -202,7 +202,7 @@ class __declspec(uuid("E8E73B6B-4CB3-44A4-BE99-4F7BCB96E491")) CLAVAudio
     void ffmpeg_shutdown();
 
     CMediaType CreateMediaType(LAVAudioSampleFormat outputFormat, DWORD nSamplesPerSec, WORD nChannels,
-                               DWORD dwChannelMask, WORD wBitsPerSample = 0) const;
+                               DWORD dwChannelMask, WORD wBitsPerSample = 0U) const;
     HRESULT ReconnectOutput(long cbBuffer, CMediaType &mt);
     HRESULT ProcessBuffer(IMediaSample *pMediaSample, BOOL bEOF = FALSE);
     HRESULT Decode(const BYTE *p, int buffsize, int &consumed, HRESULT *hrDeliver, IMediaSample *pMediaSample);
@@ -279,7 +279,7 @@ class __declspec(uuid("E8E73B6B-4CB3-44A4-BE99-4F7BCB96E491")) CLAVAudio
     HRESULT PerformAVRProcessing(BufferDetails *buffer);
 
   private:
-    AVCodecID m_nCodecId = AV_CODEC_ID_NONE;
+    AVCodecID m_nCodecId{ AV_CODEC_ID_NONE };
     const AVCodec *m_pAVCodec{ nullptr };
     AVCodecContext *m_pAVCtx{ nullptr };
     AVCodecParserContext *m_pParser{ nullptr };
@@ -288,24 +288,24 @@ class __declspec(uuid("E8E73B6B-4CB3-44A4-BE99-4F7BCB96E491")) CLAVAudio
     BOOL m_bFlushing{ FALSE };
     BOOL m_bDiscontinuity{ FALSE };
     REFERENCE_TIME m_rtStart{ 0 };
-    double m_dStartOffset = 0.0;
-    double m_dRate = 1.0;
+    double m_dStartOffset{ 0.0 };
+    double m_dRate{ 1.0 };
 
-    REFERENCE_TIME m_rtStartInput = AV_NOPTS_VALUE;      // rtStart of the current input package
-    REFERENCE_TIME m_rtStopInput = AV_NOPTS_VALUE;       // rtStop of the current input package
-    REFERENCE_TIME m_rtStartInputCache = AV_NOPTS_VALUE; // rtStart of the last input package
-    REFERENCE_TIME m_rtStopInputCache = AV_NOPTS_VALUE;  // rtStop of the last input package
-    REFERENCE_TIME m_rtBitstreamCache = AV_NOPTS_VALUE;  // Bitstreaming time cache
+    REFERENCE_TIME m_rtStartInput{ AV_NOPTS_VALUE };      // rtStart of the current input package
+    REFERENCE_TIME m_rtStopInput{ AV_NOPTS_VALUE };       // rtStop of the current input package
+    REFERENCE_TIME m_rtStartInputCache{ AV_NOPTS_VALUE }; // rtStart of the last input package
+    REFERENCE_TIME m_rtStopInputCache{ AV_NOPTS_VALUE };  // rtStop of the last input package
+    REFERENCE_TIME m_rtBitstreamCache{ AV_NOPTS_VALUE };  // Bitstreaming time cache
     BOOL m_bUpdateTimeCache{ TRUE };
 
     GrowableArray<BYTE> m_buff; // Input Buffer
-    LAVAudioSampleFormat m_DecodeFormat = SampleFormat_16;
-    LAVAudioSampleFormat m_MixingInputFormat = SampleFormat_None;
-    LAVAudioSampleFormat m_FallbackFormat = SampleFormat_None;
+    LAVAudioSampleFormat m_DecodeFormat{ SampleFormat_16 };
+    LAVAudioSampleFormat m_MixingInputFormat{ SampleFormat_None };
+    LAVAudioSampleFormat m_FallbackFormat{ SampleFormat_None };
     AVChannelLayout m_chOverrideMixer{};
 
     SwrContext *m_swrContext{ nullptr };
-    LAVAudioSampleFormat m_sfRemixFormat = SampleFormat_None;
+    LAVAudioSampleFormat m_sfRemixFormat{ SampleFormat_None };
     AVChannelLayout m_chRemixLayout{};
     BOOL m_bAVResampleFailed{ FALSE };
     BOOL m_bMixingSettingsChanged{ FALSE };
@@ -360,7 +360,7 @@ class __declspec(uuid("E8E73B6B-4CB3-44A4-BE99-4F7BCB96E491")) CLAVAudio
     BOOL m_bBitStreamingSettingsChanged{ FALSE };
     std::array<BOOL, Bitstream_NB> m_bBitstreamOverride{FALSE};
 
-    DTSBitstreamMode m_DTSBitstreamMode = DTS_Core;
+    DTSBitstreamMode m_DTSBitstreamMode{ DTS_Core };
     BOOL m_bForceDTSCore{ FALSE };
     // Silent IEC periods to send after a gap so the receiver can re-lock before real payload.
     int m_nBitstreamPrimeRemaining{ 0 };
@@ -370,7 +370,7 @@ class __declspec(uuid("E8E73B6B-4CB3-44A4-BE99-4F7BCB96E491")) CLAVAudio
     BOOL m_bMPEGAudioResync{ FALSE };
 
     FloatingAverage<REFERENCE_TIME> m_faJitter{50};
-    REFERENCE_TIME m_JitterLimit = MAX_JITTER_DESYNC;
+    REFERENCE_TIME m_JitterLimit{ MAX_JITTER_DESYNC };
 
     AVChannelLayout m_DecodeLayout{};
     AVChannelLayout m_DecodeLayoutSanified{};

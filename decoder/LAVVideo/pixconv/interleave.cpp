@@ -30,13 +30,13 @@
 
 DECLARE_CONV_FUNC_IMPL(convert_yuv444_y410)
 {
-    const std::uint16_t *y = reinterpret_cast<const std::uint16_t *>(src[0U]);
-    const std::uint16_t *u = reinterpret_cast<const std::uint16_t *>(src[1U]);
-    const std::uint16_t *v = reinterpret_cast<const std::uint16_t *>(src[2U]);
+    const std::uint16_t * y{ reinterpret_cast<const std::uint16_t *>(src[0U]) };
+    const std::uint16_t * u{ reinterpret_cast<const std::uint16_t *>(src[1U]) };
+    const std::uint16_t * v{ reinterpret_cast<const std::uint16_t *>(src[2U]) };
 
-    const std::ptrdiff_t inStride = srcStride[0U] >> 1;
-    const std::ptrdiff_t outStride = dstStride[0U];
-    int const shift = 10 - bpp;
+    const std::ptrdiff_t inStride{ srcStride[0U] >> 1 };
+    const std::ptrdiff_t outStride{ dstStride[0U] };
+    const int shift{ 10 - bpp };
 
     std::ptrdiff_t line, i;
 
@@ -49,7 +49,7 @@ DECLARE_CONV_FUNC_IMPL(convert_yuv444_y410)
 
     for (line = 0; line < height; ++line)
     {
-        __m128i *dst128 = reinterpret_cast<__m128i *>((dst[0U] + line * outStride));
+        __m128i * dst128{ reinterpret_cast<__m128i *>((dst[0U] + line * outStride)) };
 
         for (i = 0; i < width; i += 8)
         {

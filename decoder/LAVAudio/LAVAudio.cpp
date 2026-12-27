@@ -26,19 +26,11 @@
 #include "DShowUtil.h"
 #include "IMediaSideData.h"
 #include "IMediaSideDataFFmpeg.h"
+#include "lavf_log.h"
 #include "moreuuids.h"
 #include "PostProcessor.h"
 #include "registry.h"
 #include "resource.h"
-
-#include <cassert>
-#include <cmath>
-
-
-#ifdef _WIN32
-#include <MMReg.h>
-#endif
-
 
 #pragma warning(push)
 #pragma warning(disable : 4018)
@@ -48,32 +40,38 @@
 extern "C"
 {
 #define AVCODEC_X86_MATHOPS_H
-#include "libavformat/spdif.h"
-#include "libavcodec/flac_parse.h"
-#include "libavcodec/flac.h"
-#include "libavcodec/mpegaudiodecheader.h"
+#include <libavcodec/flac.h>
+#include <libavcodec/flac_parse.h>
+#include <libavcodec/mpegaudiodecheader.h>
+#include <libavformat/spdif.h>
+}
+#pragma warning(pop)
 
+#ifdef _WIN32
+#include <MMReg.h>
+#endif
+
+#include <cassert>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <cstdlib>
+#include <cstring>
+
+extern "C"
+{
     extern int ff_vorbis_comment_read(AVFormatContext *ms, AVDictionary **m, const std::uint8_t *buf, int size,
                                  int parse_picture);
     extern void ff_rm_reorder_sipr_data(std::uint8_t *buf, int sub_packet_h, int framesize);
     __declspec(dllimport) extern const unsigned char ff_sipr_subpk_size[4U];
-};
-#pragma warning(pop)
-
-#ifdef DEBUG
-#include "lavf_log.h"
-#include <cstring>
-#include <cstdlib>
-#include <cstddef>
-#include <cstdint>
-#endif
+}
 
 static DWORD get_lav_channel_layout(AVChannelLayout * layout);
 
 extern HINSTANCE g_hInst;
 
 // Constructor
-CLAVAudio::CLAVAudio(LPUNKNOWN pUnk, HRESULT *phr)
+CLAVAudio::CLAVAudio([[maybe_unused]] LPUNKNOWN pUnk, HRESULT *phr)
     : CTransformFilter(NAME("lavc audio decoder"), nullptr, __uuidof(CLAVAudio))
 {
     m_pInput = new CDeCSSTransformInputPin(TEXT("CDeCSSTransformInputPin"), this, phr, L"Input");
@@ -124,7 +122,7 @@ CLAVAudio::~CLAVAudio()
 
 STDMETHODIMP CLAVAudio::CreateTrayIcon()
 {
-    CAutoLock const cObjectLock(m_pLock);
+    const CAutoLock cObjectLock(m_pLock);
     if (m_pTrayIcon) { return E_UNEXPECTED; }
     if (CBaseTrayIcon::ProcessBlackList()) {
         return S_FALSE;
@@ -135,8 +133,8 @@ STDMETHODIMP CLAVAudio::CreateTrayIcon()
 
 STDMETHODIMP CLAVAudio::JoinFilterGraph(IFilterGraph *pGraph, LPCWSTR pName)
 {
-    CAutoLock const cObjectLock(m_pLock);
-    HRESULT const hr = __super::JoinFilterGraph(pGraph, pName);
+    const CAutoLock cObjectLock(m_pLock);
+    const HRESULT hr{ __super::JoinFilterGraph(pGraph, pName) };
     if (pGraph && !m_pTrayIcon && m_settings.TrayIcon)
     {
         CreateTrayIcon();
@@ -199,9 +197,9 @@ HRESULT CLAVAudio::LoadDefaults()
     return S_OK;
 }
 
-static const WCHAR *bitstreamingCodecs[Bitstream_NB] = {L"ac3", L"eac3", L"truehd", L"dts", L"dtshd"};
+static const WCHAR *bitstreamingCodecs[Bitstream_NB]{ L"ac3", L"eac3", L"truehd", L"dts", L"dtshd"};
 
-static const WCHAR *sampleFormats[SampleFormat_Bitstream] = {L"s16", L"s24", L"s32", L"u8", L"fp32"};
+static const WCHAR *sampleFormats[SampleFormat_Bitstream]{ L"s16", L"s24", L"s32", L"u8", L"fp32"};
 
 HRESULT CLAVAudio::LoadSettings()
 {
@@ -347,7 +345,7 @@ HRESULT CLAVAudio::ReadSettings(HKEY rootKey)
 
         for (int i{ 0 }; i < Bitstream_NB; ++i)
         {
-            std::wstring key = std::wstring(L"Bitstreaming_") + std::wstring(bitstreamingCodecs[i]);
+            std::wstring key{ std::wstring(L"Bitstreaming_") + std::wstring(bitstreamingCodecs[i]) };
             bFlag = reg.ReadBOOL(key.c_str(), hr);
             if (SUCCEEDED(hr)) {
                 m_settings.bBitstream[i] = bFlag;
@@ -356,7 +354,7 @@ HRESULT CLAVAudio::ReadSettings(HKEY rootKey)
 
         for (int i{ 0 }; i < SampleFormat_Bitstream; ++i)
         {
-            std::wstring key = std::wstring(L"SampleFormat_") + std::wstring(sampleFormats[i]);
+            std::wstring key{ std::wstring(L"SampleFormat_") + std::wstring(sampleFormats[i]) };
             bFlag = reg.ReadBOOL(key.c_str(), hr);
             if (SUCCEEDED(hr)) {
                 m_settings.bSampleFormats[i] = bFlag;
@@ -374,7 +372,7 @@ HRESULT CLAVAudio::ReadSettings(HKEY rootKey)
     {
         for (int i{ 0 }; i < Codec_AudioNB; ++i)
         {
-            const codec_config_t *info = get_codec_config(static_cast<LAVAudioCodec>(i));
+            const codec_config_t * info{ get_codec_config(static_cast<LAVAudioCodec>(i)) };
             ATL::CA2W name(info->name);
             bFlag = regF.ReadBOOL(name, hr);
             if (SUCCEEDED(hr)) {
@@ -421,7 +419,7 @@ HRESULT CLAVAudio::SaveSettings()
         CRegistry regF{ HKEY_CURRENT_USER, LAVC_AUDIO_REGISTRY_KEY_FORMATS, hr };
         for (int i{ 0 }; i < Codec_AudioNB; ++i)
         {
-            const codec_config_t *info = get_codec_config(static_cast<LAVAudioCodec>(i));
+            const codec_config_t * info{ get_codec_config(static_cast<LAVAudioCodec>(i)) };
             ATL::CA2W name(info->name);
             regF.WriteBOOL(name, m_settings.bFormats[i]);
         }
@@ -429,14 +427,14 @@ HRESULT CLAVAudio::SaveSettings()
         reg.DeleteKey(L"Bitstreaming");
         for (int i{ 0 }; i < Bitstream_NB; ++i)
         {
-            std::wstring key = std::wstring(L"Bitstreaming_") + std::wstring(bitstreamingCodecs[i]);
+            std::wstring key{ std::wstring(L"Bitstreaming_") + std::wstring(bitstreamingCodecs[i]) };
             reg.WriteBOOL(key.c_str(), m_settings.bBitstream[i]);
         }
 
         reg.DeleteKey(L"SampleFormats");
         for (int i{ 0 }; i < SampleFormat_Bitstream; ++i)
         {
-            std::wstring key = std::wstring(L"SampleFormat_") + std::wstring(sampleFormats[i]);
+            std::wstring key{ std::wstring(L"SampleFormat_") + std::wstring(sampleFormats[i]) };
             reg.WriteBOOL(key.c_str(), m_settings.bSampleFormats[i]);
         }
 
@@ -495,7 +493,7 @@ STDMETHODIMP CLAVAudio::NonDelegatingQueryInterface(REFIID riid, void **ppv)
 STDMETHODIMP CLAVAudio::GetPages(CAUUID *pPages)
 {
     CheckPointer(pPages, E_POINTER);
-    BOOL const bShowStatusPage = m_pInput && m_pInput->IsConnected();
+    const BOOL bShowStatusPage{ m_pInput && m_pInput->IsConnected() };
     pPages->cElems = bShowStatusPage ? 4 : 3;
     pPages->pElems = reinterpret_cast<GUID *>(CoTaskMemAlloc(sizeof(GUID) * pPages->cElems));
     if (pPages->pElems == nullptr)
@@ -519,7 +517,7 @@ STDMETHODIMP CLAVAudio::CreatePage(const GUID &guid, IPropertyPage **ppPage)
     if (*ppPage != nullptr) { return E_INVALIDARG; }
 
     if (guid == CLSID_LAVAudioSettingsProp) {
-        auto *pProp = new CLAVAudioSettingsProp(nullptr, &hr);
+        auto * pProp{ new CLAVAudioSettingsProp(nullptr, &hr) };
         if (FAILED(hr) || (pProp == nullptr)) {
             delete pProp;
             return E_FAIL;
@@ -529,7 +527,7 @@ STDMETHODIMP CLAVAudio::CreatePage(const GUID &guid, IPropertyPage **ppPage)
         return S_OK;
     }
     if (guid == CLSID_LAVAudioMixingProp) {
-        auto *pProp = new CLAVAudioMixingProp(nullptr, &hr);
+        auto * pProp{ new CLAVAudioMixingProp(nullptr, &hr) };
         if (FAILED(hr) || (pProp == nullptr)) {
             delete pProp;
             return E_FAIL;
@@ -539,7 +537,7 @@ STDMETHODIMP CLAVAudio::CreatePage(const GUID &guid, IPropertyPage **ppPage)
         return S_OK;
     }
     if (guid == CLSID_LAVAudioFormatsProp) {
-        auto *pProp = new CLAVAudioFormatsProp(nullptr, &hr);
+        auto * pProp{ new CLAVAudioFormatsProp(nullptr, &hr) };
         if (FAILED(hr) || (pProp == nullptr)) {
             delete pProp;
             return E_FAIL;
@@ -549,7 +547,7 @@ STDMETHODIMP CLAVAudio::CreatePage(const GUID &guid, IPropertyPage **ppPage)
         return S_OK;
     }
     if (guid == CLSID_LAVAudioStatusProp) {
-        auto *pProp = new CLAVAudioStatusProp(nullptr, &hr);
+        auto * pProp{ new CLAVAudioStatusProp(nullptr, &hr) };
         if (FAILED(hr) || (pProp == nullptr)) {
             delete pProp;
             return E_FAIL;
@@ -594,7 +592,7 @@ HRESULT CLAVAudio::SetDRC(BOOL bDRCEnabled, int fDRCLevel)
 
     if (m_pAVCtx)
     {
-        float const fDRC = bDRCEnabled ? static_cast<float>(fDRCLevel) / 100.0f : 0.0f;
+        const float fDRC{ bDRCEnabled ? static_cast<float>(fDRCLevel) / 100.0f : 0.0f };
         av_opt_set_double(m_pAVCtx, "drc_scale", fDRC, AV_OPT_SEARCH_CHILDREN);
     }
 
@@ -909,7 +907,7 @@ STDMETHODIMP_(BOOL) CLAVAudio::GetOutput51LegacyLayout()
 }
 
 // ILAVAudioStatus
-BOOL CLAVAudio::IsSampleFormatSupported(LAVAudioSampleFormat sfCheck)
+BOOL CLAVAudio::IsSampleFormatSupported([[maybe_unused]] LAVAudioSampleFormat sfCheck)
 {
     return FALSE;
 }
@@ -925,7 +923,7 @@ HRESULT CLAVAudio::GetDecodeDetails(const char **pCodec, const char **pDecodeFor
     {
         if (pCodec)
         {
-            const AVCodec *codec = avcodec_find_decoder(m_nCodecId);
+            const AVCodec * codec{ avcodec_find_decoder(m_nCodecId) };
             *pCodec = codec->name;
         }
         if (pnChannels)
@@ -953,9 +951,9 @@ HRESULT CLAVAudio::GetDecodeDetails(const char **pCodec, const char **pDecodeFor
             {
                 if ((m_nCodecId == AV_CODEC_ID_DTS) && m_pAVCtx && (m_pAVCtx->profile != AV_PROFILE_UNKNOWN))
                 {
-                    static const char *DTSProfiles[] = {nullptr,     nullptr,      "dts",       "dts-es",
+                    static const char *DTSProfiles[]{ nullptr,     nullptr,      "dts",       "dts-es",
                                                         "dts 96/24", "dts-hd hra", "dts-hd ma", "dts express"};
-                    int const index = m_pAVCtx->profile / 10;
+                    const int index{ m_pAVCtx->profile / 10 };
                     if ((index >= 0) && (index < countof(DTSProfiles)) && DTSProfiles[index]) {
                         *pCodec = DTSProfiles[index];
                     } else {
@@ -1067,8 +1065,8 @@ HRESULT CLAVAudio::CheckInputType(const CMediaType *mtIn)
     for (UINT i{ 0U }; i < sudPinTypesInCount; ++i)
     {
         if ((*sudPinTypesIn[i].clsMajorType == mtIn->majortype) && (*sudPinTypesIn[i].clsMinorType == mtIn->subtype) &&
-            (mtIn->formattype == FORMAT_WaveFormatEx || mtIn->formattype == FORMAT_WaveFormatExFFMPEG ||
-             mtIn->formattype == FORMAT_VorbisFormat2))
+            ((mtIn->formattype == FORMAT_WaveFormatEx) || (mtIn->formattype == FORMAT_WaveFormatExFFMPEG) ||
+             (mtIn->formattype == FORMAT_VorbisFormat2)))
         {
             return S_OK;
         }
@@ -1077,8 +1075,8 @@ HRESULT CLAVAudio::CheckInputType(const CMediaType *mtIn)
     if (m_settings.AllowRawSPDIF)
     {
         if ((mtIn->majortype == MEDIATYPE_Audio) && (mtIn->formattype == FORMAT_WaveFormatEx) &&
-            (mtIn->subtype == MEDIASUBTYPE_PCM || mtIn->subtype == MEDIASUBTYPE_IEEE_FLOAT ||
-             mtIn->subtype == MEDIASUBTYPE_DOLBY_AC3_SPDIF))
+            ((mtIn->subtype == MEDIASUBTYPE_PCM) || (mtIn->subtype == MEDIASUBTYPE_IEEE_FLOAT) ||
+             (mtIn->subtype == MEDIASUBTYPE_DOLBY_AC3_SPDIF)))
         {
             return S_OK;
         }
@@ -1116,20 +1114,20 @@ HRESULT CLAVAudio::GetMediaType(int iPosition, CMediaType *pMediaType)
         }
     }
 
-    const int nSamplesPerSec = m_pAVCtx->sample_rate;
-    int nChannels = m_pAVCtx->ch_layout.nb_channels;
-    DWORD dwChannelMask = get_lav_channel_layout(&m_pAVCtx->ch_layout);
+    const int nSamplesPerSec{ m_pAVCtx->sample_rate };
+    int nChannels{ m_pAVCtx->ch_layout.nb_channels };
+    DWORD dwChannelMask{ get_lav_channel_layout(&m_pAVCtx->ch_layout) };
     if (dwChannelMask == 0) {
         dwChannelMask = get_channel_mask(nChannels);
     }
 
-    AVSampleFormat sample_fmt = m_pAVCtx->sample_fmt;
+    AVSampleFormat sample_fmt{ m_pAVCtx->sample_fmt };
     if (sample_fmt == AV_SAMPLE_FMT_NONE)
     {
         int num_configs{ 0 };
-        const enum AVSampleFormat *SampleFormats = nullptr;
-        int const ret = avcodec_get_supported_config(m_pAVCtx, m_pAVCodec, AV_CODEC_CONFIG_SAMPLE_FORMAT, 0,
-                                                     reinterpret_cast<const void **>(static_cast<void *>(&SampleFormats)), &num_configs);
+        const enum AVSampleFormat *SampleFormats{ nullptr };
+        const int ret{ avcodec_get_supported_config(m_pAVCtx, m_pAVCodec, AV_CODEC_CONFIG_SAMPLE_FORMAT, 0,
+                                                     reinterpret_cast<const void **>(static_cast<void *>(&SampleFormats)), &num_configs) };
 
         if ((ret >= 0) && (num_configs > 0) && SampleFormats) {
             sample_fmt = SampleFormats[0U];
@@ -1141,13 +1139,13 @@ HRESULT CLAVAudio::GetMediaType(int iPosition, CMediaType *pMediaType)
     }
 
     // Prefer bits_per_raw_sample if set, but if not, try to do a better guess with bits per coded sample
-    int bits = m_pAVCtx->bits_per_raw_sample ? m_pAVCtx->bits_per_raw_sample : m_pAVCtx->bits_per_coded_sample;
+    int bits{ m_pAVCtx->bits_per_raw_sample ? m_pAVCtx->bits_per_raw_sample : m_pAVCtx->bits_per_coded_sample };
 
-    LAVAudioSampleFormat lav_sample_fmt = get_lav_sample_fmt(sample_fmt, bits);
+    LAVAudioSampleFormat lav_sample_fmt{ get_lav_sample_fmt(sample_fmt, bits) };
     if (m_settings.MixingEnabled)
     {
         if ((nChannels != av_popcount(m_settings.MixingLayout)) &&
-            (nChannels > 2 || !(m_settings.MixingFlags & LAV_MIXING_FLAG_UNTOUCHED_STEREO)))
+            ((nChannels > 2) || !(m_settings.MixingFlags & LAV_MIXING_FLAG_UNTOUCHED_STEREO)))
         {
             lav_sample_fmt = SampleFormat_FP32;
             bits = 32;
@@ -1273,7 +1271,7 @@ CMediaType CLAVAudio::CreateMediaType(LAVAudioSampleFormat outputFormat, DWORD n
         outputFormat = get_lav_sample_fmt(AV_SAMPLE_FMT_S32, wBitsPerSample);
     }
 
-    WAVEFORMATEX *wfe = &wfex.Format;
+    WAVEFORMATEX * wfe{ &wfex.Format };
     wfe->wFormatTag = static_cast<WORD>(mt.subtype.Data1);
     wfe->nChannels = nChannels;
     wfe->nSamplesPerSec = nSamplesPerSec;
@@ -1284,8 +1282,8 @@ CMediaType CLAVAudio::CreateMediaType(LAVAudioSampleFormat outputFormat, DWORD n
     BOOL bUseExtensible{ FALSE };
 
     // non-standard mono/stereo
-    if ((dwChannelMask != 0) && ((nChannels == 1 && dwChannelMask != KSAUDIO_SPEAKER_MONO) ||
-                                 (nChannels == 2 && dwChannelMask != KSAUDIO_SPEAKER_STEREO))) {
+    if ((dwChannelMask != 0) && (((nChannels == 1) && (dwChannelMask != KSAUDIO_SPEAKER_MONO)) ||
+                                 ((nChannels == 2) && (dwChannelMask != KSAUDIO_SPEAKER_STEREO)))) {
         bUseExtensible = TRUE;
     } else if (nChannels > 2) { // more then two channels
         bUseExtensible = TRUE;
@@ -1300,9 +1298,9 @@ CMediaType CLAVAudio::CreateMediaType(LAVAudioSampleFormat outputFormat, DWORD n
         wfex.Format.wFormatTag = WAVE_FORMAT_EXTENSIBLE;
         wfex.Format.cbSize = sizeof(wfex) - sizeof(wfex.Format);
         wfex.dwChannelMask = dwChannelMask;
-        if ((wBitsPerSample > 0) && (outputFormat == SampleFormat_24 || outputFormat == SampleFormat_32))
+        if ((wBitsPerSample > 0) && ((outputFormat == SampleFormat_24) || (outputFormat == SampleFormat_32)))
         {
-            WORD wBpp = wBitsPerSample;
+            WORD wBpp{ wBitsPerSample };
             if (((outputFormat == SampleFormat_24) && (wBpp <= 16)) || ((outputFormat == SampleFormat_32) && (wBpp < 24))) {
                 wBpp = 24;
             }
@@ -1326,7 +1324,7 @@ HRESULT CLAVAudio::CheckTransform(const CMediaType *mtIn, const CMediaType *mtOu
 {
     // Check major types
     if (FAILED(CheckInputType(mtIn)) || (mtOut->majortype != MEDIATYPE_Audio) ||
-        (mtOut->subtype != MEDIASUBTYPE_PCM && mtOut->subtype != MEDIASUBTYPE_IEEE_FLOAT) ||
+        ((mtOut->subtype != MEDIASUBTYPE_PCM) && (mtOut->subtype != MEDIASUBTYPE_IEEE_FLOAT)) ||
         (mtOut->formattype != FORMAT_WaveFormatEx))
     {
         return VFW_E_TYPE_NOT_ACCEPTED;
@@ -1336,7 +1334,7 @@ HRESULT CLAVAudio::CheckTransform(const CMediaType *mtIn, const CMediaType *mtOu
         // Check for valid pcm settings, but only when output type is changing
         if (!m_avBSContext && m_pAVCtx && (*mtOut != m_pOutput->CurrentMediaType()))
         {
-            WAVEFORMATEX *wfex = reinterpret_cast<WAVEFORMATEX *>(mtOut->pbFormat);
+            WAVEFORMATEX * wfex{ reinterpret_cast<WAVEFORMATEX *>(mtOut->pbFormat) };
             if (static_cast<int>(wfex->nSamplesPerSec) != m_pAVCtx->sample_rate)
             {
                 return VFW_E_TYPE_NOT_ACCEPTED;
@@ -1354,7 +1352,7 @@ HRESULT CLAVAudio::DecideBufferSize(IMemAllocator *pAllocator, ALLOCATOR_PROPERT
     }
 
     /*CMediaType& mt = m_pInput->CurrentMediaType();
-    WAVEFORMATEX* wfe = (WAVEFORMATEX*)mt.Format();
+    WAVEFORMATEX* wfe{ (WAVEFORMATEX*)mt.Format() };
     UNUSED_ALWAYS(wfe); */
 
     pProperties->cBuffers = 4;
@@ -1375,7 +1373,7 @@ HRESULT CLAVAudio::DecideBufferSize(IMemAllocator *pAllocator, ALLOCATOR_PROPERT
 
 HRESULT CLAVAudio::ffmpeg_init(AVCodecID codec, const void *format, const GUID format_type, DWORD formatlen)
 {
-    CAutoLock const lock(&m_csReceive);
+    const CAutoLock lock(&m_csReceive);
     ffmpeg_shutdown();
     DbgLog((LOG_TRACE, 10, L"::ffmpeg_init(): Initializing decoder for codec %S", avcodec_get_name(codec)));
 
@@ -1396,7 +1394,7 @@ HRESULT CLAVAudio::ffmpeg_init(AVCodecID codec, const void *format, const GUID f
     {
         if (format_type == FORMAT_WaveFormatEx)
         {
-            WAVEFORMATEX *wfein = const_cast<WAVEFORMATEX *>(reinterpret_cast<const WAVEFORMATEX *>(format));
+            WAVEFORMATEX * wfein{ const_cast<WAVEFORMATEX *>(reinterpret_cast<const WAVEFORMATEX *>(format)) };
             ASSERT(((wfein->wBitsPerSample == 8) || (wfein->wBitsPerSample == 16)));
             switch (static_cast<int>(codec))
             {
@@ -1425,7 +1423,7 @@ HRESULT CLAVAudio::ffmpeg_init(AVCodecID codec, const void *format, const GUID f
 
     for (int i{ 0 }; i < Codec_AudioNB; ++i)
     {
-        const codec_config_t *config = get_codec_config(static_cast<LAVAudioCodec>(i));
+        const codec_config_t * config{ get_codec_config(static_cast<LAVAudioCodec>(i)) };
         bool bMatched{ false };
         for (int k{ 0 }; k < config->nCodecs; ++k)
         {
@@ -1444,7 +1442,7 @@ HRESULT CLAVAudio::ffmpeg_init(AVCodecID codec, const void *format, const GUID f
     // If the codec is bitstreaming, and enabled for it, go there now
     if (IsBitstreaming(codec))
     {
-        WAVEFORMATEX *wfe = (format_type == FORMAT_WaveFormatEx) ? const_cast<WAVEFORMATEX *>(reinterpret_cast<const WAVEFORMATEX *>(format)) : nullptr;
+        WAVEFORMATEX * wfe{ (format_type == FORMAT_WaveFormatEx) ? const_cast<WAVEFORMATEX *>(reinterpret_cast<const WAVEFORMATEX *>(format)) : nullptr };
 
         if (wfe) {
             CreateBitstreamContext(codec, wfe);
@@ -1454,7 +1452,7 @@ HRESULT CLAVAudio::ffmpeg_init(AVCodecID codec, const void *format, const GUID f
     m_pAVCodec = nullptr;
 
     // Try codec overrides
-    const char *codec_override = find_codec_override(codec);
+    const char * codec_override{ find_codec_override(codec) };
     if (codec_override) {
         m_pAVCodec = avcodec_find_decoder_by_name(codec_override);
     }
@@ -1523,12 +1521,12 @@ HRESULT CLAVAudio::ffmpeg_init(AVCodecID codec, const void *format, const GUID f
     {
         if ((codec == AV_CODEC_ID_COOK) || (codec == AV_CODEC_ID_ATRAC3) || (codec == AV_CODEC_ID_SIPR))
         {
-            std::uint8_t *extra = reinterpret_cast<std::uint8_t *>(av_mallocz(extralen + AV_INPUT_BUFFER_PADDING_SIZE));
+            std::uint8_t * extra{ reinterpret_cast<std::uint8_t *>(av_mallocz(extralen + AV_INPUT_BUFFER_PADDING_SIZE)) };
             getExtraData(const_cast<BYTE *>(reinterpret_cast<const BYTE *>(format)), &format_type, formatlen, extra, nullptr);
 
             if ((extra[0U] == '.') && (extra[1U] == 'r') && (extra[2U] == 'a') && (extra[3U] == 0xfd))
             {
-                HRESULT const hr = ParseRealAudioHeader(extra, extralen);
+                const HRESULT hr{ ParseRealAudioHeader(extra, extralen) };
                 av_freep(&extra);
                 if (FAILED(hr)) {
                     return hr;
@@ -1571,7 +1569,7 @@ HRESULT CLAVAudio::ffmpeg_init(AVCodecID codec, const void *format, const GUID f
 
     m_nCodecId = codec;
 
-    int ret = avcodec_open2(m_pAVCtx, m_pAVCodec, nullptr);
+    int ret{ avcodec_open2(m_pAVCtx, m_pAVCodec, nullptr) };
     if (ret >= 0)
     {
         m_pFrame = av_frame_alloc();
@@ -1620,8 +1618,11 @@ HRESULT CLAVAudio::ffmpeg_init(AVCodecID codec, const void *format, const GUID f
         if (ret && (AV_RL32(m_pAVCtx->extradata) == MKTAG('f','L','a','C')))
         {
             AVDictionary *metadata{ nullptr };
-            int metadata_last = 0, metadata_type, metadata_size;
-            std::uint8_t *header = m_pAVCtx->extradata + 4, *end = m_pAVCtx->extradata + m_pAVCtx->extradata_size;
+            int metadata_last{ 0 };
+            int metadata_type;
+            int metadata_size;
+            std::uint8_t * header{ m_pAVCtx->extradata + 4 };
+            std::uint8_t * end{ m_pAVCtx->extradata + m_pAVCtx->extradata_size };
             while ((header + 4 < end) && !metadata_last)
             {
                 flac_parse_block_header(header, &metadata_last, &metadata_type, &metadata_size);
@@ -1639,10 +1640,10 @@ HRESULT CLAVAudio::ffmpeg_init(AVCodecID codec, const void *format, const GUID f
             }
             if (metadata)
             {
-                AVDictionaryEntry *entry = av_dict_get(metadata, "WAVEFORMATEXTENSIBLE_CHANNEL_MASK", nullptr, 0);
+                AVDictionaryEntry * entry{ av_dict_get(metadata, "WAVEFORMATEXTENSIBLE_CHANNEL_MASK", nullptr, 0) };
                 if (entry && (entry->value))
                 {
-                    std::uint64_t const channel_layout = std::strtol(entry->value, nullptr, 0);
+                    const std::uint64_t channel_layout{ static_cast<std::uint64_t>(std::strtol(entry->value, nullptr, 0)) };
                     if (channel_layout && (av_popcount64(channel_layout) == m_pAVCtx->ch_layout.nb_channels))
                     {
                         av_channel_layout_uninit(&m_pAVCtx->ch_layout);
@@ -1655,7 +1656,7 @@ HRESULT CLAVAudio::ffmpeg_init(AVCodecID codec, const void *format, const GUID f
     }
 
     // Set Dynamic Range Compression
-    float const drc_scale = m_settings.DRCEnabled ? static_cast<float>(m_settings.DRCLevel) / 100.0f : 0.0f;
+    const float drc_scale{ m_settings.DRCEnabled ? static_cast<float>(m_settings.DRCLevel) / 100.0f : 0.0f };
     ret = av_opt_set_double(m_pAVCtx, "drc_scale", drc_scale, AV_OPT_SEARCH_CHILDREN);
 
     // This could probably be a bit smarter..
@@ -1685,15 +1686,15 @@ HRESULT CLAVAudio::SetMediaType(PIN_DIRECTION dir, const CMediaType *pmt)
     DbgLog((LOG_TRACE, 5, L"SetMediaType -- %S", dir == PINDIR_INPUT ? "in" : "out"));
     if (dir == PINDIR_INPUT)
     {
-        AVCodecID codec = AV_CODEC_ID_NONE;
-        const void *format = pmt->Format();
-        GUID format_type = pmt->formattype;
-        DWORD formatlen = pmt->cbFormat;
+        AVCodecID codec{ AV_CODEC_ID_NONE };
+        const void * format{ pmt->Format() };
+        GUID format_type{ pmt->formattype };
+        DWORD formatlen{ pmt->cbFormat };
 
         // Override the format type
         if ((pmt->subtype == MEDIASUBTYPE_FFMPEG_AUDIO) && (pmt->formattype == FORMAT_WaveFormatExFFMPEG))
         {
-            WAVEFORMATEXFFMPEG *wfexff = reinterpret_cast<WAVEFORMATEXFFMPEG *>(pmt->Format());
+            WAVEFORMATEXFFMPEG * wfexff{ reinterpret_cast<WAVEFORMATEXFFMPEG *>(pmt->Format()) };
             codec = static_cast<AVCodecID>(wfexff->nCodecId);
             format = &wfexff->wfex;
             format_type = FORMAT_WaveFormatEx;
@@ -1710,7 +1711,7 @@ HRESULT CLAVAudio::SetMediaType(PIN_DIRECTION dir, const CMediaType *pmt)
             {
                 if ((pmt->formattype == FORMAT_WaveFormatEx) && (pmt->subtype == MEDIASUBTYPE_PCM))
                 {
-                    WAVEFORMATEX *wfex = reinterpret_cast<WAVEFORMATEX *>(pmt->Format());
+                    WAVEFORMATEX * wfex{ reinterpret_cast<WAVEFORMATEX *>(pmt->Format()) };
                     switch (wfex->wBitsPerSample)
                     {
                     case 8: codec = AV_CODEC_ID_PCM_U8; break;
@@ -1731,7 +1732,7 @@ HRESULT CLAVAudio::SetMediaType(PIN_DIRECTION dir, const CMediaType *pmt)
             if (codec == AV_CODEC_ID_NONE) { return VFW_E_TYPE_NOT_ACCEPTED; }
         }
 
-        HRESULT const hr = ffmpeg_init(codec, format, format_type, formatlen);
+        const HRESULT hr{ ffmpeg_init(codec, format, format_type, formatlen) };
         if (FAILED(hr))
         {
             return hr;
@@ -1766,8 +1767,8 @@ HRESULT CLAVAudio::CompleteConnect(PIN_DIRECTION dir, IPin *pReceivePin)
         // check that we connected with a bitstream type, or go back to decoding otherwise
         if (m_avBSContext && m_settings.bBitstreamingFallback)
         {
-            CMediaType  const&mt = m_pOutput->CurrentMediaType();
-            WAVEFORMATEX *wfe = reinterpret_cast<WAVEFORMATEX *>(mt.Format());
+            const CMediaType &mt = m_pOutput->CurrentMediaType();
+            WAVEFORMATEX * wfe{ reinterpret_cast<WAVEFORMATEX *>(mt.Format()) };
             bool bPCM{ false };
 
             // float is always PCM
@@ -1775,7 +1776,7 @@ HRESULT CLAVAudio::CompleteConnect(PIN_DIRECTION dir, IPin *pReceivePin)
                 bPCM = true;
             } else if (wfe->wFormatTag == WAVE_FORMAT_EXTENSIBLE)
             {
-                WAVEFORMATEXTENSIBLE *wfex = reinterpret_cast<WAVEFORMATEXTENSIBLE *>(wfe);
+                WAVEFORMATEXTENSIBLE * wfex{ reinterpret_cast<WAVEFORMATEXTENSIBLE *>(wfe) };
                 if ((wfex->SubFormat == MEDIASUBTYPE_IEEE_FLOAT) || (wfex->SubFormat == MEDIASUBTYPE_PCM)) {
                     bPCM = true;
                 }
@@ -1792,7 +1793,7 @@ HRESULT CLAVAudio::CompleteConnect(PIN_DIRECTION dir, IPin *pReceivePin)
 HRESULT CLAVAudio::EndOfStream()
 {
     DbgLog((LOG_TRACE, 10, L"CLAVAudio::EndOfStream()"));
-    CAutoLock const cAutoLock(&m_csReceive);
+    const CAutoLock cAutoLock(&m_csReceive);
 
     // Flush the last data out of the parser
     ProcessBuffer(nullptr);
@@ -1804,7 +1805,7 @@ HRESULT CLAVAudio::EndOfStream()
 
 HRESULT CLAVAudio::PerformFlush()
 {
-    CAutoLock const cAutoLock(&m_csReceive);
+    const CAutoLock cAutoLock(&m_csReceive);
 
     m_buff.Clear();
     FlushOutput(FALSE);
@@ -1845,13 +1846,13 @@ HRESULT CLAVAudio::BeginFlush()
 HRESULT CLAVAudio::EndFlush()
 {
     DbgLog((LOG_TRACE, 10, L"CLAVAudio::EndFlush()"));
-    CAutoLock const cAutoLock(&m_csReceive);
+    const CAutoLock cAutoLock(&m_csReceive);
 
     if (m_bDVDPlayback) {
         PerformFlush();
     }
 
-    HRESULT const hr = __super::EndFlush();
+    const HRESULT hr{ __super::EndFlush() };
     m_bFlushing = FALSE;
     return hr;
 }
@@ -1859,7 +1860,7 @@ HRESULT CLAVAudio::EndFlush()
 HRESULT CLAVAudio::NewSegment(REFERENCE_TIME tStart, REFERENCE_TIME tStop, double dRate)
 {
     DbgLog((LOG_TRACE, 10, L"CLAVAudio::NewSegment() tStart: %I64d, tStop: %I64d, dRate: %.2f", tStart, tStop, dRate));
-    CAutoLock const cAutoLock(&m_csReceive);
+    const CAutoLock cAutoLock(&m_csReceive);
 
     PerformFlush();
 
@@ -1894,11 +1895,11 @@ HRESULT CLAVAudio::FlushDecoder()
 
 HRESULT CLAVAudio::Receive(IMediaSample *pIn)
 {
-    CAutoLock const cAutoLock(&m_csReceive);
+    const CAutoLock cAutoLock(&m_csReceive);
 
     HRESULT hr{ S_OK };
 
-    AM_SAMPLE2_PROPERTIES const *pProps = m_pInput->SampleProps();
+    const AM_SAMPLE2_PROPERTIES *pProps{ m_pInput->SampleProps() };
     if (pProps->dwStreamId != AM_STREAM_MEDIA)
     {
         return m_pOutput->Deliver(pIn);
@@ -1908,7 +1909,7 @@ HRESULT CLAVAudio::Receive(IMediaSample *pIn)
     if ((SUCCEEDED(pIn->GetMediaType(&pmt))) && pmt)
     {
         DbgLog((LOG_TRACE, 10, L"::Receive(): Input sample contained media type, dynamic format change..."));
-        CMediaType const mt(*pmt);
+        const CMediaType mt(*pmt);
         m_pInput->SetMediaType(&mt);
         DeleteMediaType(pmt);
         pmt = nullptr;
@@ -1934,7 +1935,7 @@ HRESULT CLAVAudio::Receive(IMediaSample *pIn)
         return hr;
     }
 
-    long len = pIn->GetActualDataLength();
+    long len{ pIn->GetActualDataLength() };
     if (len < 0)
     {
         DbgLog((LOG_ERROR, 10, L"Invalid data length, aborting"));
@@ -1947,10 +1948,11 @@ HRESULT CLAVAudio::Receive(IMediaSample *pIn)
 
     (static_cast<CDeCSSTransformInputPin *>(m_pInput))->StripPacket(pDataIn, len);
 
-    REFERENCE_TIME rtStart = _I64_MIN, rtStop = _I64_MIN;
+    REFERENCE_TIME rtStart{ _I64_MIN };
+    REFERENCE_TIME rtStop{ _I64_MIN };
     hr = pIn->GetTime(&rtStart, &rtStop);
 
-    if (((pIn->IsDiscontinuity() == S_OK) || (m_bNeedSyncpoint && pIn->IsSyncPoint() == S_OK)))
+    if (((pIn->IsDiscontinuity() == S_OK) || (m_bNeedSyncpoint && (pIn->IsSyncPoint() == S_OK))))
     {
         DbgLog((LOG_ERROR, 10, L"::Receive(): Discontinuity, flushing decoder.."));
         m_buff.Clear();
@@ -1994,17 +1996,17 @@ HRESULT CLAVAudio::Receive(IMediaSample *pIn)
     m_rtStartInput = SUCCEEDED(hr) ? rtStart : AV_NOPTS_VALUE;
     m_rtStopInput = (hr == S_OK) ? rtStop : AV_NOPTS_VALUE;
 
-    DWORD bufflen = m_buff.GetCount();
+    DWORD bufflen{ m_buff.GetCount() };
 
     // Hack to re-create the BD LPCM header because in the MPC-HC format its stripped off.
-    CMediaType const inMt(m_pInput->CurrentMediaType());
+    const CMediaType inMt(m_pInput->CurrentMediaType());
     if ((inMt.subtype == MEDIASUBTYPE_HDMV_LPCM_AUDIO) && (inMt.formattype == FORMAT_WaveFormatEx))
     {
         if (FAILED(m_buff.SetSize(bufflen + 4)))
         {
             return E_OUTOFMEMORY;
         }
-        BYTE *buf = m_buff.Ptr() + bufflen;
+        BYTE * buf{ m_buff.Ptr() + bufflen };
         CreateBDLPCMHeader(buf, reinterpret_cast<WAVEFORMATEX_HDMV_LPCM *>(inMt.pbFormat));
         bufflen = m_buff.GetCount();
     }
@@ -2014,7 +2016,7 @@ HRESULT CLAVAudio::Receive(IMediaSample *pIn)
         {
             return E_OUTOFMEMORY;
         }
-        BYTE *buf = m_buff.Ptr() + bufflen;
+        BYTE * buf{ m_buff.Ptr() + bufflen };
         CreateDVDLPCMHeader(buf, reinterpret_cast<WAVEFORMATEX *>(inMt.pbFormat));
         bufflen = m_buff.GetCount();
     }
@@ -2048,7 +2050,7 @@ HRESULT CLAVAudio::Receive(IMediaSample *pIn)
 static int check_mpegaudio_header(std::uint8_t *buf, std::uint32_t *retheader)
 {
     MPADecodeHeader sd;
-    std::uint32_t const header = AV_RB32(buf);
+    const std::uint32_t header{ AV_RB32(buf) };
 
     if (avpriv_mpegaudio_decode_header(&sd, header) != 0) {
         return -1;
@@ -2063,16 +2065,16 @@ static int check_mpegaudio_header(std::uint8_t *buf, std::uint32_t *retheader)
 
 HRESULT CLAVAudio::ResyncMPEGAudio()
 {
-    std::uint8_t *buf = m_buff.Ptr();
-    int const size = m_buff.GetCount();
+    std::uint8_t * buf{ m_buff.Ptr() };
+    const int size{ static_cast<int>(m_buff.GetCount()) };
 
     for (int i{ 0 }; i < (size - 3); ++i)
     {
         std::uint32_t header, header2;
-        int const frame_size = check_mpegaudio_header(buf + i, &header);
+        const int frame_size{ check_mpegaudio_header(buf + i, &header) };
         if ((frame_size > 0) && ((i + frame_size + 4) < size))
         {
-            int const ret = check_mpegaudio_header(buf + i + frame_size, &header2);
+            const int ret{ check_mpegaudio_header(buf + i + frame_size, &header2) };
             if ((ret >= 0) && ((header & SAME_HEADER_MASK) == (header2 & SAME_HEADER_MASK)))
             {
                 if (i > 0)
@@ -2097,26 +2099,29 @@ HRESULT CLAVAudio::ResyncMPEGAudio()
 
 HRESULT CLAVAudio::ProcessBuffer(IMediaSample *pMediaSample, BOOL bEOF)
 {
-    HRESULT hr = S_OK, hr2 = S_OK;
+    HRESULT hr{ S_OK };
+    HRESULT hr2{ S_OK };
 
-    int buffer_size = m_buff.GetCount();
+    int buffer_size{ static_cast<int>(m_buff.GetCount()) };
 
-    BYTE *p = m_buff.Ptr();
-    int consumed = 0, consumed_header = 0;
+    BYTE * p{ m_buff.Ptr() };
+    int consumed{ 0 };
+    int consumed_header{ 0 };
 
     if (!bEOF)
     {
         if (m_bFindDTSInPCM)
         {
-            int i = 0, count = 0;
-            std::uint32_t state = static_cast<std::uint32_t>(-1);
+            int i{ 0 };
+            int count{ 0 };
+            std::uint32_t state{ static_cast<std::uint32_t>(-1) };
             for (i = 0; i < buffer_size; ++i)
             {
                 state = (state << 8) | p[i];
                 if (((state == DCA_MARKER_14B_LE) && (i < buffer_size - 2) && ((p[i + 1] & 0xF0) == 0xF0) &&
                      (p[i + 2] == 0x07)) ||
-                    (state == DCA_MARKER_14B_BE && (i < buffer_size - 2) && p[i + 1] == 0x07 &&
-                     (p[i + 2] & 0xF0) == 0xF0) ||
+                    ((state == DCA_MARKER_14B_BE) && (i < buffer_size - 2) && (p[i + 1] == 0x07) &&
+                     ((p[i + 2] & 0xF0) == 0xF0)) ||
                     (state == DCA_MARKER_RAW_LE) || (state == DCA_MARKER_RAW_BE))
                 {
                     ++count;
@@ -2128,7 +2133,7 @@ HRESULT CLAVAudio::ProcessBuffer(IMediaSample *pMediaSample, BOOL bEOF)
                         L"::ProcessBuffer(): Detected %d DTS sync words in %d bytes of data, switching to DTS-in-WAV "
                         L"decoding",
                         count, buffer_size));
-                CMediaType const mt = m_pInput->CurrentMediaType();
+                const CMediaType mt{ m_pInput->CurrentMediaType() };
                 ffmpeg_init(AV_CODEC_ID_DTS, mt.Format(), *mt.FormatType(), mt.FormatLength());
                 m_bFindDTSInPCM = FALSE;
             }
@@ -2153,11 +2158,11 @@ HRESULT CLAVAudio::ProcessBuffer(IMediaSample *pMediaSample, BOOL bEOF)
         if (m_pInput->CurrentMediaType().subtype == MEDIASUBTYPE_DOLBY_AC3_SPDIF)
         {
             if (buffer_size < BURST_HEADER_SIZE) { return S_FALSE; }
-            std::uint16_t const word1 = AV_RL16(p);
-            std::uint16_t const word2 = AV_RL16(p + 2);
+            const std::uint16_t word1{ AV_RL16(p) };
+            const std::uint16_t word2{ AV_RL16(p + 2) };
             if ((word1 == SYNCWORD1) && (word2 == SYNCWORD2))
             {
-                int const spdif_buffer_size = AV_RL16(p + 6) >> 3;
+                const int spdif_buffer_size{ AV_RL16(p + 6) >> 3 };
 
                 p += BURST_HEADER_SIZE;
 
@@ -2272,7 +2277,7 @@ static DWORD get_lav_channel_layout(AVChannelLayout *layout)
 {
     if (layout->order != AV_CHANNEL_ORDER_NATIVE) { return 0; }
 
-    std::uint64_t mask = layout->u.mask;
+    std::uint64_t mask{ layout->u.mask };
     if (mask > DWORD_MAX)
     {
         if (mask & AV_CH_WIDE_LEFT) {
@@ -2304,7 +2309,7 @@ HRESULT CLAVAudio::Decode(const BYTE *pDataBuffer, int buffsize, int &consumed, 
     BYTE *tmpProcessBuf{ nullptr };
     HRESULT hr{ S_FALSE };
 
-    BOOL const bFlush = (pDataBuffer == nullptr);
+    const BOOL bFlush{ (pDataBuffer == nullptr) };
 
     if (m_pDecodePacket == nullptr) {
         m_pDecodePacket = av_packet_alloc();
@@ -2313,12 +2318,12 @@ HRESULT CLAVAudio::Decode(const BYTE *pDataBuffer, int buffsize, int &consumed, 
     const MediaSideDataFFMpeg *pFFSideData{ nullptr };
 
     if (!bFlush &&
-        (m_raData.deint_id == MKBETAG('g', 'e', 'n', 'r') || m_raData.deint_id == MKBETAG('s', 'i', 'p', 'r')))
+        ((m_raData.deint_id == MKBETAG('g', 'e', 'n', 'r')) || (m_raData.deint_id == MKBETAG('s', 'i', 'p', 'r'))))
     {
-        int const w = m_raData.audio_framesize;
-        int const h = m_raData.sub_packet_h;
-        int const sps = m_raData.sub_packet_size;
-        int const len = w * h;
+        const int w{ m_raData.audio_framesize };
+        const int h{ m_raData.sub_packet_h };
+        const int sps{ m_raData.sub_packet_size };
+        const int len{ w * h };
         if (buffsize >= len)
         {
             tmpProcessBuf = reinterpret_cast<BYTE *>(av_mallocz(len + AV_INPUT_BUFFER_PADDING_SIZE));
@@ -2326,10 +2331,10 @@ HRESULT CLAVAudio::Decode(const BYTE *pDataBuffer, int buffsize, int &consumed, 
             // "genr" deinterleaving is used for COOK and ATRAC
             if (m_raData.deint_id == MKBETAG('g', 'e', 'n', 'r'))
             {
-                const BYTE *srcBuf = pDataBuffer;
+                const BYTE * srcBuf{ pDataBuffer };
                 for (int y{ 0 }; y < h; ++y)
                 {
-                    for (int x{ 0 }, w2 = w / sps; x < w2; ++x)
+                    for (int x{ 0 }, w2{ w / sps }; x < w2; ++x)
                     {
                         std::memcpy(tmpProcessBuf + sps * (h * x + ((h + 1) / 2) * (y & 1) + (y >> 1)), srcBuf, sps);
                         srcBuf += sps;
@@ -2360,7 +2365,7 @@ HRESULT CLAVAudio::Decode(const BYTE *pDataBuffer, int buffsize, int &consumed, 
 #ifdef DEBUG
     else if (!bFlush && m_raData.deint_id)
     {
-        const char *deint = reinterpret_cast<const char *>(&m_raData.deint_id);
+        const char * deint{ reinterpret_cast<const char *>(&m_raData.deint_id) };
         DbgLog((LOG_TRACE, 10, L"::Decode(): Unsupported deinterleaving algorithm '%c%c%c%c'", deint[3U], deint[2U],
                 deint[1U], deint[0U]));
     }
@@ -2394,8 +2399,8 @@ HRESULT CLAVAudio::Decode(const BYTE *pDataBuffer, int buffsize, int &consumed, 
         {
             BYTE *pOut{ nullptr };
             int pOut_size{ 0 };
-            int const used_bytes = av_parser_parse2(m_pParser, m_pAVCtx, &pOut, &pOut_size, pDataBuffer, buffsize,
-                                              AV_NOPTS_VALUE, AV_NOPTS_VALUE, 0);
+            const int used_bytes{ av_parser_parse2(m_pParser, m_pAVCtx, &pOut, &pOut_size, pDataBuffer, buffsize,
+                                              AV_NOPTS_VALUE, AV_NOPTS_VALUE, 0) };
             if (used_bytes < 0)
             {
                 DbgLog((LOG_TRACE, 50, L"::Decode() - audio parsing failed (ret: %d)", -used_bytes));
@@ -2435,7 +2440,7 @@ HRESULT CLAVAudio::Decode(const BYTE *pDataBuffer, int buffsize, int &consumed, 
 
                 CopyMediaSideDataFF(m_pDecodePacket, &pFFSideData);
 
-                int ret2 = avcodec_send_packet(m_pAVCtx, m_pDecodePacket);
+                int ret2{ avcodec_send_packet(m_pAVCtx, m_pDecodePacket) };
 
                 // decoder wants us to drain it first
                 if (ret2 == AVERROR(EAGAIN))
@@ -2476,7 +2481,7 @@ HRESULT CLAVAudio::Decode(const BYTE *pDataBuffer, int buffsize, int &consumed, 
 
             CopyMediaSideDataFF(m_pDecodePacket, &pFFSideData);
 
-            int ret2 = avcodec_send_packet(m_pAVCtx, m_pDecodePacket);
+            int ret2{ avcodec_send_packet(m_pAVCtx, m_pDecodePacket) };
 
             // decoder wants us to drain it first
             if (ret2 == AVERROR(EAGAIN))
@@ -2519,7 +2524,7 @@ HRESULT CLAVAudio::DecodeReceive(HRESULT *hrDeliver)
 
     while (1)
     {
-        int const ret = avcodec_receive_frame(m_pAVCtx, m_pFrame);
+        const int ret{ avcodec_receive_frame(m_pAVCtx, m_pFrame) };
         if (ret == AVERROR(EAGAIN)) {
             return S_OK;
         } else if (ret < 0) {
@@ -2536,16 +2541,15 @@ HRESULT CLAVAudio::DecodeReceive(HRESULT *hrDeliver)
 
         if (out.layout.order == AV_CHANNEL_ORDER_UNSPEC)
         {
-            DWORD const dwMask = get_channel_mask(out.layout.nb_channels);
+            const DWORD dwMask{ get_channel_mask(out.layout.nb_channels) };
             if (dwMask > 0) {
                 av_channel_layout_from_mask(&out.layout, dwMask);
             }
         }
 
         out.nSamples = m_pFrame->nb_samples;
-        DWORD const dwPCMSize = out.nSamples * out.layout.nb_channels * av_get_bytes_per_sample(m_pAVCtx->sample_fmt);
-        DWORD const dwPCMSizeAligned =
-            FFALIGN(out.nSamples, 32) * out.layout.nb_channels * av_get_bytes_per_sample(m_pAVCtx->sample_fmt);
+        const DWORD dwPCMSize{ out.nSamples * out.layout.nb_channels * av_get_bytes_per_sample(m_pAVCtx->sample_fmt) };
+        const DWORD dwPCMSizeAligned{ FFALIGN(out.nSamples, 32) * out.layout.nb_channels * av_get_bytes_per_sample(m_pAVCtx->sample_fmt) };
 
         if (m_pFrame->decode_error_flags & FF_DECODE_ERROR_INVALID_BITSTREAM)
         {
@@ -2598,7 +2602,7 @@ HRESULT CLAVAudio::DecodeReceive(HRESULT *hrDeliver)
                 av_frame_unref(m_pFrame);
                 return E_OUTOFMEMORY;
             }
-            float *pDataOut = reinterpret_cast<float *>((out.bBuffer->Ptr()));
+            float * pDataOut{ reinterpret_cast<float *>((out.bBuffer->Ptr())) };
 
             for (std::size_t i{ 0U }; i < out.nSamples; ++i)
             {
@@ -2618,7 +2622,7 @@ HRESULT CLAVAudio::DecodeReceive(HRESULT *hrDeliver)
                 av_frame_unref(m_pFrame);
                 return E_OUTOFMEMORY;
             }
-            std::uint8_t *pOut = reinterpret_cast<std::uint8_t *>((out.bBuffer->Ptr()));
+            std::uint8_t * pOut{ reinterpret_cast<std::uint8_t *>((out.bBuffer->Ptr())) };
 
             for (std::size_t i{ 0U }; i < out.nSamples; ++i)
             {
@@ -2636,7 +2640,7 @@ HRESULT CLAVAudio::DecodeReceive(HRESULT *hrDeliver)
                 av_frame_unref(m_pFrame);
                 return E_OUTOFMEMORY;
             }
-            std::int16_t *pOut = reinterpret_cast<std::int16_t *>((out.bBuffer->Ptr()));
+            std::int16_t * pOut{ reinterpret_cast<std::int16_t *>((out.bBuffer->Ptr())) };
 
             for (std::size_t i{ 0U }; i < out.nSamples; ++i)
             {
@@ -2654,7 +2658,7 @@ HRESULT CLAVAudio::DecodeReceive(HRESULT *hrDeliver)
                 av_frame_unref(m_pFrame);
                 return E_OUTOFMEMORY;
             }
-            std::int32_t *pOut = reinterpret_cast<std::int32_t *>((out.bBuffer->Ptr()));
+            std::int32_t * pOut{ reinterpret_cast<std::int32_t *>((out.bBuffer->Ptr())) };
 
             for (std::size_t i{ 0U }; i < out.nSamples; ++i)
             {
@@ -2673,7 +2677,7 @@ HRESULT CLAVAudio::DecodeReceive(HRESULT *hrDeliver)
                 av_frame_unref(m_pFrame);
                 return E_OUTOFMEMORY;
             }
-            float *pOut = reinterpret_cast<float *>((out.bBuffer->Ptr()));
+            float * pOut{ reinterpret_cast<float *>((out.bBuffer->Ptr())) };
 
             for (std::size_t i{ 0U }; i < out.nSamples; ++i)
             {
@@ -2691,7 +2695,7 @@ HRESULT CLAVAudio::DecodeReceive(HRESULT *hrDeliver)
                 av_frame_unref(m_pFrame);
                 return E_OUTOFMEMORY;
             }
-            float *pOut = reinterpret_cast<float *>((out.bBuffer->Ptr()));
+            float * pOut{ reinterpret_cast<float *>((out.bBuffer->Ptr())) };
 
             for (std::size_t i{ 0U }; i < out.nSamples; ++i)
             {
@@ -2739,7 +2743,7 @@ HRESULT CLAVAudio::GetDeliveryBuffer(IMediaSample **pSample, BYTE **pData)
     AM_MEDIA_TYPE *pmt{ nullptr };
     if ((SUCCEEDED((*pSample)->GetMediaType(&pmt))) && pmt)
     {
-        CMediaType const mt = *pmt;
+        const CMediaType mt{ *pmt };
         m_pOutput->SetMediaType(&mt);
         DeleteMediaType(pmt);
         pmt = nullptr;
@@ -2795,11 +2799,11 @@ HRESULT CLAVAudio::QueueOutput(BufferDetails &buffer)
     buffer.nSamples = 0;
 
     // Length of the current sample
-    double const dDuration = static_cast<double>(m_OutputQueue.nSamples) / m_OutputQueue.dwSamplesPerSec * 10000000.0;
-    double const dOffset = std::fmod(dDuration, 1.0);
+    const double dDuration{ static_cast<double>(m_OutputQueue.nSamples) / m_OutputQueue.dwSamplesPerSec * 10000000.0 };
+    const double dOffset{ std::fmod(dDuration, 1.0) };
 
     // Don't exceed the buffer
-    if ((dDuration >= PCM_BUFFER_MAX_DURATION) || (dDuration >= PCM_BUFFER_MIN_DURATION && dOffset <= FLT_EPSILON))
+    if ((dDuration >= PCM_BUFFER_MAX_DURATION) || ((dDuration >= PCM_BUFFER_MIN_DURATION) && (dOffset <= FLT_EPSILON)))
     {
         hr = FlushOutput();
     }
@@ -2809,7 +2813,7 @@ HRESULT CLAVAudio::QueueOutput(BufferDetails &buffer)
 
 HRESULT CLAVAudio::FlushOutput(BOOL bDeliver)
 {
-    CAutoLock const cAutoLock(&m_csReceive);
+    const CAutoLock cAutoLock(&m_csReceive);
 
     HRESULT hr{ S_OK };
     if (bDeliver && (m_OutputQueue.nSamples > 0)) {
@@ -2833,12 +2837,12 @@ HRESULT CLAVAudio::Deliver(BufferDetails &buffer)
 
     if (m_bFlushing) { return S_FALSE; }
 
-    CMediaType mt = CreateMediaType(buffer.sfFormat, buffer.dwSamplesPerSec, static_cast<WORD>(buffer.layout.nb_channels),
+    CMediaType mt{ CreateMediaType(buffer.sfFormat, buffer.dwSamplesPerSec, static_cast<WORD>(buffer.layout.nb_channels),
                                     static_cast<DWORD>(buffer.layout.u.mask),
-                                    buffer.wBitsPerSample);
-    WAVEFORMATEX *wfe = reinterpret_cast<WAVEFORMATEX *>(mt.Format());
+                                    buffer.wBitsPerSample) };
+    WAVEFORMATEX * wfe{ reinterpret_cast<WAVEFORMATEX *>(mt.Format()) };
 
-    long const cbBuffer = buffer.nSamples * wfe->nBlockAlign;
+    const long cbBuffer{ static_cast<long>(buffer.nSamples * wfe->nBlockAlign) };
     if (FAILED(hr = ReconnectOutput(cbBuffer, mt)))
     {
         return hr;
@@ -2858,11 +2862,12 @@ HRESULT CLAVAudio::Deliver(BufferDetails &buffer)
     }
 
     // Length of the current sample
-    double const dDuration = static_cast<double>(buffer.nSamples) / buffer.dwSamplesPerSec * DBL_SECOND_MULT / m_dRate;
+    const double dDuration{ static_cast<double>(buffer.nSamples) / buffer.dwSamplesPerSec * DBL_SECOND_MULT / m_dRate };
     m_dStartOffset += std::fmod(dDuration, 1.0);
 
     // Delivery Timestamps
-    REFERENCE_TIME rtStart = m_rtStart, rtStop = m_rtStart + static_cast<REFERENCE_TIME>((dDuration + 0.5));
+    REFERENCE_TIME rtStart{ m_rtStart };
+    REFERENCE_TIME rtStop{ m_rtStart + static_cast<REFERENCE_TIME>((dDuration + 0.5)) };
 
     // Compute next start time
     m_rtStart += static_cast<REFERENCE_TIME>(dDuration);
@@ -2875,9 +2880,9 @@ HRESULT CLAVAudio::Deliver(BufferDetails &buffer)
 
     if (buffer.rtStart != AV_NOPTS_VALUE)
     {
-        REFERENCE_TIME const rtJitter = rtStart - buffer.rtStart;
+        const REFERENCE_TIME rtJitter{ rtStart - buffer.rtStart };
         m_faJitter.Sample(rtJitter);
-        REFERENCE_TIME const rtJitterMin = m_faJitter.AbsMinimum();
+        const REFERENCE_TIME rtJitterMin{ m_faJitter.AbsMinimum() };
         if (m_settings.AutoAVSync && ((std::abs)(rtJitterMin) > m_JitterLimit))
         {
             DbgLog((LOG_TRACE, 10, L"::Deliver(): corrected A/V sync by %I64d", rtJitterMin));
@@ -2971,12 +2976,12 @@ HRESULT CLAVAudio::Deliver(BufferDetails &buffer)
             // If a 16-bit fallback isn't enough, try to retain current channel layout as well
             if (hr != S_OK)
             {
-                WAVEFORMATEX *wfeCurrent = reinterpret_cast<WAVEFORMATEX *>(m_pOutput->CurrentMediaType().Format());
-                WORD const wChannels = wfeCurrent->nChannels;
+                WAVEFORMATEX * wfeCurrent{ reinterpret_cast<WAVEFORMATEX *>(m_pOutput->CurrentMediaType().Format()) };
+                const WORD wChannels{ wfeCurrent->nChannels };
                 DWORD dwChannelMask{ 0U };
                 if (wfeCurrent->wFormatTag == WAVE_FORMAT_EXTENSIBLE)
                 {
-                    WAVEFORMATEXTENSIBLE *wfex = reinterpret_cast<WAVEFORMATEXTENSIBLE *>(wfeCurrent);
+                    WAVEFORMATEXTENSIBLE * wfex{ reinterpret_cast<WAVEFORMATEXTENSIBLE *>(wfeCurrent) };
                     dwChannelMask = wfex->dwChannelMask;
                 }
                 else
@@ -3014,7 +3019,7 @@ HRESULT CLAVAudio::Deliver(BufferDetails &buffer)
 
     if (m_settings.AudioDelayEnabled)
     {
-        REFERENCE_TIME const rtDelay = static_cast<REFERENCE_TIME>(((m_settings.AudioDelay * 10000i64) / m_dRate));
+        const REFERENCE_TIME rtDelay{ static_cast<REFERENCE_TIME>(((m_settings.AudioDelay * 10000i64) / m_dRate)) };
         rtStart += rtDelay;
         rtStop += rtDelay;
     }

@@ -31,21 +31,20 @@
 #include "DShowUtil.h"
 #include "resource.h"
 
-#ifdef _WIN32
-#include <Windows.h>
-#include <Commctrl.h>
-#endif
-
-
 #pragma warning(push)
 #pragma warning(disable : 4244)
 extern "C"
 {
 #define __STDC_CONSTANT_MACROS
-#include "libavformat/avformat.h"
-#include "libavutil/intreadwrite.h"
-#include "libbluray/bluray.h"
+#include <libavformat/avformat.h>
+#include <libavutil/intreadwrite.h>
+#include <libbluray/bluray.h>
 }
 #pragma warning(pop)
+
+#ifdef _WIN32
+#include <Commctrl.h>
+#include <Windows.h>
+#endif
 
 

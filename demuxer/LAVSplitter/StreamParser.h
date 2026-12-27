@@ -47,10 +47,10 @@ class CStreamParser
     HRESULT Queue(Packet *pPacket) const;
 
   private:
-    CLAVOutputPin *const m_pPin = nullptr;
+    CLAVOutputPin *const m_pPin{ nullptr };
     std::string m_strContainer;
 
-    GUID m_gSubtype = GUID_NULL;
+    GUID m_gSubtype{ GUID_NULL };
 
     Packet *m_pPacketBuffer{ nullptr };
 

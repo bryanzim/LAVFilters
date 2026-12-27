@@ -33,13 +33,12 @@
 #include "subtitles/LAVVideoSubtitleInputPin.h"
 #include "SynchronizedQueue.h"
 
-#include <array>
-
-
 extern "C"
 {
-#include "libavutil/mastering_display_metadata.h"
+#include <libavutil/mastering_display_metadata.h>
 };
+
+#include <array>
 
 #define LAVC_VIDEO_REGISTRY_KEY L"Software\\LAV\\Video"
 #define LAVC_VIDEO_REGISTRY_KEY_FORMATS L"Software\\LAV\\Video\\Formats"
@@ -228,14 +227,14 @@ class __declspec(uuid("EE30215D-164F-4A92-A4EB-9D4C13390F9F")) CLAVVideo
 
     // IPropertyBag
     STDMETHODIMP Read(LPCOLESTR pszPropName, VARIANT *pVar, IErrorLog *pErrorLog);
-    STDMETHODIMP Write(LPCOLESTR pszPropName, VARIANT *pVar) { return E_NOTIMPL; }
+    STDMETHODIMP Write([[maybe_unused]] LPCOLESTR pszPropName, [[maybe_unused]] VARIANT *pVar) { return E_NOTIMPL; }
 
   public:
     // Pin Configuration
-    const static AMOVIESETUP_MEDIATYPE sudPinTypesIn[];
-    const static UINT sudPinTypesInCount;
-    const static AMOVIESETUP_MEDIATYPE sudPinTypesOut[];
-    const static UINT sudPinTypesOutCount;
+    static const AMOVIESETUP_MEDIATYPE sudPinTypesIn[];
+    static const UINT sudPinTypesInCount;
+    static const AMOVIESETUP_MEDIATYPE sudPinTypesOut[];
+    static const UINT sudPinTypesOutCount;
 
   private:
     HRESULT LoadDefaults();
@@ -287,7 +286,7 @@ class __declspec(uuid("EE30215D-164F-4A92-A4EB-9D4C13390F9F")) CLAVVideo
 
     REFERENCE_TIME m_rtPrevStart{ 0 };
     REFERENCE_TIME m_rtPrevStop{ 0 };
-    REFERENCE_TIME m_rtAvgTimePerFrame = AV_NOPTS_VALUE;
+    REFERENCE_TIME m_rtAvgTimePerFrame{ AV_NOPTS_VALUE };
 
     BOOL m_bForceInputAR{ FALSE };
     BOOL m_bSendMediaType{ FALSE };
@@ -320,7 +319,7 @@ class __declspec(uuid("EE30215D-164F-4A92-A4EB-9D4C13390F9F")) CLAVVideo
     AVFilterContext *m_pFilterBufferSink{ nullptr };
 
     BOOL m_bDeintFieldRate{ FALSE };
-    LAVPixelFormat m_filterPixFmt = LAVPixFmt_None;
+    LAVPixelFormat m_filterPixFmt{ LAVPixFmt_None };
     int m_filterBpp{ 0 };
     int m_filterWidth{ 0 };
     int m_filterHeight{ 0 };
@@ -343,7 +342,7 @@ class __declspec(uuid("EE30215D-164F-4A92-A4EB-9D4C13390F9F")) CLAVVideo
 
     LAVFrame *m_pLastSequenceFrame{ nullptr };
 
-    AM_SimpleRateChange m_DVDRate = AM_SimpleRateChange{AV_NOPTS_VALUE, 10000};
+    AM_SimpleRateChange m_DVDRate{ AM_SimpleRateChange{AV_NOPTS_VALUE, 10000} };
 
     BOOL m_bRuntimeConfig{ FALSE };
     struct VideoSettings
@@ -375,7 +374,7 @@ class __declspec(uuid("EE30215D-164F-4A92-A4EB-9D4C13390F9F")) CLAVVideo
         BOOL bCCOutputPinEnabled{ FALSE };
     } m_settings;
 
-    DWORD m_dwGPUDeviceIndex = DWORD_MAX;
+    DWORD m_dwGPUDeviceIndex{ DWORD_MAX };
 
     CBaseTrayIcon *m_pTrayIcon{ nullptr };
 

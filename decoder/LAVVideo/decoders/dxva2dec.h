@@ -18,26 +18,28 @@
  */
 
 #pragma once
-#include "DecBase.h"
 #include "avcodec.h"
-#include "libavcodec/dxva2.h"
+#include "DecBase.h"
+
+#include <libavcodec/dxva2.h>
+
 
 #define DXVA2_MAX_SURFACES 64
 #define DXVA2_QUEUE_SURFACES 4
 
-typedef HRESULT WINAPI pDirect3DCreate9Ex(UINT, IDirect3D9Ex **);
-typedef HRESULT WINAPI pCreateDeviceManager9(UINT *pResetToken, IDirect3DDeviceManager9 **);
+using pDirect3DCreate9Ex = HRESULT (WINAPI *)(UINT, IDirect3D9Ex **);
+using pCreateDeviceManager9 = HRESULT (WINAPI *)(UINT *pResetToken, IDirect3DDeviceManager9 **);
 
-typedef struct
+struct d3d_surface_t
 {
-    int index;
-    bool used;
+    int index{};
+    bool used{};
     // Set by ColorFill until the surface is selected for a real decode. Prevents
     // LockRect of the NVIDIA pink/black fill on the first decoder rebuild (file 1→2).
-    bool colorFill;
+    bool colorFill{};
     LPDIRECT3DSURFACE9 d3d;
-    uint64_t age;
-} d3d_surface_t;
+    std::uint64_t age{};
+};
 
 class CDXVA2SurfaceAllocator;
 
@@ -117,7 +119,7 @@ class CDecDXVA2 : public CDecAvcodec
 
     static enum AVPixelFormat get_dxva2_format(struct AVCodecContext *s, const enum AVPixelFormat *pix_fmts);
     static int get_dxva2_buffer(struct AVCodecContext *c, AVFrame *pic, int flags);
-    static void free_dxva2_buffer(void *opaque, uint8_t *data);
+    static void free_dxva2_buffer(void *opaque, std::uint8_t *data);
 
     STDMETHODIMP FlushDisplayQueue(BOOL bDeliver);
     STDMETHODIMP FlushFromAllocator();
@@ -128,52 +130,52 @@ class CDecDXVA2 : public CDecAvcodec
 
   private:
     friend class CDXVA2SurfaceAllocator;
-    BOOL m_bNative = FALSE;
-    BOOL m_bDirect = FALSE;
-    CDXVA2SurfaceAllocator *m_pDXVA2Allocator = nullptr;
+    BOOL m_bNative{ FALSE };
+    BOOL m_bDirect{ FALSE };
+    CDXVA2SurfaceAllocator * m_pDXVA2Allocator{ nullptr };
 
     struct
     {
         HMODULE d3dlib;
-        pDirect3DCreate9Ex *direct3DCreate9Ex;
+        pDirect3DCreate9Ex direct3DCreate9Ex;
 
         HMODULE dxva2lib;
-        pCreateDeviceManager9 *createDeviceManager;
+        pCreateDeviceManager9 createDeviceManager;
     } dx;
 
-    IDirect3D9 *m_pD3D = nullptr;
-    IDirect3DDevice9 *m_pD3DDev = nullptr;
-    IDirect3DDeviceManager9 *m_pD3DDevMngr = nullptr;
-    UINT m_pD3DResetToken = 0;
-    HANDLE m_hDevice = INVALID_HANDLE_VALUE;
+    IDirect3D9 * m_pD3D{ nullptr };
+    IDirect3DDevice9 * m_pD3DDev{ nullptr };
+    IDirect3DDeviceManager9 * m_pD3DDevMngr{ nullptr };
+    UINT m_pD3DResetToken{ 0U };
+    HANDLE m_hDevice{ INVALID_HANDLE_VALUE };
 
-    IDirectXVideoDecoderService *m_pDXVADecoderService = nullptr;
-    IDirectXVideoDecoder *m_pDecoder = nullptr;
+    IDirectXVideoDecoderService * m_pDXVADecoderService{ nullptr };
+    IDirectXVideoDecoder * m_pDecoder{ nullptr };
     DXVA2_ConfigPictureDecode m_DXVAVideoDecoderConfig;
 
-    int m_NumSurfaces = 0;
+    int m_NumSurfaces{ 0 };
     d3d_surface_t m_pSurfaces[DXVA2_MAX_SURFACES];
-    uint64_t m_CurrentSurfaceAge = 1;
+    std::uint64_t m_CurrentSurfaceAge{ 1U };
 
     LPDIRECT3DSURFACE9 m_pRawSurface[DXVA2_MAX_SURFACES];
 
-    BOOL m_bFailHWDecode = FALSE;
+    BOOL m_bFailHWDecode{ FALSE };
     // AMD H.264 copy-back: recreate after seek on the next Decode, not inside
     // Flush under the receive lock (CreateDXVA2Decoder + LockDevice can hang madVR seeks).
     BOOL m_bPendingCopyBackDecoderRecreate{ FALSE };
 
     LAVFrame *m_FrameQueue[DXVA2_QUEUE_SURFACES];
-    int m_FrameQueuePosition = 0;
+    int m_FrameQueuePosition{ 0 };
 
-    AVPixelFormat m_DecoderPixelFormat = AV_PIX_FMT_NONE;
-    DWORD m_dwSurfaceWidth = 0;
-    DWORD m_dwSurfaceHeight = 0;
-    D3DFORMAT m_eSurfaceFormat = D3DFMT_UNKNOWN;
-    DWORD m_dwVendorId = 0;
-    DWORD m_dwDeviceId = 0;
-    char m_cDeviceName[512] = {0};
-    GUID m_guidDecoderDevice = GUID_NULL;
-    int m_DisplayDelay = DXVA2_QUEUE_SURFACES;
+    AVPixelFormat m_DecoderPixelFormat{ AV_PIX_FMT_NONE };
+    DWORD m_dwSurfaceWidth{ 0U };
+    DWORD m_dwSurfaceHeight{ 0U };
+    D3DFORMAT m_eSurfaceFormat{ D3DFMT_UNKNOWN };
+    DWORD m_dwVendorId{ 0U };
+    DWORD m_dwDeviceId{ 0U };
+    char m_cDeviceName[512U]{0};
+    GUID m_guidDecoderDevice{ GUID_NULL };
+    int m_DisplayDelay{ DXVA2_QUEUE_SURFACES };
 
     CMediaType m_MediaType;
 };

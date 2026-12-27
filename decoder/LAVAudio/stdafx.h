@@ -31,25 +31,24 @@
 #include "DShowUtil.h"
 #include "growarray.h"
 
-#ifdef _WIN32
-#include <Windows.h>
-#include <atlbase.h>
-#include <atlconv.h>
-#include <Commctrl.h>
-#endif
-
-
 #pragma warning(push)
 #pragma warning(disable : 4244)
 extern "C"
 {
 #define __STDC_CONSTANT_MACROS
-#include "libavcodec/avcodec.h"
-#include "libavformat/avformat.h"
-#include "libavutil/intreadwrite.h"
-#include "libavutil/opt.h"
-#include "libswresample/swresample.h"
+#include <libavcodec/avcodec.h>
+#include <libavformat/avformat.h>
+#include <libavutil/intreadwrite.h>
+#include <libavutil/opt.h>
+#include <libswresample/swresample.h>
 }
 #pragma warning(pop)
+
+#ifdef _WIN32
+#include <atlbase.h>
+#include <atlconv.h>
+#include <Commctrl.h>
+#include <Windows.h>
+#endif
 
 

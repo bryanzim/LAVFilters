@@ -26,20 +26,19 @@
 #include "H264Nalu.h"
 #include "OutputPin.h"
 
-#include <cstddef>
-#include <cstdint>
-#include <cstring>
-
-
 #pragma warning(push)
 #pragma warning(disable : 4101)
 #pragma warning(disable : 5033)
 extern "C"
 {
 #define AVCODEC_X86_MATHOPS_H
-#include "libavcodec/get_bits.h"
+#include <libavcodec/get_bits.h>
 }
 #pragma warning(pop)
+
+#include <cstddef>
+#include <cstdint>
+#include <cstring>
 
 #define AAC_ADTS_HEADER_SIZE 7
 
@@ -76,7 +75,7 @@ HRESULT CStreamParser::Parse(const GUID &gSubtype, Packet *pPacket)
         Queue(pPacket);
     }
     else if ((m_gSubtype == MEDIASUBTYPE_AVC1) &&
-             (m_strContainer == "mpegts" || pPacket->dwFlags & LAV_PACKET_H264_ANNEXB))
+             ((m_strContainer == "mpegts") || pPacket->dwFlags & LAV_PACKET_H264_ANNEXB))
     {
         ParseH264AnnexB(pPacket);
     }
@@ -106,7 +105,7 @@ HRESULT CStreamParser::Parse(const GUID &gSubtype, Packet *pPacket)
     {
         ParseMOVText(pPacket);
     }
-    else if ((m_gSubtype == MEDIASUBTYPE_AAC) && (m_strContainer != "matroska" && m_strContainer != "mp4"))
+    else if ((m_gSubtype == MEDIASUBTYPE_AAC) && ((m_strContainer != "matroska") && (m_strContainer != "mp4")))
     {
         ParseAAC(pPacket);
     }
@@ -169,11 +168,11 @@ static Packet *InitPacket(Packet *pSource)
 
 static BYTE H264NaluType(const Packet *pPacket)
 {
-    BYTE const *pData = pPacket->GetData();
+    const BYTE *pData{ pPacket->GetData() };
     if ((pData == nullptr) || (pPacket->GetDataSize() < 5)) {
         return 0;
     }
-    return pData[4] & 0x1f;
+    return pData[4U] & 0x1f;
 }
 
 static bool H264NaluIsVcl(BYTE naluType)
@@ -185,18 +184,22 @@ static bool H264NaluIsVcl(BYTE naluType)
 // when the top bit of the first slice-header byte is set.
 static bool H264NaluStartsPicture(const Packet *pPacket)
 {
-    BYTE const *pData = pPacket->GetData();
+    const BYTE *pData{ pPacket->GetData() };
     if ((pData == nullptr) || (pPacket->GetDataSize() < 6) || !H264NaluIsVcl(H264NaluType(pPacket))) {
         return false;
     }
-    return (pData[5] & 0x80) != 0;
+    return (pData[5U] & 0x80) != 0;
 }
 
 #define MOVE_TO_H264_START_CODE(b, e)                                                                  \
     while ((b <= e - 4) && (!((*reinterpret_cast<DWORD *>(b) == 0x01000000) || ((*reinterpret_cast<DWORD *>(b) & 0x00FFFFFF) == 0x00010000)))) \
-        b++;                                                                                           \
-    if ((b <= e - 4) && (*reinterpret_cast<DWORD *>(b) == 0x01000000))                                                     \
-        ++b;
+    {                                                                                                  \
+        ++b;                                                                                           \
+    }                                                                                                  \
+    if ((b <= e - 4) && (*reinterpret_cast<DWORD *>(b) == 0x01000000))                                 \
+    {                                                                                                  \
+        ++b;                                                                                           \
+    }
 
 HRESULT CStreamParser::ParseH264AnnexB(Packet *pPacket)
 {
@@ -207,14 +210,14 @@ HRESULT CStreamParser::ParseH264AnnexB(Packet *pPacket)
 
     m_pPacketBuffer->Append(pPacket);
 
-    BYTE *start = m_pPacketBuffer->GetData();
-    BYTE *end = start + m_pPacketBuffer->GetDataSize();
+    BYTE * start{ m_pPacketBuffer->GetData() };
+    BYTE * end{ start + m_pPacketBuffer->GetDataSize() };
 
     MOVE_TO_H264_START_CODE(start, end);
 
     while (start <= end - 4)
     {
-        BYTE *next = start + 1;
+        BYTE * next{ start + 1 };
 
         MOVE_TO_H264_START_CODE(next, end);
 
@@ -224,7 +227,7 @@ HRESULT CStreamParser::ParseH264AnnexB(Packet *pPacket)
             break;
         }
 
-        std::size_t const size = next - start;
+        const std::size_t size{ static_cast<std::size_t>(next - start) };
 
         CH264Nalu Nalu;
         Nalu.SetBuffer(start, static_cast<int>(size), 0);
@@ -233,7 +236,7 @@ HRESULT CStreamParser::ParseH264AnnexB(Packet *pPacket)
 
         while (Nalu.ReadNext())
         {
-            Packet *p3 = new Packet();
+            Packet * p3{ new Packet() };
             p3->SetDataSize(static_cast<int>(Nalu.GetDataLength()) + 4);
 
             // Write size of the NALU (Big Endian)
@@ -310,14 +313,15 @@ HRESULT CStreamParser::ParseH264AnnexB(Packet *pPacket)
     {
         pPacket = nullptr;
 
-        REFERENCE_TIME rtStart = Packet::INVALID_TIME, rtStop = rtStart = Packet::INVALID_TIME;
+        REFERENCE_TIME rtStart{ Packet::INVALID_TIME };
+        REFERENCE_TIME rtStop{ Packet::INVALID_TIME };
         bool seenVcl{ false };
 
         std::deque<Packet *>::iterator it;
         for (it = m_queue.GetQueue()->begin(); it != m_queue.GetQueue()->end(); ++it)
         {
-            Packet *p = *it;
-            bool const vcl = H264NaluIsVcl(H264NaluType(p));
+            Packet * p{ *it };
+            const bool vcl{ H264NaluIsVcl(H264NaluType(p)) };
 
             // The first NAL belongs to the access unit being built.
             // An AUD there means later pictures are delimited the same way,
@@ -331,7 +335,7 @@ HRESULT CStreamParser::ParseH264AnnexB(Packet *pPacket)
                 continue;
             }
 
-            bool const aud = H264NaluType(p) == 0x09;
+            const bool aud{ H264NaluType(p) == 0x09 };
             if (aud)
             {
                 m_bHasAccessUnitDelimiters = true;
@@ -340,8 +344,8 @@ HRESULT CStreamParser::ParseH264AnnexB(Packet *pPacket)
             // Without delimiters or a timestamp, the next picture's first
             // slice is the boundary. Holding every NAL until one of those
             // shows up keeps the renderer paused forever.
-            bool const newPicture = !m_bHasAccessUnitDelimiters && seenVcl && H264NaluStartsPicture(p);
-            if (aud || (!m_bHasAccessUnitDelimiters && p->rtStart != Packet::INVALID_TIME) || newPicture)
+            const bool newPicture{ !m_bHasAccessUnitDelimiters && seenVcl && H264NaluStartsPicture(p) };
+            if (aud || (!m_bHasAccessUnitDelimiters && (p->rtStart != Packet::INVALID_TIME)) || newPicture)
             {
                 pPacket = p;
                 if ((p->rtStart == Packet::INVALID_TIME) && (rtStart != Packet::INVALID_TIME))
@@ -365,7 +369,7 @@ HRESULT CStreamParser::ParseH264AnnexB(Packet *pPacket)
 
         if (pPacket)
         {
-            Packet *p = m_queue.Get();
+            Packet * p{ m_queue.Get() };
             Packet *p2{ nullptr };
             while ((p2 = m_queue.Get()) != pPacket)
             {
@@ -388,12 +392,12 @@ HRESULT CStreamParser::DeliverQueuedH264()
         return S_OK;
     }
 
-    Packet *p = m_queue.Get();
+    Packet * p{ m_queue.Get() };
     if (p == nullptr) { return S_OK; }
 
     for (;;)
     {
-        Packet *p2 = m_queue.Get();
+        Packet * p2{ m_queue.Get() };
         if (p2 == nullptr) {
             break;
         }
@@ -405,12 +409,12 @@ HRESULT CStreamParser::DeliverQueuedH264()
 
 HRESULT CStreamParser::ParsePGS(Packet *pPacket)
 {
-    const std::uint8_t *buf = pPacket->GetData();
-    const std::size_t buf_size = pPacket->GetDataSize();
+    const std::uint8_t * buf{ pPacket->GetData() };
+    const std::size_t buf_size{ static_cast<std::size_t>(pPacket->GetDataSize()) };
 
-    const std::uint8_t *buf_end = buf + buf_size;
-    std::uint8_t segment_type;
-    std::size_t segment_length;
+    const std::uint8_t * buf_end{ buf + buf_size };
+    std::uint8_t segment_type{};
+    std::size_t segment_length{};
 
     if (buf_size < 3)
     {
@@ -426,8 +430,8 @@ HRESULT CStreamParser::ParsePGS(Packet *pPacket)
 
     while ((buf + 3) <= buf_end)
     {
-        const std::uint8_t *segment_start = buf;
-        const std::size_t segment_buf_len = buf_end - buf;
+        const std::uint8_t * segment_start{ buf };
+        const std::size_t segment_buf_len{ static_cast<std::size_t>(buf_end - buf) };
         segment_type = AV_RB8(buf);
         segment_length = AV_RB16(buf + 1);
 
@@ -454,7 +458,7 @@ HRESULT CStreamParser::ParsePGS(Packet *pPacket)
             // 2 bytes id
             // 1 byte composition state (0x00 = normal, 0x40 = ACQU_POINT (?), 0x80 = epoch start (new frame), 0xC0 =
             // epoch continue) 2 unknown bytes 1 byte object number
-            std::uint8_t const objectNumber = buf[10U];
+            const std::uint8_t objectNumber{ buf[10U] };
             // 2 bytes object ref id
             if (objectNumber == 0)
             {
@@ -464,7 +468,7 @@ HRESULT CStreamParser::ParsePGS(Packet *pPacket)
             {
                 // 1 byte window_id
                 // 1 byte object_cropped_flag: 0x80, forced_on_flag = 0x040, 6bit reserved
-                std::uint8_t const forced_flag = buf[14U];
+                const std::uint8_t forced_flag{ buf[14U] };
                 m_bPGSDropState = !(forced_flag & 0x40);
                 // 2 bytes x
                 // 2 bytes y
@@ -503,11 +507,11 @@ done:
 
 HRESULT CStreamParser::ParseMOVText(Packet *pPacket)
 {
-    std::size_t const avail = pPacket->GetDataSize();
-    BYTE *ptr = pPacket->GetData();
+    const std::size_t avail{ static_cast<std::size_t>(pPacket->GetDataSize()) };
+    BYTE * ptr{ pPacket->GetData() };
     if (avail > 2)
     {
-        unsigned const size = (ptr[0U] << 8) | ptr[1U];
+        const unsigned size{ static_cast<unsigned>((ptr[0U] << 8) | ptr[1U]) };
         if (size <= avail - 2)
         {
             if (pPacket->RemoveHead(2) < 0)
@@ -530,7 +534,7 @@ HRESULT CStreamParser::ParseAAC(Packet *pPacket)
         return Queue(pPacket);
     }
 
-    BYTE *pData = pPacket->GetData();
+    BYTE * pData{ pPacket->GetData() };
 
     GetBitContext gb;
     init_get_bits(&gb, pData, AAC_ADTS_HEADER_SIZE * 8);
@@ -539,8 +543,8 @@ HRESULT CStreamParser::ParseAAC(Packet *pPacket)
     {
         skip_bits1(&gb);              /* id */
         skip_bits(&gb, 2);            /* layer */
-        int const crc_abs = get_bits1(&gb); /* protection_absent */
-        int const header = AAC_ADTS_HEADER_SIZE + 2 * !crc_abs;
+        const int crc_abs{ static_cast<int>(get_bits1(&gb)) }; /* protection_absent */
+        const int header{ AAC_ADTS_HEADER_SIZE + 2 * !crc_abs };
 
         if ((pPacket->GetDataSize() < header) || (pPacket->RemoveHead(header) < 0))
         {
@@ -558,10 +562,10 @@ static const char *read_srt_ts(const char *buf, int *ts_start, int *ts_end, int 
     for (i = 0; i < 2; ++i)
     {
         /* try to read timestamps in either the first or second line */
-        int const c = ::sscanf_s(buf,
+        const int c{ ::sscanf_s(buf,
                          "%d:%2d:%2d%*1[,.]%3d --> %d:%2d:%2d%*1[,.]%3d"
                          "%*[ ]X1:%u X2:%u Y1:%u Y2:%u",
-                         &hs, &ms, &ss, ts_start, &he, &me, &se, ts_end, x1, x2, y1, y2);
+                         &hs, &ms, &ss, ts_start, &he, &me, &se, ts_end, x1, x2, y1, y2) };
         buf += std::strcspn(buf, "\n") + 1;
         if (c >= 8)
         {
@@ -575,10 +579,10 @@ static const char *read_srt_ts(const char *buf, int *ts_start, int *ts_end, int 
 
 HRESULT CStreamParser::ParseSRT(Packet *pPacket)
 {
-    int ts_start, ts_end, x1 = -1, y1 = -1, x2 = -1, y2 = -1;
+    int ts_start, ts_end, x1{ -1 }, y1{ -1 }, x2{ -1 }, y2{ -1 };
 
-    const char *ptr = reinterpret_cast<const char *>(pPacket->GetData());
-    const char *end = ptr + pPacket->GetDataSize();
+    const char * ptr{ reinterpret_cast<const char *>(pPacket->GetData()) };
+    const char * end{ ptr + pPacket->GetDataSize() };
 
     if (pPacket->GetDataSize() == 0) {
         return S_FALSE;
@@ -590,7 +594,7 @@ HRESULT CStreamParser::ParseSRT(Packet *pPacket)
         ptr = read_srt_ts(ptr, &ts_start, &ts_end, &x1, &y1, &x2, &y2);
         if (ptr)
         {
-            const char *linestart = ptr;
+            const char * linestart{ ptr };
             while (end > ptr)
             {
                 if ((*ptr != ' ') && (*ptr != '\n') && (*ptr != '\r'))
@@ -604,9 +608,9 @@ HRESULT CStreamParser::ParseSRT(Packet *pPacket)
                     }
                 }
             }
-            std::size_t const size = ptr - linestart;
+            const std::size_t size{ static_cast<std::size_t>(ptr - linestart) };
 
-            Packet *p = new Packet();
+            Packet * p{ new Packet() };
             p->pmt = pPacket->pmt;
             pPacket->pmt = nullptr;
             p->bDiscontinuity = pPacket->bDiscontinuity;
@@ -625,22 +629,23 @@ HRESULT CStreamParser::ParseSRT(Packet *pPacket)
 
 HRESULT CStreamParser::ParsePlanarPCM(Packet *pPacket)
 {
-    CMediaType const mt = m_pPin->GetActiveMediaType();
+    const CMediaType mt{ m_pPin->GetActiveMediaType() };
 
-    WORD nChannels = 0, nBPS = 0, nBlockAlign = 0;
+    WORD nChannels{ 0U };
+    WORD nBPS{ 0U };
+    WORD nBlockAlign{ 0U };
     audioFormatTypeHandler(mt.Format(), mt.FormatType(), nullptr, &nChannels, &nBPS, &nBlockAlign, nullptr, nullptr);
 
     // Mono needs no special handling
     if (nChannels == 1) { return Queue(pPacket); }
-
-    Packet *out = new Packet();
+    Packet * out{ new Packet() };
     out->CopyProperties(pPacket);
     out->SetDataSize(pPacket->GetDataSize());
 
-    int const nBytesPerChannel = nBPS / 8;
-    int const nAudioBlocks = pPacket->GetDataSize() / nChannels;
-    BYTE *out_data = out->GetData();
-    const BYTE *in_data = pPacket->GetData();
+    const int nBytesPerChannel{ nBPS / 8 };
+    const int nAudioBlocks{ pPacket->GetDataSize() / nChannels };
+    BYTE * out_data{ out->GetData() };
+    const BYTE * in_data{ pPacket->GetData() };
 
     for (int i{ 0 }; i < nAudioBlocks; i += nBytesPerChannel)
     {

@@ -35,6 +35,7 @@
 #include <array>
 #include <cstring>
 
+
 #define WAVE_FORMAT_DOLBY_AC3 0x2000
 // {00002000-0000-0010-8000-00aa00389b71}
 DEFINE_GUID(MEDIASUBTYPE_WAVE_DOLBY_AC3, WAVE_FORMAT_DOLBY_AC3, 0x0000, 0x0010, 0x80, 0x00, 0x00, 0xaa, 0x00, 0x38,
@@ -386,7 +387,7 @@ DEFINE_GUID(MEDIASUBTYPE_Vorbis, 0xcddca2d5, 0x6d75, 0x4f98, 0x84, 0x0e, 0x73, 0
 // 6bddfa7e-9f22-46a9-ab5e-884eff294d9f
 DEFINE_GUID(FORMAT_VorbisFormat, 0x6bddfa7e, 0x9f22, 0x46a9, 0xab, 0x5e, 0x88, 0x4e, 0xff, 0x29, 0x4d, 0x9f);
 
-typedef struct tagVORBISFORMAT
+struct VORBISFORMAT
 {
     WORD nChannels{ 0U };
     DWORD nSamplesPerSec{ 0U };
@@ -394,7 +395,9 @@ typedef struct tagVORBISFORMAT
     DWORD nAvgBitsPerSec{ 0U };
     DWORD nMaxBitsPerSec{ 0U };
     float fQuality{ 0.0 };
-} VORBISFORMAT, *PVORBISFORMAT, FAR *LPVORBISFORMAT;
+};
+using PVORBISFORMAT = VORBISFORMAT *;
+using LPVORBISFORMAT = VORBISFORMAT *;
 
 // {8D2FD10B-5841-4a6b-8905-588FEC1ADED9}
 DEFINE_GUID(MEDIASUBTYPE_Vorbis2, 0x8d2fd10b, 0x5841, 0x4a6b, 0x89, 0x5, 0x58, 0x8f, 0xec, 0x1a, 0xde, 0xd9);
@@ -402,13 +405,15 @@ DEFINE_GUID(MEDIASUBTYPE_Vorbis2, 0x8d2fd10b, 0x5841, 0x4a6b, 0x89, 0x5, 0x58, 0
 // {B36E107F-A938-4387-93C7-55E966757473}
 DEFINE_GUID(FORMAT_VorbisFormat2, 0xb36e107f, 0xa938, 0x4387, 0x93, 0xc7, 0x55, 0xe9, 0x66, 0x75, 0x74, 0x73);
 
-typedef struct tagVORBISFORMAT2
+struct VORBISFORMAT2
 {
     DWORD Channels{ 0U };
     DWORD SamplesPerSec{ 0U };
     DWORD BitsPerSample{ 0U };
     std::array<DWORD, 3U> HeaderSize{}; // 0: Identification, 1: Comment, 2: Setup
-} VORBISFORMAT2, *PVORBISFORMAT2, FAR *LPVORBISFORMAT2;
+};
+using PVORBISFORMAT2 = VORBISFORMAT2 *;
+using LPVORBISFORMAT2 = VORBISFORMAT2 *;
 
 //
 // Matroska

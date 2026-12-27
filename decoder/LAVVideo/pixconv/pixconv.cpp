@@ -45,21 +45,21 @@ alignas(16) std::array<std::array<const std::uint16_t, 8U>, 8U> dither_8x8_256{{
 
 DECLARE_CONV_FUNC_IMPL(plane_copy)
 {
-    LAVOutPixFmtDesc const desc = lav_pixfmt_desc[outputFormat];
+    const LAVOutPixFmtDesc desc{ lav_pixfmt_desc[outputFormat] };
 
-    const int widthBytes = width * desc.codedbytes;
-    const int planes = max(desc.planes, 1);
+    const int widthBytes{ width * desc.codedbytes };
+    const int planes{ max(desc.planes, 1) };
 
     std::ptrdiff_t line, plane;
 
     for (plane = 0; plane < planes; ++plane)
     {
-        const int planeWidth = widthBytes / desc.planeWidth[plane];
-        const int planeHeight = height / desc.planeHeight[plane];
-        const std::ptrdiff_t srcPlaneStride = srcStride[plane];
-        const std::ptrdiff_t dstPlaneStride = dstStride[plane];
-        const std::uint8_t *const srcBuf = src[plane];
-        std::uint8_t *const dstBuf = dst[plane];
+        const int planeWidth{ widthBytes / desc.planeWidth[plane] };
+        const int planeHeight{ height / desc.planeHeight[plane] };
+        const std::ptrdiff_t srcPlaneStride{ srcStride[plane] };
+        const std::ptrdiff_t dstPlaneStride{ dstStride[plane] };
+        const std::uint8_t *const srcBuf{ src[plane] };
+        std::uint8_t *const dstBuf{ dst[plane] };
 
         for (line = 0; line < planeHeight; ++line)
         {
@@ -72,21 +72,21 @@ DECLARE_CONV_FUNC_IMPL(plane_copy)
 
 DECLARE_CONV_FUNC_IMPL(plane_copy_sse2)
 {
-    LAVOutPixFmtDesc const desc = lav_pixfmt_desc[outputFormat];
+    const LAVOutPixFmtDesc desc{ lav_pixfmt_desc[outputFormat] };
 
-    const int widthBytes = width * desc.codedbytes;
-    const int planes = max(desc.planes, 1);
+    const int widthBytes{ width * desc.codedbytes };
+    const int planes{ max(desc.planes, 1) };
 
     std::ptrdiff_t line, plane;
 
     for (plane = 0; plane < planes; ++plane)
     {
-        const int planeWidth = widthBytes / desc.planeWidth[plane];
-        const int planeHeight = height / desc.planeHeight[plane];
-        const std::ptrdiff_t srcPlaneStride = srcStride[plane];
-        const std::ptrdiff_t dstPlaneStride = dstStride[plane];
-        const std::uint8_t *const srcBuf = src[plane];
-        std::uint8_t *const dstBuf = dst[plane];
+        const int planeWidth{ widthBytes / desc.planeWidth[plane] };
+        const int planeHeight{ height / desc.planeHeight[plane] };
+        const std::ptrdiff_t srcPlaneStride{ srcStride[plane] };
+        const std::ptrdiff_t dstPlaneStride{ dstStride[plane] };
+        const std::uint8_t *const srcBuf{ src[plane] };
+        std::uint8_t *const dstBuf{ dst[plane] };
 
         if (((dstPlaneStride % 16) == 0) && ((reinterpret_cast<std::intptr_t>(dstBuf) % 16u) == 0))
         {

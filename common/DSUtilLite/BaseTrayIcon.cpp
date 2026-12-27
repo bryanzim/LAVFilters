@@ -24,15 +24,14 @@
 #include "BaseDSPropPage.h"
 #include "DShowUtil.h"
 
-#include <array>
-#include <cstring>
-#include <ctime>
-
-
 #ifdef _WIN32
 #include <process.h>
 #include <Shlwapi.h>
 #endif
+
+#include <array>
+#include <cstring>
+#include <ctime>
 
 
 #define TRAYICON 0x1f0
@@ -43,13 +42,13 @@
 #define PROP_WIDTH_OFFSET 400
 #define PROP_HEIGHT_OFFSET 250
 
-static const WCHAR *noTrayProcesses[] = {L"dllhost.exe", L"explorer.exe", L"ReClockHelper.dll"};
+static const WCHAR *noTrayProcesses[]{ L"dllhost.exe", L"explorer.exe", L"ReClockHelper.dll"};
 
 BOOL CBaseTrayIcon::ProcessBlackList()
 {
     std::array<WCHAR, 1024U> fileName{};
     GetModuleFileName(nullptr, fileName.data(), 1024);
-    WCHAR *processName = PathFindFileName(fileName.data());
+    WCHAR * processName{ PathFindFileName(fileName.data()) };
 
     for (int i{ 0 }; i < countof(noTrayProcesses); ++i)
     {
@@ -83,23 +82,23 @@ CBaseTrayIcon::~CBaseTrayIcon(void)
 
 HRESULT CBaseTrayIcon::StartMessageThread()
 {
-    m_hThread = (HANDLE)_beginthreadex(nullptr,           /* Security */
+    m_hThread = reinterpret_cast<HANDLE>(_beginthreadex(nullptr,           /* Security */
                                        0,                 /* Stack Size */
                                        InitialThreadProc, /* Thread process */
-                                       (LPVOID)this,      /* Arguments */
+                                       static_cast<LPVOID>(this), /* Arguments */
                                        0,                 /* 0 = Start Immediately */
                                        nullptr            /* Thread Address */
-    );
+    ));
     m_evSetupFinished.Wait();
     return S_OK;
 }
 
 unsigned int WINAPI CBaseTrayIcon::InitialThreadProc(LPVOID pv)
 {
-    HRESULT const hrCo = CoInitialize(nullptr);
+    const HRESULT hrCo{ CoInitialize(nullptr) };
 
-    CBaseTrayIcon *pTrayIcon = reinterpret_cast<CBaseTrayIcon *>(pv);
-    unsigned int const ret = pTrayIcon->TrayMessageThread();
+    CBaseTrayIcon * pTrayIcon{ reinterpret_cast<CBaseTrayIcon *>(pv) };
+    const unsigned int ret{ pTrayIcon->TrayMessageThread() };
 
     if (SUCCEEDED(hrCo)) {
         CoUninitialize();
@@ -162,12 +161,12 @@ HRESULT CBaseTrayIcon::RegisterWindowClass()
 {
     ::swprintf_s(m_wszClassName.data(), m_wszClassName.size(),  L"LAVTrayIconClass%d", GetCurrentThreadId());
 
-    WNDCLASSEX wx = {};
+    WNDCLASSEX wx{};
     wx.cbSize = sizeof(WNDCLASSEX);
     wx.lpfnWndProc = WindowProc;
     wx.hInstance = g_hInst;
     wx.lpszClassName = m_wszClassName.data();
-    ATOM const wndClass = RegisterClassEx(&wx);
+    const ATOM wndClass{ RegisterClassEx(&wx) };
 
     return !wndClass ? E_FAIL : S_OK;
 }
@@ -187,7 +186,7 @@ HRESULT CBaseTrayIcon::CreateTrayIconData()
     m_NotifyIconData.hWnd = m_hWnd;
     m_NotifyIconData.uID = TRAYICON;
     m_NotifyIconData.uFlags = NIF_ICON | NIF_TIP | NIF_MESSAGE;
-    m_NotifyIconData.hIcon = (HICON)LoadImage(g_hInst, MAKEINTRESOURCE(m_resIcon), IMAGE_ICON, 16, 16, LR_DEFAULTCOLOR);
+    m_NotifyIconData.hIcon = reinterpret_cast<HICON>(LoadImage(g_hInst, MAKEINTRESOURCE(m_resIcon), IMAGE_ICON, 16, 16, LR_DEFAULTCOLOR));
     m_NotifyIconData.uCallbackMessage = MSG_TRAYICON;
     m_NotifyIconData.uVersion = NOTIFYICON_VERSION;
     ::wcscpy_s(m_NotifyIconData.szTip, m_wszName);
@@ -210,7 +209,7 @@ HRESULT CBaseTrayIcon::OpenPropPage()
 
 static BOOL CALLBACK enumWindowCallback(HWND hwnd, LPARAM lparam)
 {
-    HWND owner = (HWND)lparam;
+    HWND owner{ reinterpret_cast<HWND>(lparam) };
     if (owner == GetWindow(hwnd, GW_OWNER))
     {
         SetForegroundWindow(hwnd);
@@ -221,7 +220,7 @@ static BOOL CALLBACK enumWindowCallback(HWND hwnd, LPARAM lparam)
 
 LRESULT CALLBACK CBaseTrayIcon::WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
 {
-    CBaseTrayIcon *icon = reinterpret_cast<CBaseTrayIcon *>(GetWindowLongPtr(hwnd, GWLP_USERDATA));
+    CBaseTrayIcon * icon{ reinterpret_cast<CBaseTrayIcon *>(GetWindowLongPtr(hwnd, GWLP_USERDATA)) };
     switch (uMsg)
     {
     case WM_DESTROY:
@@ -230,7 +229,7 @@ LRESULT CALLBACK CBaseTrayIcon::WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, 
         break;
     case MSG_QUIT: DestroyWindow(hwnd); break;
     case MSG_TRAYICON: {
-        UINT const trayMsg = LOWORD(lParam);
+        const UINT trayMsg{ LOWORD(lParam) };
         if (icon)
         {
             switch (trayMsg)
@@ -242,7 +241,7 @@ LRESULT CALLBACK CBaseTrayIcon::WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, 
                 }
                 else
                 {
-                    EnumThreadWindows(GetCurrentThreadId(), enumWindowCallback, (LPARAM)icon->m_hWnd);
+                    EnumThreadWindows(GetCurrentThreadId(), enumWindowCallback, reinterpret_cast<LPARAM>(icon->m_hWnd));
                 }
                 break;
             case WM_RBUTTONUP:
@@ -251,13 +250,13 @@ LRESULT CALLBACK CBaseTrayIcon::WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, 
                 {
                     break;
                 }
-                HMENU hMenu = icon->GetPopupMenu();
+                HMENU hMenu{ icon->GetPopupMenu() };
                 if (hMenu)
                 {
                     POINT p;
                     GetCursorPos(&p);
                     SetForegroundWindow(hwnd);
-                    int const cmd = TrackPopupMenu(hMenu, TPM_RETURNCMD, p.x, p.y, 0, hwnd, nullptr);
+                    const int cmd{ TrackPopupMenu(hMenu, TPM_RETURNCMD, p.x, p.y, 0, hwnd, nullptr) };
                     PostMessage(hwnd, WM_NULL, 0, 0);
                     icon->ProcessMenuCommand(hMenu, cmd);
                     DestroyMenu(hMenu);

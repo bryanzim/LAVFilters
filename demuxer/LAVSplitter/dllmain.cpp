@@ -30,18 +30,18 @@
 #ifdef _WIN32
 #include <InitGuid.h>
 #endif
-#include "moreuuids.h"
 
 #include "IGraphRebuildDelegate.h"
 #include "ILAVDynamicAllocator.h"
 #include "IMediaSideDataFFmpeg.h"
 #include "LAVSplitter.h"
+#include "moreuuids.h"
 #include "registry.h"
-
 
 #ifdef _WIN32
 #include <qnetwork.h>
 #endif
+
 
 // Initialize the GUIDs
 
@@ -51,11 +51,11 @@ DEFINE_GUID(MEDIATYPE_LAVSplitter, 0x9c53931c, 0x7d5a, 0x4a75, 0xb2, 0x6f, 0x4e,
 
 // --- COM factory table and registration code --------------
 
-const AMOVIESETUP_MEDIATYPE sudMediaTypes[] = {
+const AMOVIESETUP_MEDIATYPE sudMediaTypes[]{ 
     {&MEDIATYPE_Stream, &MEDIASUBTYPE_NULL},
 };
 
-const AMOVIESETUP_PIN sudOutputPins[] = {{
+const AMOVIESETUP_PIN sudOutputPins[]{ {
                                              L"Output",   // pin name
                                              FALSE,       // is rendered?
                                              TRUE,        // is output?
@@ -78,14 +78,14 @@ const AMOVIESETUP_PIN sudOutputPins[] = {{
                                              &sudMediaTypes[0U] // list of registered media types
                                          }};
 
-const AMOVIESETUP_FILTER sudFilterReg = {&__uuidof(CLAVSplitter), // filter clsid
+const AMOVIESETUP_FILTER sudFilterReg{ &__uuidof(CLAVSplitter), // filter clsid
                                          L"LAV Splitter",         // filter name
                                          MERIT_PREFERRED + 4,     // merit
                                          2,                       // count of registered pins
                                          sudOutputPins,           // list of pins to register
                                          CLSID_LegacyAmFilterCategory};
 
-const AMOVIESETUP_FILTER sudFilterRegSource = {&__uuidof(CLAVSplitterSource), // filter clsid
+const AMOVIESETUP_FILTER sudFilterRegSource{ &__uuidof(CLAVSplitterSource), // filter clsid
                                                L"LAV Splitter Source",        // filter name
                                                MERIT_PREFERRED + 4,           // merit
                                                1,                             // count of registered pins
@@ -96,7 +96,7 @@ const AMOVIESETUP_FILTER sudFilterRegSource = {&__uuidof(CLAVSplitterSource), //
 
 // DirectShow base class COM factory requires this table,
 // declaring all the COM objects in this DLL
-CFactoryTemplate g_Templates[] = {
+CFactoryTemplate g_Templates[]{ 
     // one entry for each CoCreate-able object
     {sudFilterReg.strName, sudFilterReg.clsID, CreateInstance<CLAVSplitter>, nullptr, &sudFilterReg},
     {sudFilterRegSource.strName, sudFilterRegSource.clsID, CreateInstance<CLAVSplitterSource>, nullptr,
@@ -106,7 +106,7 @@ CFactoryTemplate g_Templates[] = {
      nullptr},
     {L"LAV Splitter Input Formats", &CLSID_LAVSplitterFormatsProp, CreateInstance<CLAVSplitterFormatsProp>, nullptr,
      nullptr}};
-int g_cTemplates = sizeof(g_Templates) / sizeof(g_Templates[0U]);
+int g_cTemplates{ sizeof(g_Templates) / sizeof(g_Templates[0U]) };
 
 // self-registration entrypoint
 STDAPI DllRegisterServer()
@@ -141,10 +141,10 @@ BOOL WINAPI DllMain(HANDLE hDllHandle, DWORD dwReason, LPVOID lpReserved)
     return DllEntryPoint(reinterpret_cast<HINSTANCE>(hDllHandle), dwReason, lpReserved);
 }
 
-void CALLBACK OpenConfiguration(HWND hwnd, HINSTANCE hinst, LPSTR lpszCmdLine, int nCmdShow)
+void CALLBACK OpenConfiguration([[maybe_unused]] HWND hwnd, [[maybe_unused]] HINSTANCE hinst, [[maybe_unused]] LPSTR lpszCmdLine, [[maybe_unused]] int nCmdShow)
 {
     HRESULT hr{ S_OK };
-    CUnknown *pInstance = CreateInstance<CLAVSplitter>(nullptr, &hr);
+    CUnknown * pInstance{ CreateInstance<CLAVSplitter>(nullptr, &hr) };
     IBaseFilter *pFilter{ nullptr };
     pInstance->NonDelegatingQueryInterface(IID_IBaseFilter, reinterpret_cast<void **>(&pFilter));
     if (pFilter)

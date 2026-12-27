@@ -21,11 +21,11 @@
 
 #include "AnnexBConverter.h"
 
+#include <libavutil/intreadwrite.h>
+
 #include <cstdint>
 #include <cstring>
 
-
-#include "libavutil/intreadwrite.h"
 
 CAnnexBConverter::CAnnexBConverter(void)
 {
@@ -37,8 +37,8 @@ CAnnexBConverter::~CAnnexBConverter(void)
 
 static HRESULT alloc_and_copy(std::uint8_t **poutbuf, int *poutbuf_size, const std::uint8_t *in, std::uint32_t in_size)
 {
-    std::uint32_t const offset = *poutbuf_size;
-    std::uint8_t const nal_header_size = offset ? 3 : 4;
+    const std::uint32_t offset{ static_cast<std::uint32_t>(*poutbuf_size) };
+    const std::uint8_t nal_header_size{ static_cast<std::uint8_t>(offset ? 3 : 4) };
     void *tmp;
 
     *poutbuf_size += in_size + nal_header_size;
@@ -61,8 +61,8 @@ static HRESULT alloc_and_copy(std::uint8_t **poutbuf, int *poutbuf_size, const s
 
 HRESULT CAnnexBConverter::Convert(BYTE **poutbuf, int *poutbuf_size, const BYTE *buf, int buf_size)
 {
-    std::int32_t nal_size;
-    const std::uint8_t *buf_end = buf + buf_size;
+    std::int32_t nal_size{};
+    const std::uint8_t * buf_end{ buf + buf_size };
 
     *poutbuf_size = 0;
 
@@ -117,15 +117,15 @@ HRESULT CAnnexBConverter::ConvertHEVCExtradata(BYTE **poutbuf, int *poutbuf_size
     *poutbuf = nullptr;
     *poutbuf_size = 0;
 
-    int const num_arrays = buf[22U];
-    int remaining_size = buf_size - 23;
+    const int num_arrays{ buf[22U] };
+    int remaining_size{ buf_size - 23 };
     buf += 23;
     for (int i{ 0 }; i < num_arrays; ++i)
     {
         if (remaining_size < 3) {
             break;
         }
-        int const cnt = AV_RB16(buf + 1);
+        const int cnt{ AV_RB16(buf + 1) };
         buf += 3;
         remaining_size -= 3;
         for (int j{ 0 }; j < cnt; ++j)
@@ -133,7 +133,7 @@ HRESULT CAnnexBConverter::ConvertHEVCExtradata(BYTE **poutbuf, int *poutbuf_size
             if (remaining_size < 2) {
                 break;
             }
-            int const len = AV_RB16(buf) + 2;
+            const int len{ AV_RB16(buf) + 2 };
             if (remaining_size < len) {
                 break;
             }

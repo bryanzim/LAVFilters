@@ -35,12 +35,12 @@
 
 #define DECLARE_BLEND_FUNC_IMPL(name) DECLARE_BLEND_FUNC(CLAVSubtitleConsumer::name)
 
-typedef struct LAVSubtitleConsumerContext
+struct LAVSubtitleConsumerContext
 {
     LPWSTR name;            ///< name of the Consumer
     LPWSTR version;         ///< Version of the Consumer
     SIZE originalVideoSize; ///< Size of the video
-} LAVSubtitleConsumerContext;
+};
 
 class CLAVVideo;
 
@@ -99,7 +99,7 @@ class CLAVSubtitleConsumer
                                        const std::uint8_t *rgbData, std::ptrdiff_t pitch);
 
     STDMETHODIMP SelectBlendFunction();
-    typedef HRESULT(CLAVSubtitleConsumer::*BlendFn) BLEND_FUNC_PARAMS;
+    using BlendFn = HRESULT (CLAVSubtitleConsumer::*)BLEND_FUNC_PARAMS;
     BlendFn blend{ nullptr };
 
     DECLARE_BLEND_FUNC(blend_rgb_c);
@@ -111,7 +111,7 @@ class CLAVSubtitleConsumer
     CAMEvent m_evFrame{FALSE};
 
     SwsContext *m_pSwsContext{ nullptr };
-    LAVPixelFormat m_PixFmt = LAVPixFmt_None;
+    LAVPixelFormat m_PixFmt{ LAVPixFmt_None };
 
     LAVSubtitleConsumerContext context;
 

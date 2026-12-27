@@ -35,7 +35,7 @@ bool CreateRegistryKey(HKEY hKeyRoot, LPCTSTR pszSubKey)
     if (lRet == ERROR_SUCCESS)
     {
         RegCloseKey(hKey);
-        hKey = (HKEY) nullptr;
+        hKey = static_cast<HKEY>(nullptr);
         return true;
     }
 
@@ -70,7 +70,7 @@ HRESULT CRegistry::Open(HKEY hkeyRoot, LPCTSTR pszSubKey, BOOL bReadOnly, BOOL b
     }
 
     m_key = new HKEY();
-    REGSAM sam = bReadOnly ? KEY_READ : KEY_READ | KEY_WRITE;
+    REGSAM sam{ static_cast<REGSAM>(bReadOnly ? KEY_READ : KEY_READ | KEY_WRITE) };
     if (b64Bit) {
         sam |= KEY_WOW64_64KEY;
     }
@@ -103,14 +103,14 @@ std::wstring CRegistry::ReadString(LPCTSTR pszKey, HRESULT &hr)
     if (lRet == ERROR_SUCCESS)
     {
         // Alloc Buffer to fit the data, plus a terminator in case the stored string lacks one
-        WCHAR *buffer = reinterpret_cast<WCHAR *>(CoTaskMemAlloc(dwSize + sizeof(WCHAR)));
+        WCHAR * buffer{ reinterpret_cast<WCHAR *>(CoTaskMemAlloc(dwSize + sizeof(WCHAR))) };
         if (!buffer)
         {
             hr = E_OUTOFMEMORY;
             return result;
         }
         std::memset(buffer, 0, dwSize + sizeof(WCHAR));
-        lRet = RegQueryValueEx(*m_key, pszKey, nullptr, nullptr, (LPBYTE)buffer, &dwSize);
+        lRet = RegQueryValueEx(*m_key, pszKey, nullptr, nullptr, reinterpret_cast<LPBYTE>(buffer), &dwSize);
         result = std::wstring(buffer);
         CoTaskMemFree(buffer);
     }
@@ -130,8 +130,8 @@ HRESULT CRegistry::WriteString(LPCTSTR pszKey, const LPCTSTR pszValue)
         return E_UNEXPECTED;
     }
 
-    LONG const lRet = RegSetValueEx(*m_key, pszKey, 0, REG_SZ, reinterpret_cast<const BYTE *>(pszValue),
-                         static_cast<DWORD>(((std::wcslen(pszValue) + 1) * sizeof(WCHAR))));
+    const LONG lRet{ RegSetValueEx(*m_key, pszKey, 0, REG_SZ, reinterpret_cast<const BYTE *>(pszValue),
+                         static_cast<DWORD>(((std::wcslen(pszValue) + 1) * sizeof(WCHAR)))) };
     if (lRet != ERROR_SUCCESS)
     {
         return E_FAIL;
@@ -142,7 +142,7 @@ HRESULT CRegistry::WriteString(LPCTSTR pszKey, const LPCTSTR pszValue)
 DWORD CRegistry::ReadDWORD(LPCTSTR pszKey, HRESULT &hr)
 {
     LONG lRet{ 0 };
-    DWORD dwSize = sizeof(DWORD);
+    DWORD dwSize{ sizeof(DWORD) };
     DWORD dwVal{ 0U };
 
     hr = S_OK;
@@ -153,7 +153,7 @@ DWORD CRegistry::ReadDWORD(LPCTSTR pszKey, HRESULT &hr)
         return 0;
     }
 
-    lRet = RegQueryValueEx(*m_key, pszKey, nullptr, nullptr, (LPBYTE)&dwVal, &dwSize);
+    lRet = RegQueryValueEx(*m_key, pszKey, nullptr, nullptr, reinterpret_cast<LPBYTE>(&dwVal), &dwSize);
 
     if (lRet != ERROR_SUCCESS)
     {
@@ -170,7 +170,7 @@ HRESULT CRegistry::WriteDWORD(LPCTSTR pszKey, DWORD dwValue)
         return E_UNEXPECTED;
     }
 
-    LONG const lRet = RegSetValueEx(*m_key, pszKey, 0, REG_DWORD, reinterpret_cast<const BYTE *>(&dwValue), sizeof(dwValue));
+    const LONG lRet{ RegSetValueEx(*m_key, pszKey, 0, REG_DWORD, reinterpret_cast<const BYTE *>(&dwValue), sizeof(dwValue)) };
     if (lRet != ERROR_SUCCESS)
     {
         return E_FAIL;
@@ -180,7 +180,7 @@ HRESULT CRegistry::WriteDWORD(LPCTSTR pszKey, DWORD dwValue)
 
 BOOL CRegistry::ReadBOOL(LPCTSTR pszKey, HRESULT &hr)
 {
-    DWORD const dwVal = ReadDWORD(pszKey, hr);
+    const DWORD dwVal{ ReadDWORD(pszKey, hr) };
     return dwVal ? TRUE : FALSE;
 }
 
@@ -214,7 +214,7 @@ BYTE *CRegistry::ReadBinary(LPCTSTR pszKey, DWORD &dwSize, HRESULT &hr)
             return result;
         }
         std::memset(result, 0, dwSize);
-        lRet = RegQueryValueEx(*m_key, pszKey, nullptr, nullptr, (LPBYTE)result, &dwSize);
+        lRet = RegQueryValueEx(*m_key, pszKey, nullptr, nullptr, reinterpret_cast<LPBYTE>(result), &dwSize);
     }
 
     if (lRet != ERROR_SUCCESS)
@@ -234,7 +234,7 @@ HRESULT CRegistry::WriteBinary(LPCTSTR pszKey, const BYTE *pbValue, int iLen)
         return E_UNEXPECTED;
     }
 
-    LONG const lRet = RegSetValueEx(*m_key, pszKey, 0, REG_BINARY, reinterpret_cast<const BYTE *>(pbValue), iLen);
+    const LONG lRet{ RegSetValueEx(*m_key, pszKey, 0, REG_BINARY, reinterpret_cast<const BYTE *>(pbValue), iLen) };
     if (lRet != ERROR_SUCCESS)
     {
         return E_FAIL;

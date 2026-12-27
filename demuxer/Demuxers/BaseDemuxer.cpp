@@ -47,7 +47,7 @@ void CBaseDemuxer::CreateNoSubtitleStream()
     mtype.majortype = MEDIATYPE_Subtitle;
     mtype.subtype = MEDIASUBTYPE_UTF8;
     mtype.formattype = FORMAT_SubtitleInfo;
-    SUBTITLEINFO *subInfo = reinterpret_cast<SUBTITLEINFO *>(mtype.AllocFormatBuffer(sizeof(SUBTITLEINFO)));
+    SUBTITLEINFO * subInfo{ reinterpret_cast<SUBTITLEINFO *>(mtype.AllocFormatBuffer(sizeof(SUBTITLEINFO))) };
     std::memset(subInfo, 0, mtype.FormatLength());
     ::wcscpy_s(subInfo->TrackName.data(), subInfo->TrackName.size(), NO_SUB_STRING);
     ::strcpy_s(subInfo->IsoLang.data(), subInfo->IsoLang.size(), "und");
@@ -68,7 +68,7 @@ void CBaseDemuxer::CreatePGSForcedSubtitleStream()
     mtype.majortype = MEDIATYPE_Subtitle;
     mtype.subtype = MEDIASUBTYPE_HDMVSUB;
     mtype.formattype = FORMAT_SubtitleInfo;
-    SUBTITLEINFO *subInfo = reinterpret_cast<SUBTITLEINFO *>(mtype.AllocFormatBuffer(sizeof(SUBTITLEINFO)));
+    SUBTITLEINFO * subInfo{ reinterpret_cast<SUBTITLEINFO *>(mtype.AllocFormatBuffer(sizeof(SUBTITLEINFO))) };
     std::memset(subInfo, 0, mtype.FormatLength());
     ::wcscpy_s(subInfo->TrackName.data(), subInfo->TrackName.size(), FORCED_SUB_STRING);
     subInfo->dwOffset = sizeof(SUBTITLEINFO);
@@ -124,7 +124,7 @@ CBaseDemuxer::stream *CBaseDemuxer::FindStream(DWORD pid)
 {
     for (int i{ 0 }; i < StreamType::unknown; ++i)
     {
-        stream *pStream = m_streams[i].FindStream(pid);
+        stream * pStream{ m_streams[i].FindStream(pid) };
         if (pStream) { return pStream; }
     }
     return nullptr;

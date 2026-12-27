@@ -99,7 +99,7 @@ class CDecodeManager : protected CCritSec
     CLAVVideo *m_pLAVVideo{ nullptr };
     ILAVDecoder *m_pDecoder{ nullptr };
 
-    AVCodecID m_Codec = AV_CODEC_ID_NONE;
+    AVCodecID m_Codec{ AV_CODEC_ID_NONE };
 
     MediaSideDataFFMpeg m_SideDataCache{};
 

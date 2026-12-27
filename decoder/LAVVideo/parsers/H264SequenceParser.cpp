@@ -29,8 +29,8 @@
 
 CH264SequenceParser::CH264SequenceParser(void)
 {
-    ZeroMemory(&sps, sizeof(sps));
-    ZeroMemory(&pps, sizeof(pps));
+    std::memset(&sps, 0, sizeof(sps));
+    std::memset(&pps, 0, sizeof(pps));
 }
 
 CH264SequenceParser::~CH264SequenceParser(void)
@@ -44,8 +44,8 @@ HRESULT CH264SequenceParser::ParseNALs(const BYTE *buffer, std::size_t buflen, i
 
     while (nalu.ReadNext())
     {
-        const BYTE *data = nalu.GetDataBuffer() + 1;
-        const std::size_t len = nalu.GetDataLength() - 1;
+        const BYTE * data{ nalu.GetDataBuffer() + 1 };
+        const std::size_t len{ nalu.GetDataLength() - 1 };
         if (nalu.GetType() == NALU_TYPE_SPS)
         {
             ParseSPS(data, len);
@@ -58,8 +58,8 @@ HRESULT CH264SequenceParser::ParseNALs(const BYTE *buffer, std::size_t buflen, i
 
 static void SPSDecodeScalingList(CByteParser &parser, int size)
 {
-    int i, last = 8, next = 8;
-    int const matrix = parser.BitRead(1);
+    int i, last{ 8 }, next{ 8 };
+    const int matrix{ static_cast<int>(parser.BitRead(1)) };
     if (matrix)
     {
         for (i = 0; i < size; ++i)
@@ -81,7 +81,7 @@ HRESULT CH264SequenceParser::ParseSPS(const BYTE *buffer, std::size_t buflen)
     CByteParser parser(buffer, buflen);
     int i{ 0 };
 
-    ZeroMemory(&sps, sizeof(sps));
+    std::memset(&sps, 0, sizeof(sps));
     // Defaults
     sps.valid = 1;
     sps.primaries = AVCOL_PRI_UNSPECIFIED;
@@ -108,7 +108,7 @@ HRESULT CH264SequenceParser::ParseSPS(const BYTE *buffer, std::size_t buflen)
         parser.BitRead(1); // transform_bypass
 
         // decode scaling matrices
-        int const scaling = parser.BitRead(1);
+        const int scaling{ static_cast<int>(parser.BitRead(1)) };
         if (scaling)
         {
             // Decode scaling lists
@@ -138,7 +138,7 @@ HRESULT CH264SequenceParser::ParseSPS(const BYTE *buffer, std::size_t buflen)
     }
 
     parser.UExpGolombRead();                     // log2_max_frame_num
-    int const poc_type = static_cast<int>(parser.UExpGolombRead()); // poc_type
+    const int poc_type{ static_cast<int>(parser.UExpGolombRead()) }; // poc_type
     if (poc_type == 0) {
         parser.UExpGolombRead(); // log2_max_poc_lsb
     } else if (poc_type == 1)
@@ -146,7 +146,7 @@ HRESULT CH264SequenceParser::ParseSPS(const BYTE *buffer, std::size_t buflen)
         parser.BitRead(1);                         // delta_pic_order_always_zero_flag
         parser.SExpGolombRead();                   // offset_for_non_ref_pic
         parser.SExpGolombRead();                   // offset_for_top_to_bottom_field
-        int const cyclen = static_cast<int>(parser.UExpGolombRead()); // poc_cycle_length
+        const int cyclen{ static_cast<int>(parser.UExpGolombRead()) }; // poc_cycle_length
         for (i = 0; i < cyclen; ++i) {
             parser.SExpGolombRead(); // offset_for_ref_frame[i]
         }
@@ -162,7 +162,7 @@ HRESULT CH264SequenceParser::ParseSPS(const BYTE *buffer, std::size_t buflen)
     }
 
     parser.BitRead(1);            // direct_8x8_inference_flag
-    int const crop = parser.BitRead(1); // crop
+    const int crop{ static_cast<int>(parser.BitRead(1)) }; // crop
     if (crop)
     {
         parser.UExpGolombRead(); // crop_left
@@ -171,13 +171,13 @@ HRESULT CH264SequenceParser::ParseSPS(const BYTE *buffer, std::size_t buflen)
         parser.UExpGolombRead(); // crop_bottom
     }
 
-    int const vui_present = parser.BitRead(1); // vui_parameters_present_flag
+    const int vui_present{ static_cast<int>(parser.BitRead(1)) }; // vui_parameters_present_flag
     if (vui_present)
     {
         sps.ar_present = parser.BitRead(1); // aspect_ratio_info_present_flag
         if (sps.ar_present)
         {
-            int const ar_idc = parser.BitRead(8); // aspect_ratio_idc
+            const int ar_idc{ static_cast<int>(parser.BitRead(8)) }; // aspect_ratio_idc
             if (ar_idc == 255)
             {
                 parser.BitRead(16); // sar.num
@@ -185,18 +185,18 @@ HRESULT CH264SequenceParser::ParseSPS(const BYTE *buffer, std::size_t buflen)
             }
         }
 
-        int const overscan = parser.BitRead(1); // overscan_info_present_flag
+        const int overscan{ static_cast<int>(parser.BitRead(1)) }; // overscan_info_present_flag
         if (overscan) {
             parser.BitRead(1); // overscan_appropriate_flag
         }
 
-        int const vid_sig_type = parser.BitRead(1); // video_signal_type_present_flag
+        const int vid_sig_type{ static_cast<int>(parser.BitRead(1)) }; // video_signal_type_present_flag
         if (vid_sig_type)
         {
             parser.BitRead(3);                  // video_format
             sps.full_range = parser.BitRead(1); // video_full_range_flag
 
-            int const colorinfo = parser.BitRead(1); // colour_description_present_flag
+            const int colorinfo{ static_cast<int>(parser.BitRead(1)) }; // colour_description_present_flag
             if (colorinfo)
             {
                 sps.primaries = parser.BitRead(8);

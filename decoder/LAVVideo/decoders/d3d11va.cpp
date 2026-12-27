@@ -25,13 +25,12 @@
 #include "ID3DVideoMemoryConfiguration.h"
 #include "moreuuids.h"
 
-#include <array>
-#include <cstdint>
-
-
 #ifdef _WIN32
 #include <d3d11_1.h>
 #endif
+
+#include <array>
+#include <cstdint>
 
 
 #define FF_DXVA2_WORKAROUND_NVIDIA_HEVC_420P12 4
@@ -46,14 +45,14 @@ HRESULT VerifyD3D11Device(DWORD &dwIndex, DWORD dwDeviceId)
     HRESULT hr{ S_OK };
     DXGI_ADAPTER_DESC desc;
 
-    HMODULE dxgi = LoadLibrary(L"dxgi.dll");
+    HMODULE dxgi{ LoadLibrary(L"dxgi.dll") };
     if (dxgi == nullptr)
     {
         hr = E_FAIL;
         goto done;
     }
 
-    PFN_CREATE_DXGI_FACTORY1 mCreateDXGIFactory1 = (PFN_CREATE_DXGI_FACTORY1)GetProcAddress(dxgi, "CreateDXGIFactory1");
+    PFN_CREATE_DXGI_FACTORY1 mCreateDXGIFactory1{ reinterpret_cast<PFN_CREATE_DXGI_FACTORY1>(GetProcAddress(dxgi, "CreateDXGIFactory1")) };
     if (mCreateDXGIFactory1 == nullptr)
     {
         hr = E_FAIL;
@@ -111,7 +110,7 @@ done:
 // D3D11 decoder implementation
 ////////////////////////////////////////////////////////////////////////////////
 
-static const D3D_FEATURE_LEVEL s_D3D11Levels[] = {
+static const D3D_FEATURE_LEVEL s_D3D11Levels[]{ 
     D3D_FEATURE_LEVEL_12_1,
     D3D_FEATURE_LEVEL_12_0,
     D3D_FEATURE_LEVEL_11_1,
@@ -122,7 +121,7 @@ static const D3D_FEATURE_LEVEL s_D3D11Levels[] = {
 
 static int s_GetD3D11FeatureLevels(int max_fl, const D3D_FEATURE_LEVEL **out)
 {
-    static const int levels_len = countof(s_D3D11Levels);
+    static const int levels_len{ countof(s_D3D11Levels) };
 
     int start{ 0 };
     for (; start < levels_len; ++start)
@@ -185,7 +184,7 @@ static LAVPixelFormat d3d11va_map_hw_to_lav_format(DXGI_FORMAT dxgiFormat)
 CDecD3D11::CDecD3D11(void)
     : CDecAvcodec{}
 {
-    ZeroMemory(&m_FrameQueue, sizeof(m_FrameQueue));
+    std::memset(&m_FrameQueue, 0, sizeof(m_FrameQueue));
 }
 
 void CDecD3D11::ReleasePresentedFrame()
@@ -200,8 +199,7 @@ void CDecD3D11::WaitForGPU()
         return;
     }
 
-    AVD3D11VADeviceContext *pDeviceContext =
-        reinterpret_cast<AVD3D11VADeviceContext *>(reinterpret_cast<AVHWDeviceContext *>(m_pDevCtx->data)->hwctx);
+    AVD3D11VADeviceContext * pDeviceContext{ reinterpret_cast<AVD3D11VADeviceContext *>(reinterpret_cast<AVHWDeviceContext *>(m_pDevCtx->data)->hwctx) };
     if ((pDeviceContext->device == nullptr) || (pDeviceContext->device_context == nullptr))
     {
         return;
@@ -220,7 +218,7 @@ void CDecD3D11::WaitForGPU()
     pDeviceContext->device_context->End(pQuery);
     for (int attempt{ 0 }; attempt < 1000; ++attempt)
     {
-        HRESULT const hr = pDeviceContext->device_context->GetData(pQuery, nullptr, 0, 0);
+        const HRESULT hr{ pDeviceContext->device_context->GetData(pQuery, nullptr, 0, 0) };
         // S_FALSE means the GPU is still busy. Any other result ends the wait.
         if (hr != S_FALSE)
         {
@@ -249,7 +247,7 @@ STDMETHODIMP CDecD3D11::DestroyDecoder(bool bFull)
     HRESULT hrRelease{ S_OK };
     for (int i{ 0 }; i < D3D11_QUEUE_SURFACES; ++i)
     {
-        HRESULT const hrFrame = ReleaseFrame(&m_FrameQueue[i]);
+        const HRESULT hrFrame{ ReleaseFrame(&m_FrameQueue[i]) };
         if (FAILED(hrFrame) && SUCCEEDED(hrRelease))
         {
             hrRelease = hrFrame;
@@ -307,7 +305,7 @@ STDMETHODIMP CDecD3D11::Init()
         return E_FAIL;
     }
 
-    dx.mD3D11CreateDevice = (PFN_D3D11_CREATE_DEVICE)GetProcAddress(dx.d3d11lib, "D3D11CreateDevice");
+    dx.mD3D11CreateDevice = reinterpret_cast<PFN_D3D11_CREATE_DEVICE>(GetProcAddress(dx.d3d11lib, "D3D11CreateDevice"));
     if (dx.mD3D11CreateDevice == nullptr)
     {
         DbgLog((LOG_TRACE, 10, L"D3D11CreateDevice not available"));
@@ -321,7 +319,7 @@ STDMETHODIMP CDecD3D11::Init()
         return E_FAIL;
     }
 
-    dx.mCreateDXGIFactory1 = (PFN_CREATE_DXGI_FACTORY1)GetProcAddress(dx.dxgilib, "CreateDXGIFactory1");
+    dx.mCreateDXGIFactory1 = reinterpret_cast<PFN_CREATE_DXGI_FACTORY1>(GetProcAddress(dx.dxgilib, "CreateDXGIFactory1"));
     if (dx.mCreateDXGIFactory1 == nullptr)
     {
         DbgLog((LOG_TRACE, 10, L"CreateDXGIFactory1 not available"));
@@ -338,11 +336,10 @@ STDMETHODIMP CDecD3D11::Check()
 
     // do probing agains level 11.1 only, to avoid complex checking logic here
     const D3D_FEATURE_LEVEL *levels{ nullptr };
-    int const level_count = s_GetD3D11FeatureLevels(D3D_FEATURE_LEVEL_11_1, &levels);
+    const int level_count{ s_GetD3D11FeatureLevels(D3D_FEATURE_LEVEL_11_1, &levels) };
 
-    HRESULT const hr =
-        dx.mD3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, D3D11_CREATE_DEVICE_VIDEO_SUPPORT,
-                                       levels, level_count, D3D11_SDK_VERSION, nullptr, nullptr, nullptr);
+    const HRESULT hr{ dx.mD3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, D3D11_CREATE_DEVICE_VIDEO_SUPPORT,
+                                       levels, level_count, D3D11_SDK_VERSION, nullptr, nullptr, nullptr) };
     return hr;
 }
 
@@ -379,7 +376,7 @@ STDMETHODIMP CDecD3D11::CreateD3D11Device(UINT nDeviceIndex, ID3D11Device **ppDe
     // create DXGI factory
     IDXGIAdapter *pDXGIAdapter{ nullptr };
     IDXGIFactory1 *pDXGIFactory{ nullptr };
-    HRESULT hr = dx.mCreateDXGIFactory1(IID_IDXGIFactory1, reinterpret_cast<void **>(&pDXGIFactory));
+    HRESULT hr{ dx.mCreateDXGIFactory1(IID_IDXGIFactory1, reinterpret_cast<void **>(&pDXGIFactory)) };
     if (FAILED(hr))
     {
         DbgLog((LOG_ERROR, 10, L"-> DXGIFactory creation failed"));
@@ -407,14 +404,14 @@ enum_adapter:
     }
 
     // Create a device with video support, and BGRA support for Direct2D interoperability (drawing UI, etc)
-    UINT const nCreationFlags = D3D11_CREATE_DEVICE_VIDEO_SUPPORT | D3D11_CREATE_DEVICE_BGRA_SUPPORT;
-    D3D_FEATURE_LEVEL max_level = D3D_FEATURE_LEVEL_12_1;
+    const UINT nCreationFlags{ D3D11_CREATE_DEVICE_VIDEO_SUPPORT | D3D11_CREATE_DEVICE_BGRA_SUPPORT };
+    D3D_FEATURE_LEVEL max_level{ D3D_FEATURE_LEVEL_12_1 };
     D3D_FEATURE_LEVEL d3dFeatureLevel;
 
     do
     {
         const D3D_FEATURE_LEVEL *levels{ nullptr };
-        int const level_count = s_GetD3D11FeatureLevels(max_level, &levels);
+        const int level_count{ s_GetD3D11FeatureLevels(max_level, &levels) };
         hr = dx.mD3D11CreateDevice(pDXGIAdapter, D3D_DRIVER_TYPE_UNKNOWN, nullptr, nCreationFlags, levels, level_count,
                                    D3D11_SDK_VERSION, &pD3D11Device, &d3dFeatureLevel, nullptr);
 
@@ -464,7 +461,7 @@ enum_adapter:
     // store adapter info
     if (pDesc)
     {
-        ZeroMemory(pDesc, sizeof(*pDesc));
+        std::memset(pDesc, 0, sizeof(*pDesc));
         pDXGIAdapter->GetDesc(pDesc);
     }
 
@@ -499,7 +496,7 @@ STDMETHODIMP CDecD3D11::PostConnect(IPin *pPin)
     av_buffer_unref(&m_pDevCtx);
 
     // device id
-    UINT nDevice = m_pSettings->GetHWAccelDeviceIndex(HWAccel_D3D11, nullptr);
+    UINT nDevice{ m_pSettings->GetHWAccelDeviceIndex(HWAccel_D3D11, nullptr) };
 
     // in automatic mode use the device the renderer gives us
     if ((nDevice == LAVHWACCEL_DEVICE_DEFAULT) && pD3D11DecoderConfiguration)
@@ -527,7 +524,7 @@ STDMETHODIMP CDecD3D11::PostConnect(IPin *pPin)
 
     // allocate and fill device context
     m_pDevCtx = av_hwdevice_ctx_alloc(AV_HWDEVICE_TYPE_D3D11VA);
-    AVD3D11VADeviceContext *pDeviceContext = reinterpret_cast<AVD3D11VADeviceContext *>(((AVHWDeviceContext *)m_pDevCtx->data)->hwctx);
+    AVD3D11VADeviceContext * pDeviceContext{ reinterpret_cast<AVD3D11VADeviceContext *>((reinterpret_cast<AVHWDeviceContext *>(m_pDevCtx->data))->hwctx) };
     pDeviceContext->device = pD3D11Device;
 
     // check for texture flags
@@ -559,7 +556,7 @@ STDMETHODIMP CDecD3D11::PostConnect(IPin *pPin)
     }
 
     // finalize the context
-    int const ret = av_hwdevice_ctx_init(m_pDevCtx);
+    const int ret{ av_hwdevice_ctx_init(m_pDevCtx) };
     if (ret < 0)
     {
         av_buffer_unref(&m_pDevCtx);
@@ -578,16 +575,16 @@ STDMETHODIMP CDecD3D11::PostConnect(IPin *pPin)
     // check if the connection supports native mode
     if (pD3D11DecoderConfiguration)
     {
-        CMediaType const mt = m_pCallback->GetOutputMediaType();
+        const CMediaType mt{ m_pCallback->GetOutputMediaType() };
         if (((m_SurfaceFormat == DXGI_FORMAT_NV12) && (mt.subtype != MEDIASUBTYPE_NV12)) ||
-            (m_SurfaceFormat == DXGI_FORMAT_P010 && mt.subtype != MEDIASUBTYPE_P010) ||
-            (m_SurfaceFormat == DXGI_FORMAT_P016 && mt.subtype != MEDIASUBTYPE_P016) ||
-            (m_SurfaceFormat == DXGI_FORMAT_AYUV && mt.subtype != MEDIASUBTYPE_AYUV) ||
-            (m_SurfaceFormat == DXGI_FORMAT_Y410 && mt.subtype != MEDIASUBTYPE_Y410) ||
-            (m_SurfaceFormat == DXGI_FORMAT_Y416 && mt.subtype != MEDIASUBTYPE_Y416) ||
-            (m_SurfaceFormat == DXGI_FORMAT_YUY2 && mt.subtype != MEDIASUBTYPE_YUY2) ||
-            (m_SurfaceFormat == DXGI_FORMAT_Y210 && mt.subtype != MEDIASUBTYPE_Y210) ||
-            (m_SurfaceFormat == DXGI_FORMAT_Y216 && mt.subtype != MEDIASUBTYPE_Y216))
+            ((m_SurfaceFormat == DXGI_FORMAT_P010) && (mt.subtype != MEDIASUBTYPE_P010)) ||
+            ((m_SurfaceFormat == DXGI_FORMAT_P016) && (mt.subtype != MEDIASUBTYPE_P016)) ||
+            ((m_SurfaceFormat == DXGI_FORMAT_AYUV) && (mt.subtype != MEDIASUBTYPE_AYUV)) ||
+            ((m_SurfaceFormat == DXGI_FORMAT_Y410) && (mt.subtype != MEDIASUBTYPE_Y410)) ||
+            ((m_SurfaceFormat == DXGI_FORMAT_Y416) && (mt.subtype != MEDIASUBTYPE_Y416)) ||
+            ((m_SurfaceFormat == DXGI_FORMAT_YUY2) && (mt.subtype != MEDIASUBTYPE_YUY2)) ||
+            ((m_SurfaceFormat == DXGI_FORMAT_Y210) && (mt.subtype != MEDIASUBTYPE_Y210)) ||
+            ((m_SurfaceFormat == DXGI_FORMAT_Y216) && (mt.subtype != MEDIASUBTYPE_Y216)))
         {
             DbgLog((LOG_ERROR, 10, L"-> Connection is not the appropriate pixel format for D3D11 Native"));
 
@@ -606,7 +603,7 @@ STDMETHODIMP CDecD3D11::PostConnect(IPin *pPin)
             }
         }
 
-        GUID guidConversion = GUID_NULL;
+        GUID guidConversion{ GUID_NULL };
         hr = FindVideoServiceConversion(m_pAVCtx->codec_id, m_pAVCtx->profile, level, m_SurfaceFormat, &guidConversion);
         if (FAILED(hr))
         {
@@ -628,7 +625,7 @@ STDMETHODIMP CDecD3D11::PostConnect(IPin *pPin)
         }
 
         // test creating a texture
-        D3D11_TEXTURE2D_DESC texDesc = {0};
+        D3D11_TEXTURE2D_DESC texDesc{};
         texDesc.Width = m_pAVCtx->coded_width;
         texDesc.Height = m_pAVCtx->coded_height;
         texDesc.MipLevels = 1;
@@ -729,7 +726,7 @@ STDMETHODIMP CDecD3D11::InitDecoder(AVCodecID codec, const CMediaType *pmt, cons
 
 HRESULT CDecD3D11::AdditionaDecoderInit()
 {
-    AVD3D11VAContext *ctx = av_d3d11va_alloc_context();
+    AVD3D11VAContext * ctx{ av_d3d11va_alloc_context() };
 
     if (m_pDecoder)
     {
@@ -754,7 +751,7 @@ HRESULT CDecD3D11::AdditionaDecoderInit()
 
 STDMETHODIMP CDecD3D11::FillHWContext(AVD3D11VAContext *ctx)
 {
-    AVD3D11VADeviceContext *pDeviceContext = reinterpret_cast<AVD3D11VADeviceContext *>(((AVHWDeviceContext *)m_pDevCtx->data)->hwctx);
+    AVD3D11VADeviceContext * pDeviceContext{ reinterpret_cast<AVD3D11VADeviceContext *>((reinterpret_cast<AVHWDeviceContext *>(m_pDevCtx->data))->hwctx) };
 
     ctx->decoder = m_pDecoder;
     ctx->video_context = pDeviceContext->video_context;
@@ -828,7 +825,7 @@ STDMETHODIMP CDecD3D11::FlushDisplayQueue(BOOL bDeliver)
         {
             if (bDeliver)
             {
-                HRESULT const hrDeliver = DeliverD3D11Frame(m_FrameQueue[m_FrameQueuePosition]);
+                const HRESULT hrDeliver{ DeliverD3D11Frame(m_FrameQueue[m_FrameQueuePosition]) };
                 m_FrameQueue[m_FrameQueuePosition] = nullptr;
                 if (FAILED(hrDeliver) && SUCCEEDED(hr))
                 {
@@ -837,7 +834,7 @@ STDMETHODIMP CDecD3D11::FlushDisplayQueue(BOOL bDeliver)
             }
             else
             {
-                HRESULT const hrFrame = ReleaseFrame(&m_FrameQueue[m_FrameQueuePosition]);
+                const HRESULT hrFrame{ ReleaseFrame(&m_FrameQueue[m_FrameQueuePosition]) };
                 if (FAILED(hrFrame) && SUCCEEDED(hr))
                 {
                     hr = hrFrame;
@@ -890,11 +887,11 @@ HRESULT CDecD3D11::PostDecode()
 
 enum AVPixelFormat CDecD3D11::get_d3d11_format(struct AVCodecContext *s, const enum AVPixelFormat *pix_fmts)
 {
-    CDecD3D11 *pDec = reinterpret_cast<CDecD3D11 *>(s->opaque);
+    CDecD3D11 * pDec{ reinterpret_cast<CDecD3D11 *>(s->opaque) };
     const enum AVPixelFormat *p;
     for (p = pix_fmts; *p != -1; ++p)
     {
-        const AVPixFmtDescriptor *desc = av_pix_fmt_desc_get(*p);
+        const AVPixFmtDescriptor * desc{ av_pix_fmt_desc_get(*p) };
 
         if (!desc || (!(desc->flags & AV_PIX_FMT_FLAG_HWACCEL))) {
             break;
@@ -902,7 +899,7 @@ enum AVPixelFormat CDecD3D11::get_d3d11_format(struct AVCodecContext *s, const e
 
         if (*p == AV_PIX_FMT_D3D11)
         {
-            HRESULT const hr = pDec->ReInitD3D11Decoder(s);
+            const HRESULT hr{ pDec->ReInitD3D11Decoder(s) };
             if (FAILED(hr))
             {
                 pDec->m_bFailHWDecode = TRUE;
@@ -917,9 +914,9 @@ enum AVPixelFormat CDecD3D11::get_d3d11_format(struct AVCodecContext *s, const e
     return *p;
 }
 
-int CDecD3D11::get_d3d11_buffer(struct AVCodecContext *c, AVFrame *frame, int flags)
+int CDecD3D11::get_d3d11_buffer(struct AVCodecContext *c, AVFrame *frame, [[maybe_unused]] int flags)
 {
-    CDecD3D11 *pDec = reinterpret_cast<CDecD3D11 *>(c->opaque);
+    CDecD3D11 * pDec{ reinterpret_cast<CDecD3D11 *>(c->opaque) };
     HRESULT hr{ S_OK };
 
     if (frame->format != AV_PIX_FMT_D3D11)
@@ -938,7 +935,7 @@ int CDecD3D11::get_d3d11_buffer(struct AVCodecContext *c, AVFrame *frame, int fl
 
     if ((pDec->m_bReadBackFallback) && (pDec->m_pFramesCtx))
     {
-        int const ret = av_hwframe_get_buffer(pDec->m_pFramesCtx, frame, 0);
+        const int ret{ av_hwframe_get_buffer(pDec->m_pFramesCtx, frame, 0) };
         frame->width = c->coded_width;
         frame->height = c->coded_height;
         return ret;
@@ -956,7 +953,7 @@ int CDecD3D11::get_d3d11_buffer(struct AVCodecContext *c, AVFrame *frame, int fl
                 return -1;
             }
 
-            CD3D11MediaSample *pD3D11Sample = dynamic_cast<CD3D11MediaSample *>(pSample);
+            CD3D11MediaSample * pD3D11Sample{ dynamic_cast<CD3D11MediaSample *>(pSample) };
 
             // fill the frame from the sample, including a reference to the sample
             if (FAILED(pD3D11Sample->GetAVFrameBuffer(frame)))
@@ -990,7 +987,7 @@ STDMETHODIMP CDecD3D11::ReInitD3D11Decoder(AVCodecContext *c)
     // we need an allocator at this point
     if ((m_bReadBackFallback == false) && (m_pAllocator == nullptr)) { return E_FAIL; }
 
-    DXGI_FORMAT surfaceFormatToTest = d3d11va_map_sw_to_hw_format(c->sw_pix_fmt);
+    DXGI_FORMAT surfaceFormatToTest{ d3d11va_map_sw_to_hw_format(c->sw_pix_fmt) };
     if ((surfaceFormatToTest == DXGI_FORMAT_P016) && m_bP016ToP010Fallback) {
         surfaceFormatToTest = DXGI_FORMAT_P010;
     }
@@ -999,8 +996,7 @@ STDMETHODIMP CDecD3D11::ReInitD3D11Decoder(AVCodecContext *c)
         (m_dwSurfaceHeight != dxva_align_dimensions(c->codec_id, c->coded_height)) ||
         (m_SurfaceFormat != surfaceFormatToTest))
     {
-        AVD3D11VADeviceContext *pDeviceContext =
-            reinterpret_cast<AVD3D11VADeviceContext *>(((AVHWDeviceContext *)m_pDevCtx->data)->hwctx);
+        AVD3D11VADeviceContext * pDeviceContext{ reinterpret_cast<AVD3D11VADeviceContext *>((reinterpret_cast<AVHWDeviceContext *>(m_pDevCtx->data))->hwctx) };
         DbgLog((LOG_TRACE, 10, L"No D3D11 Decoder or image dimensions changed -> Re-Allocating resources"));
 
         // if we're not in readback mode, we need to flush all the frames
@@ -1055,11 +1051,11 @@ STDMETHODIMP CDecD3D11::ReInitD3D11Decoder(AVCodecContext *c)
 STDMETHODIMP CDecD3D11::FindVideoServiceConversion(AVCodecID codec, int profile, int level, DXGI_FORMAT &surface_format,
                                                    GUID *input)
 {
-    AVD3D11VADeviceContext *pDeviceContext = reinterpret_cast<AVD3D11VADeviceContext *>(((AVHWDeviceContext *)m_pDevCtx->data)->hwctx);
+    AVD3D11VADeviceContext * pDeviceContext{ reinterpret_cast<AVD3D11VADeviceContext *>((reinterpret_cast<AVHWDeviceContext *>(m_pDevCtx->data))->hwctx) };
     HRESULT hr{ S_OK };
 
-    UINT const nProfiles = pDeviceContext->video_device->GetVideoDecoderProfileCount();
-    GUID *guid_list = reinterpret_cast<GUID *>(av_malloc_array(nProfiles, sizeof(*guid_list)));
+    const UINT nProfiles{ pDeviceContext->video_device->GetVideoDecoderProfileCount() };
+    GUID * guid_list{ reinterpret_cast<GUID *>(av_malloc_array(nProfiles, sizeof(*guid_list))) };
 
     m_bP016ToP010Fallback = false;
 
@@ -1075,7 +1071,7 @@ STDMETHODIMP CDecD3D11::FindVideoServiceConversion(AVCodecID codec, int profile,
         }
 
 #ifdef DEBUG
-        const dxva_mode_t *mode = get_dxva_mode_from_guid(&guid_list[i]);
+        const dxva_mode_t * mode{ get_dxva_mode_from_guid(&guid_list[i]) };
         if (mode)
         {
             DbgLog((LOG_TRACE, 10, L"  -> %S", mode->name));
@@ -1090,7 +1086,7 @@ STDMETHODIMP CDecD3D11::FindVideoServiceConversion(AVCodecID codec, int profile,
     /* Iterate over our priority list */
     for (unsigned i{ 0U }; dxva_modes[i].name; ++i)
     {
-        const dxva_mode_t *mode = &dxva_modes[i];
+        const dxva_mode_t * mode{ &dxva_modes[i] };
         if (!check_dxva_mode_compatibility(mode, codec, profile, level, (surface_format == DXGI_FORMAT_NV12))) {
             continue;
         }
@@ -1133,7 +1129,7 @@ STDMETHODIMP CDecD3D11::FindVideoServiceConversion(AVCodecID codec, int profile,
 STDMETHODIMP CDecD3D11::FindDecoderConfiguration(const D3D11_VIDEO_DECODER_DESC *desc,
                                                  D3D11_VIDEO_DECODER_CONFIG *pConfig)
 {
-    AVD3D11VADeviceContext *pDeviceContext = reinterpret_cast<AVD3D11VADeviceContext *>(((AVHWDeviceContext *)m_pDevCtx->data)->hwctx);
+    AVD3D11VADeviceContext * pDeviceContext{ reinterpret_cast<AVD3D11VADeviceContext *>((reinterpret_cast<AVHWDeviceContext *>(m_pDevCtx->data))->hwctx) };
     HRESULT hr{ S_OK };
 
     UINT nConfig{ 0U };
@@ -1189,14 +1185,14 @@ STDMETHODIMP CDecD3D11::FindDecoderConfiguration(const D3D11_VIDEO_DECODER_DESC 
 STDMETHODIMP CDecD3D11::CreateD3D11Decoder()
 {
     HRESULT hr{ S_OK };
-    AVD3D11VADeviceContext *pDeviceContext = reinterpret_cast<AVD3D11VADeviceContext *>(((AVHWDeviceContext *)m_pDevCtx->data)->hwctx);
+    AVD3D11VADeviceContext * pDeviceContext{ reinterpret_cast<AVD3D11VADeviceContext *>((reinterpret_cast<AVHWDeviceContext *>(m_pDevCtx->data))->hwctx) };
 
     // release the old decoder, it needs to be re-created
     SafeRelease(&m_pDecoder);
 
     // find a decoder configuration
-    GUID profileGUID = GUID_NULL;
-    DXGI_FORMAT surface_format = d3d11va_map_sw_to_hw_format(m_pAVCtx->sw_pix_fmt);
+    GUID profileGUID{ GUID_NULL };
+    DXGI_FORMAT surface_format{ d3d11va_map_sw_to_hw_format(m_pAVCtx->sw_pix_fmt) };
 
     // codec sub-level
     int level{ 0 };
@@ -1275,7 +1271,7 @@ STDMETHODIMP CDecD3D11::CreateD3D11Decoder()
     m_nOutputViews = m_dwSurfaceCount;
 
     // allocate output views for the frames
-    AVD3D11VAFramesContext *pFramesContext = reinterpret_cast<AVD3D11VAFramesContext *>(((AVHWFramesContext *)m_pFramesCtx->data)->hwctx);
+    AVD3D11VAFramesContext * pFramesContext{ reinterpret_cast<AVD3D11VAFramesContext *>((reinterpret_cast<AVHWFramesContext *>(m_pFramesCtx->data))->hwctx) };
     for (int i{ 0 }; i < m_nOutputViews; ++i)
     {
         D3D11_VIDEO_DECODER_OUTPUT_VIEW_DESC viewDesc{};
@@ -1310,7 +1306,7 @@ STDMETHODIMP CDecD3D11::CreateD3D11Decoder()
             {
                 // clear the Luma channel to zero and Chroma channel to half
                 // for both P010/P016, the full 16-bit range value needs to be used due to the nature of their memory layout
-                float const fChromaBlack = (surface_format == DXGI_FORMAT_NV12) ? 128.0f : 32768.0f;
+                const float fChromaBlack{ (surface_format == DXGI_FORMAT_NV12) ? 128.0f : 32768.0f };
                 std::array<const FLOAT, 4U> ClearYUV{0.0f, fChromaBlack, fChromaBlack, 0.0f};
                 pDeviceContext1->ClearView(m_pOutputViews[i], ClearYUV.data(), nullptr, 0);
             }
@@ -1420,14 +1416,14 @@ STDMETHODIMP CDecD3D11::AllocateFramesContext(int width, int height, DXGI_FORMAT
     *ppFramesCtx = av_hwframe_ctx_alloc(m_pDevCtx);
     if (*ppFramesCtx == nullptr) { return E_OUTOFMEMORY; }
 
-    AVHWFramesContext *pFrames = reinterpret_cast<AVHWFramesContext *>((*ppFramesCtx)->data);
+    AVHWFramesContext * pFrames{ reinterpret_cast<AVHWFramesContext *>((*ppFramesCtx)->data) };
     pFrames->format = AV_PIX_FMT_D3D11;
     pFrames->sw_format = s_GetAVD3D11PixelFormat(format);
     pFrames->width = width;
     pFrames->height = height;
     pFrames->initial_pool_size = nSurfaces;
 
-    int const ret = av_hwframe_ctx_init(*ppFramesCtx);
+    const int ret{ av_hwframe_ctx_init(*ppFramesCtx) };
     if (ret < 0)
     {
         av_buffer_unref(ppFramesCtx);
@@ -1443,10 +1439,10 @@ HRESULT CDecD3D11::HandleDXVA2Frame(LAVFrame *pFrame)
     {
         if (m_bReadBackFallback)
         {
-            HRESULT const hrFlush = FlushDisplayQueue(TRUE);
+            const HRESULT hrFlush{ FlushDisplayQueue(TRUE) };
             if (FAILED(hrFlush))
             {
-                HRESULT const hrRelease = ReleaseFrame(&pFrame);
+                const HRESULT hrRelease{ ReleaseFrame(&pFrame) };
                 return FAILED(hrRelease) ? hrRelease : hrFlush;
             }
         }
@@ -1460,7 +1456,7 @@ HRESULT CDecD3D11::HandleDXVA2Frame(LAVFrame *pFrame)
         return DeliverD3D11Frame(pFrame);
     }
 
-    LAVFrame *pQueuedFrame = m_FrameQueue[m_FrameQueuePosition];
+    LAVFrame * pQueuedFrame{ m_FrameQueue[m_FrameQueuePosition] };
     m_FrameQueue[m_FrameQueuePosition] = pFrame;
 
     m_FrameQueuePosition = (m_FrameQueuePosition + 1) % m_DisplayDelay;
@@ -1482,23 +1478,23 @@ HRESULT CDecD3D11::DeliverD3D11Frame(LAVFrame *pFrame)
 
     if (m_bReadBackFallback)
     {
-        bool const bH264Startup = H264StartupWindowOpen();
+        const bool bH264Startup{ H264StartupWindowOpen() };
         if (m_bDirect && !bH264Startup) {
             return DeliverD3D11ReadbackDirect(pFrame);
         }
         return DeliverD3D11Readback(pFrame);
     }
 
-    AVFrame *pAVFrame = reinterpret_cast<AVFrame *>(pFrame->priv_data);
+    AVFrame * pAVFrame{ reinterpret_cast<AVFrame *>(pFrame->priv_data) };
     pFrame->data[0U] = pAVFrame->data[3U];
     pFrame->data[1U] = pFrame->data[2U] = pFrame->data[3U] = nullptr;
 
     GetPixelFormat(&pFrame->format, &pFrame->bpp, &pFrame->sw_format);
 
-    IMediaSample *pSample = reinterpret_cast<IMediaSample *>(pFrame->data[0U]);
+    IMediaSample * pSample{ reinterpret_cast<IMediaSample *>(pFrame->data[0U]) };
     if (pSample == nullptr)
     {
-        HRESULT const hrRelease = ReleaseFrame(&pFrame);
+        const HRESULT hrRelease{ ReleaseFrame(&pFrame) };
         return FAILED(hrRelease) ? hrRelease : E_POINTER;
     }
 
@@ -1506,7 +1502,7 @@ HRESULT CDecD3D11::DeliverD3D11Frame(LAVFrame *pFrame)
     // (including across flush/NewSegment). Otherwise EOS drain or the next file
     // can decode into the texture still on screen and flash pink.
     pSample->AddRef();
-    HRESULT const hr = Deliver(pFrame);
+    const HRESULT hr{ Deliver(pFrame) };
     if (hr != S_OK)
     {
         SafeRelease(&pSample);
@@ -1520,18 +1516,18 @@ HRESULT CDecD3D11::DeliverD3D11Frame(LAVFrame *pFrame)
 
 HRESULT CDecD3D11::DeliverD3D11Readback(LAVFrame *pFrame)
 {
-    AVFrame *src = reinterpret_cast<AVFrame *>(pFrame->priv_data);
-    AVFrame *dst = av_frame_alloc();
+    AVFrame * src{ reinterpret_cast<AVFrame *>(pFrame->priv_data) };
+    AVFrame * dst{ av_frame_alloc() };
 
     if (H264StartupWindowOpen())
     {
         WaitForGPU();
     }
 
-    int const ret = av_hwframe_transfer_data(dst, src, 0);
+    const int ret{ av_hwframe_transfer_data(dst, src, 0) };
     if (ret < 0)
     {
-        HRESULT const hrRelease = ReleaseFrame(&pFrame);
+        const HRESULT hrRelease{ ReleaseFrame(&pFrame) };
         av_frame_free(&dst);
         return FAILED(hrRelease) ? hrRelease : E_FAIL;
     }
@@ -1553,7 +1549,7 @@ HRESULT CDecD3D11::DeliverD3D11Readback(LAVFrame *pFrame)
 
     if (!ApplyH264StartupConceal(pFrame))
     {
-        HRESULT const hrRelease = ReleaseFrame(&pFrame);
+        const HRESULT hrRelease{ ReleaseFrame(&pFrame) };
         return FAILED(hrRelease) ? hrRelease : S_OK;
     }
 
@@ -1568,9 +1564,8 @@ struct D3D11DirectPrivate
 
 static bool d3d11_direct_lock(LAVFrame *pFrame, LAVDirectBuffer *pBuffer)
 {
-    D3D11DirectPrivate *c = reinterpret_cast<D3D11DirectPrivate *>(pFrame->priv_data);
-    AVD3D11VADeviceContext *pDeviceContext =
-        reinterpret_cast<AVD3D11VADeviceContext *>(((AVHWDeviceContext *)c->pDeviceContex->data)->hwctx);
+    D3D11DirectPrivate * c{ reinterpret_cast<D3D11DirectPrivate *>(pFrame->priv_data) };
+    AVD3D11VADeviceContext * pDeviceContext{ reinterpret_cast<AVD3D11VADeviceContext *>((reinterpret_cast<AVHWDeviceContext *>(c->pDeviceContex->data))->hwctx) };
     D3D11_TEXTURE2D_DESC desc;
     D3D11_MAPPED_SUBRESOURCE map;
 
@@ -1582,7 +1577,7 @@ static bool d3d11_direct_lock(LAVFrame *pFrame, LAVDirectBuffer *pBuffer)
     c->pStagingTexture->GetDesc(&desc);
 
     // map
-    HRESULT const hr = pDeviceContext->device_context->Map(c->pStagingTexture, 0, D3D11_MAP_READ, 0, &map);
+    const HRESULT hr{ pDeviceContext->device_context->Map(c->pStagingTexture, 0, D3D11_MAP_READ, 0, &map) };
     if (FAILED(hr))
     {
         pDeviceContext->unlock(pDeviceContext->lock_ctx);
@@ -1607,9 +1602,8 @@ static bool d3d11_direct_lock(LAVFrame *pFrame, LAVDirectBuffer *pBuffer)
 
 static void d3d11_direct_unlock(LAVFrame *pFrame)
 {
-    D3D11DirectPrivate *c = reinterpret_cast<D3D11DirectPrivate *>(pFrame->priv_data);
-    AVD3D11VADeviceContext *pDeviceContext =
-        reinterpret_cast<AVD3D11VADeviceContext *>(((AVHWDeviceContext *)c->pDeviceContex->data)->hwctx);
+    D3D11DirectPrivate * c{ reinterpret_cast<D3D11DirectPrivate *>(pFrame->priv_data) };
+    AVD3D11VADeviceContext * pDeviceContext{ reinterpret_cast<AVD3D11VADeviceContext *>((reinterpret_cast<AVHWDeviceContext *>(c->pDeviceContex->data))->hwctx) };
 
     pDeviceContext->device_context->Unmap(c->pStagingTexture, 0);
     pDeviceContext->unlock(pDeviceContext->lock_ctx);
@@ -1617,7 +1611,7 @@ static void d3d11_direct_unlock(LAVFrame *pFrame)
 
 static void d3d11_direct_free(LAVFrame *pFrame)
 {
-    D3D11DirectPrivate *c = reinterpret_cast<D3D11DirectPrivate *>(pFrame->priv_data);
+    D3D11DirectPrivate * c{ reinterpret_cast<D3D11DirectPrivate *>(pFrame->priv_data) };
     av_buffer_unref(&c->pDeviceContex);
     c->pStagingTexture->Release();
     delete c;
@@ -1625,8 +1619,8 @@ static void d3d11_direct_free(LAVFrame *pFrame)
 
 HRESULT CDecD3D11::DeliverD3D11ReadbackDirect(LAVFrame *pFrame)
 {
-    AVD3D11VADeviceContext *pDeviceContext = reinterpret_cast<AVD3D11VADeviceContext *>(((AVHWDeviceContext *)m_pDevCtx->data)->hwctx);
-    AVFrame *src = reinterpret_cast<AVFrame *>(pFrame->priv_data);
+    AVD3D11VADeviceContext * pDeviceContext{ reinterpret_cast<AVD3D11VADeviceContext *>((reinterpret_cast<AVHWDeviceContext *>(m_pDevCtx->data))->hwctx) };
+    AVFrame * src{ reinterpret_cast<AVFrame *>(pFrame->priv_data) };
 
     D3D11_TEXTURE2D_DESC videoTexDesc{};
     (reinterpret_cast<ID3D11Texture2D *>(src->data[0U]))->GetDesc(&videoTexDesc);
@@ -1646,7 +1640,7 @@ HRESULT CDecD3D11::DeliverD3D11ReadbackDirect(LAVFrame *pFrame)
     // (re-)create the staging texture
     if (m_pD3D11StagingTexture == nullptr)
     {
-        D3D11_TEXTURE2D_DESC stagingTexDesc = videoTexDesc;
+        D3D11_TEXTURE2D_DESC stagingTexDesc{ videoTexDesc };
 
         stagingTexDesc.ArraySize = 1;
         stagingTexDesc.Usage = D3D11_USAGE_STAGING;
@@ -1654,10 +1648,10 @@ HRESULT CDecD3D11::DeliverD3D11ReadbackDirect(LAVFrame *pFrame)
         stagingTexDesc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
         stagingTexDesc.MiscFlags = 0;
 
-        HRESULT const hr = pDeviceContext->device->CreateTexture2D(&stagingTexDesc, nullptr, &m_pD3D11StagingTexture);
+        const HRESULT hr{ pDeviceContext->device->CreateTexture2D(&stagingTexDesc, nullptr, &m_pD3D11StagingTexture) };
         if (FAILED(hr))
         {
-            HRESULT const hrRelease = ReleaseFrame(&pFrame);
+            const HRESULT hrRelease{ ReleaseFrame(&pFrame) };
             return FAILED(hrRelease) ? hrRelease : hr;
         }
     }
@@ -1669,7 +1663,7 @@ HRESULT CDecD3D11::DeliverD3D11ReadbackDirect(LAVFrame *pFrame)
 
     av_frame_free(&src);
 
-    D3D11DirectPrivate *c = new D3D11DirectPrivate;
+    D3D11DirectPrivate * c{ new D3D11DirectPrivate };
     c->pDeviceContex = av_buffer_ref(m_pDevCtx);
     c->pStagingTexture = m_pD3D11StagingTexture;
     m_pD3D11StagingTexture->AddRef();
@@ -1720,7 +1714,7 @@ STDMETHODIMP_(DWORD) CDecD3D11::GetHWAccelNumDevices()
     IDXGIAdapter *pDXGIAdapter{ nullptr };
     IDXGIFactory1 *pDXGIFactory{ nullptr };
 
-    HRESULT const hr = dx.mCreateDXGIFactory1(IID_IDXGIFactory1, reinterpret_cast<void **>(&pDXGIFactory));
+    const HRESULT hr{ dx.mCreateDXGIFactory1(IID_IDXGIFactory1, reinterpret_cast<void **>(&pDXGIFactory)) };
     if (FAILED(hr)) {
         goto fail;
     }
@@ -1751,7 +1745,7 @@ STDMETHODIMP CDecD3D11::GetHWAccelDeviceInfo(DWORD dwIndex, BSTR *pstrDeviceName
     IDXGIAdapter *pDXGIAdapter{ nullptr };
     IDXGIFactory1 *pDXGIFactory{ nullptr };
 
-    HRESULT hr = dx.mCreateDXGIFactory1(IID_IDXGIFactory1, reinterpret_cast<void **>(&pDXGIFactory));
+    HRESULT hr{ dx.mCreateDXGIFactory1(IID_IDXGIFactory1, reinterpret_cast<void **>(&pDXGIFactory)) };
     if (FAILED(hr)) {
         goto fail;
     }

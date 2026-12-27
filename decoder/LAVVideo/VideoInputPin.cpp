@@ -39,7 +39,7 @@ STDMETHODIMP CVideoInputPin::NonDelegatingQueryInterface(REFIID riid, void **ppv
 
 STDMETHODIMP CVideoInputPin::NotifyAllocator(IMemAllocator *pAllocator, BOOL bReadOnly)
 {
-    HRESULT const hr = __super::NotifyAllocator(pAllocator, bReadOnly);
+    const HRESULT hr{ __super::NotifyAllocator(pAllocator, bReadOnly) };
 
     m_bDynamicAllocator = FALSE;
     if (SUCCEEDED(hr) && pAllocator)
@@ -57,8 +57,8 @@ STDMETHODIMP CVideoInputPin::NotifyAllocator(IMemAllocator *pAllocator, BOOL bRe
 
 STDMETHODIMP CVideoInputPin::EndOfSegment()
 {
-    CAutoLock const lck(&m_pLAVVideo->m_csReceive);
-    HRESULT hr = CheckStreaming();
+    const CAutoLock lck(&m_pLAVVideo->m_csReceive);
+    HRESULT hr{ CheckStreaming() };
     if (S_OK == hr)
     {
         hr = m_pLAVVideo->EndOfSegment();
@@ -80,17 +80,17 @@ STDMETHODIMP CVideoInputPin::Set(REFGUID PropSet, ULONG Id, LPVOID pInstanceData
     switch (Id)
     {
     case AM_RATE_SimpleRateChange: {
-        AM_SimpleRateChange *p = reinterpret_cast<AM_SimpleRateChange *>(pPropertyData);
+        AM_SimpleRateChange * p{ reinterpret_cast<AM_SimpleRateChange *>(pPropertyData) };
         if (!m_CorrectTS)
         {
             return E_PROP_ID_UNSUPPORTED;
         }
-        CAutoLock const cAutoLock(&m_csRateLock);
+        const CAutoLock cAutoLock(&m_csRateLock);
         m_ratechange = *p;
     }
     break;
     case AM_RATE_UseRateVersion: {
-        WORD *p = reinterpret_cast<WORD *>(pPropertyData);
+        WORD * p{ reinterpret_cast<WORD *>(pPropertyData) };
         if (*p > 0x0101)
         {
             return E_PROP_ID_UNSUPPORTED;
@@ -98,7 +98,7 @@ STDMETHODIMP CVideoInputPin::Set(REFGUID PropSet, ULONG Id, LPVOID pInstanceData
     }
     break;
     case AM_RATE_CorrectTS: {
-        LONG *p = reinterpret_cast<LONG *>(pPropertyData);
+        LONG * p{ reinterpret_cast<LONG *>(pPropertyData) };
         m_CorrectTS = *p;
     }
     break;
@@ -119,20 +119,20 @@ STDMETHODIMP CVideoInputPin::Get(REFGUID PropSet, ULONG Id, LPVOID pInstanceData
     switch (Id)
     {
     case AM_RATE_SimpleRateChange: {
-        AM_SimpleRateChange *p = reinterpret_cast<AM_SimpleRateChange *>(pPropertyData);
-        CAutoLock const cAutoLock(&m_csRateLock);
+        AM_SimpleRateChange * p{ reinterpret_cast<AM_SimpleRateChange *>(pPropertyData) };
+        const CAutoLock cAutoLock(&m_csRateLock);
         *p = m_ratechange;
         *pBytesReturned = sizeof(AM_SimpleRateChange);
     }
     break;
     case AM_RATE_MaxFullDataRate: {
-        AM_MaxFullDataRate *p = reinterpret_cast<AM_MaxFullDataRate *>(pPropertyData);
+        AM_MaxFullDataRate * p{ reinterpret_cast<AM_MaxFullDataRate *>(pPropertyData) };
         *p = 2 * 10000;
         *pBytesReturned = sizeof(AM_MaxFullDataRate);
     }
     break;
     case AM_RATE_QueryFullFrameRate: {
-        AM_QueryRate *p = reinterpret_cast<AM_QueryRate *>(pPropertyData);
+        AM_QueryRate * p{ reinterpret_cast<AM_QueryRate *>(pPropertyData) };
         p->lMaxForwardFullFrame = 2 * 10000;
         p->lMaxReverseFullFrame = 0;
         *pBytesReturned = sizeof(AM_QueryRate);

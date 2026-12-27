@@ -29,9 +29,8 @@ CBaseDSPropPage::CBaseDSPropPage(LPCTSTR pName, __inout_opt LPUNKNOWN pUnk, int 
 
 HWND CBaseDSPropPage::createHintWindow(HWND parent, int timePop, int timeInit, int timeReshow)
 {
-    HWND hhint =
-        CreateWindowEx(WS_EX_TOPMOST, TOOLTIPS_CLASS, nullptr, WS_POPUP | TTS_NOPREFIX | TTS_ALWAYSTIP, CW_USEDEFAULT,
-                       CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT, parent, nullptr, nullptr, nullptr);
+    HWND hhint{ CreateWindowEx(WS_EX_TOPMOST, TOOLTIPS_CLASS, nullptr, WS_POPUP | TTS_NOPREFIX | TTS_ALWAYSTIP, CW_USEDEFAULT,
+                       CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT, parent, nullptr, nullptr, nullptr) };
     SetWindowPos(hhint, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
     SendMessage(hhint, TTM_SETDELAYTIME, TTDT_AUTOPOP, MAKELONG(timePop, 0));
     SendMessage(hhint, TTM_SETDELAYTIME, TTDT_INITIAL, MAKELONG(timeInit, 0));
@@ -49,9 +48,9 @@ TOOLINFO CBaseDSPropPage::addHint(int id, const LPWSTR text)
     ti.cbSize = sizeof(TOOLINFO);
     ti.uFlags = TTF_SUBCLASS | TTF_IDISHWND;
     ti.hwnd = m_Dlg;
-    ti.uId = (LPARAM)GetDlgItem(m_Dlg, id);
+    ti.uId = reinterpret_cast<LPARAM>(GetDlgItem(m_Dlg, id));
     ti.lpszText = text;
-    SendMessage(m_hHint, TTM_ADDTOOL, 0, (LPARAM)&ti);
+    SendMessage(m_hHint, TTM_ADDTOOL, 0, reinterpret_cast<LPARAM>(&ti));
     return ti;
 }
 
@@ -60,7 +59,7 @@ void CBaseDSPropPage::ListView_AddCol(HWND hlv, int &ncol, int w, const wchar_t 
     LVCOLUMN lvc;
     lvc.mask = LVCF_FMT | LVCF_WIDTH | LVCF_TEXT | LVCF_SUBITEM;
     lvc.iSubItem = ncol;
-    lvc.pszText = (LPWSTR)txt;
+    lvc.pszText = const_cast<LPWSTR>(txt);
     lvc.cx = w;
     lvc.fmt = right ? LVCFMT_RIGHT : LVCFMT_LEFT;
     ListView_InsertColumn(hlv, ncol, &lvc);
@@ -74,7 +73,7 @@ HRESULT CBaseDSPropPage::ShowPropPageDialog(IBaseFilter *pFilter, HWND hwndOwner
 
     // Get PropertyPages interface
     ISpecifyPropertyPages *pProp{ nullptr };
-    HRESULT hr = pFilter->QueryInterface<ISpecifyPropertyPages>(&pProp);
+    HRESULT hr{ pFilter->QueryInterface<ISpecifyPropertyPages>(&pProp) };
     if (SUCCEEDED(hr) && pProp)
     {
         // Get the filter's name and IUnknown pointer.

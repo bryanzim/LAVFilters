@@ -31,21 +31,21 @@ DECLARE_BLEND_FUNC_IMPL(blend_rgb_c)
 {
     ASSERT(((pixFmt == LAVPixFmt_RGB32) || (pixFmt == LAVPixFmt_RGB24)));
 
-    BYTE *rgbOut = video[0U];
-    const BYTE *subIn = subData[0U];
+    BYTE * rgbOut{ video[0U] };
+    const BYTE * subIn{ subData[0U] };
 
-    const std::ptrdiff_t outStride = videoStride[0U];
-    const std::ptrdiff_t inStride = subStride[0U];
+    const std::ptrdiff_t outStride{ videoStride[0U] };
+    const std::ptrdiff_t inStride{ subStride[0U] };
 
-    const std::ptrdiff_t dstep = (pixFmt == LAVPixFmt_RGB24) ? 3 : 4;
+    const std::ptrdiff_t dstep{ (pixFmt == LAVPixFmt_RGB24) ? 3 : 4 };
 
     for (int y{ 0 }; y < size.cy; ++y)
     {
-        BYTE *dstLine = rgbOut + ((y + position.y) * outStride) + (position.x * dstep);
-        const BYTE *srcLine = subIn + (y * inStride);
+        BYTE * dstLine{ rgbOut + ((y + position.y) * outStride) + (position.x * dstep) };
+        const BYTE * srcLine{ subIn + (y * inStride) };
         for (int x{ 0 }; x < size.cx; ++x)
         {
-            const BYTE a = srcLine[3U];
+            const BYTE a{ srcLine[3U] };
             switch (a)
             {
             case 0: break;
@@ -74,34 +74,35 @@ template <class pixT, int nv12> DECLARE_BLEND_FUNC_IMPL(blend_yuv_c)
            (pixFmt == LAVPixFmt_YUV444) || (pixFmt == LAVPixFmt_YUV420bX) || (pixFmt == LAVPixFmt_YUV422bX) ||
            (pixFmt == LAVPixFmt_YUV444bX) || (pixFmt == LAVPixFmt_P016)));
 
-    BYTE *y = video[0U];
-    BYTE *u = video[1U];
-    BYTE *v = video[2U];
+    BYTE * y{ video[0U] };
+    BYTE * u{ video[1U] };
+    BYTE * v{ video[2U] };
 
-    const BYTE *subY = subData[0U];
-    const BYTE *subU = subData[1U];
-    const BYTE *subV = subData[2U];
-    const BYTE *subA = subData[3U];
+    const BYTE * subY{ subData[0U] };
+    const BYTE * subU{ subData[1U] };
+    const BYTE * subV{ subData[2U] };
+    const BYTE * subA{ subData[3U] };
 
-    const std::ptrdiff_t outStride = videoStride[0U];
-    const std::ptrdiff_t outStrideUV = videoStride[1U];
-    const std::ptrdiff_t inStride = subStride[0U];
-    const std::ptrdiff_t inStrideUV = subStride[1U];
+    const std::ptrdiff_t outStride{ videoStride[0U] };
+    const std::ptrdiff_t outStrideUV{ videoStride[1U] };
+    const std::ptrdiff_t inStride{ subStride[0U] };
+    const std::ptrdiff_t inStrideUV{ subStride[1U] };
 
     int line, col;
-    int w = size.cx, h = size.cy;
-    int yPos = position.y;
-    int xPos = position.x;
+    int w{ size.cx };
+    int h{ size.cy };
+    int yPos{ position.y };
+    int xPos{ position.x };
 
-    const int hsub = nv12 || (pixFmt == LAVPixFmt_YUV420 || pixFmt == LAVPixFmt_YUV420bX || pixFmt == LAVPixFmt_NV12);
-    const int vsub = nv12 || (pixFmt != LAVPixFmt_YUV444 && pixFmt != LAVPixFmt_YUV444bX);
-    const int shift = sizeof(pixT) > 1 ? bpp - 8 : 0;
+    const int hsub{ nv12 || ((pixFmt == LAVPixFmt_YUV420) || (pixFmt == LAVPixFmt_YUV420bX) || (pixFmt == LAVPixFmt_NV12)) };
+    const int vsub{ nv12 || ((pixFmt != LAVPixFmt_YUV444) && (pixFmt != LAVPixFmt_YUV444bX)) };
+    const int shift{ sizeof(pixT) > 1 ? bpp - 8 : 0 };
 
     for (line = 0; line < h; ++line)
     {
-        pixT *dstY = reinterpret_cast<pixT *>((y + ((line + yPos) * outStride))) + xPos;
-        const BYTE *srcY = subY + (line * inStride);
-        const BYTE *srcA = subA + (line * inStride);
+        pixT * dstY{ reinterpret_cast<pixT *>((y + ((line + yPos) * outStride))) + xPos };
+        const BYTE * srcY{ subY + (line * inStride) };
+        const BYTE * srcA{ subA + (line * inStride) };
         for (col = 0; col < w; ++col)
         {
             switch (srcA[col])
@@ -126,15 +127,15 @@ template <class pixT, int nv12> DECLARE_BLEND_FUNC_IMPL(blend_yuv_c)
 
     for (line = 0; line < h; ++line)
     {
-        pixT *dstUV = reinterpret_cast<pixT *>((u + (line + yPos) * outStrideUV)) + (xPos << 1);
+        pixT * dstUV{ reinterpret_cast<pixT *>((u + (line + yPos) * outStrideUV)) + (xPos << 1) };
 
-        pixT *dstU = reinterpret_cast<pixT *>((u + (line + yPos) * outStrideUV)) + xPos;
-        const BYTE *srcU = subU + line * inStrideUV;
+        pixT * dstU{ reinterpret_cast<pixT *>((u + (line + yPos) * outStrideUV)) + xPos };
+        const BYTE * srcU{ subU + line * inStrideUV };
 
-        pixT *dstV = reinterpret_cast<pixT *>((v + (line + yPos) * outStrideUV)) + xPos;
-        const BYTE *srcV = subV + line * inStrideUV;
+        pixT * dstV{ reinterpret_cast<pixT *>((v + (line + yPos) * outStrideUV)) + xPos };
+        const BYTE * srcV{ subV + line * inStrideUV };
 
-        const BYTE *srcA = subA + (line * inStride * (std::ptrdiff_t(1) << hsub));
+        const BYTE * srcA{ subA + (line * inStride * (std::ptrdiff_t(1) << hsub)) };
         for (col = 0; col < w; ++col)
         {
             // Average Alpha
@@ -145,8 +146,8 @@ template <class pixT, int nv12> DECLARE_BLEND_FUNC_IMPL(blend_yuv_c)
             }
             else if (hsub || vsub)
             {
-                int const alpha_h = hsub && (col + 1 < w) ? (srcA[0U] + srcA[1U]) >> 1 : srcA[0U];
-                int const alpha_v = vsub && (line + 1 < h) ? (srcA[0U] + srcA[inStride]) >> 1 : srcA[0U];
+                const int alpha_h{ hsub && (col + 1 < w) ? (srcA[0U] + srcA[1U]) >> 1 : srcA[0U] };
+                const int alpha_v{ vsub && (line + 1 < h) ? (srcA[0U] + srcA[inStride]) >> 1 : srcA[0U] };
                 alpha = (alpha_h + alpha_v) >> 1;
             }
             else

@@ -32,7 +32,7 @@
 //  optimally use a 2K offset between them.
 inline void *gpu_memcpy(void *d, const void *s, std::size_t size)
 {
-    static const std::size_t regsInLoop = sizeof(std::size_t) * 2; // 8 or 16
+    static const std::size_t regsInLoop{ sizeof(std::size_t) * 2 }; // 8 or 16
 
     if ((d == nullptr) || (s == nullptr))
     {
@@ -40,7 +40,7 @@ inline void *gpu_memcpy(void *d, const void *s, std::size_t size)
     }
 
     // If memory is not aligned, use memcpy
-    bool isAligned = ((static_cast<std::size_t>((s)) | static_cast<std::size_t>((d))) & 0xF) == 0;
+    bool isAligned{ ((reinterpret_cast<std::size_t>(s) | reinterpret_cast<std::size_t>(d)) & 0xF) == 0 };
     if (!isAligned)
     {
         return std::memcpy(d, s, size);
@@ -51,12 +51,12 @@ inline void *gpu_memcpy(void *d, const void *s, std::size_t size)
     __m128i xmm8, xmm9, xmm10, xmm11, xmm12, xmm13, xmm14, xmm15;
 #endif
 
-    std::size_t remainder = size & (regsInLoop * sizeof(xmm0) - 1); // Copy 128 or 256 bytes every loop
+    std::size_t remainder{ size & (regsInLoop * sizeof(xmm0) - 1) }; // Copy 128 or 256 bytes every loop
     std::size_t end{ 0U };
 
-    __m128i *pTrg = reinterpret_cast<__m128i *>(d);
-    __m128i *pTrgEnd = pTrg + ((size - remainder) >> 4);
-    __m128i *pSrc = reinterpret_cast<__m128i *>(s);
+    __m128i * pTrg{ reinterpret_cast<__m128i *>(d) };
+    __m128i * pTrgEnd{ pTrg + ((size - remainder) >> 4) };
+    __m128i * pSrc{ const_cast<__m128i *>(reinterpret_cast<const __m128i *>(s)) };
 
     // Make sure source is synced - doesn't hurt if not needed.
     _mm_sfence();
@@ -124,10 +124,10 @@ inline void *gpu_memcpy(void *d, const void *s, std::size_t size)
     // Copy last bytes - shouldn't happen as strides are modulu 16
     if (remainder)
     {
-        __m128i temp = _mm_stream_load_si128(pSrc + end);
+        __m128i temp{ _mm_stream_load_si128(pSrc + end) };
 
-        char *ps = reinterpret_cast<char *>((&temp));
-        char *pt = reinterpret_cast<char *>((pTrg + end));
+        char * ps{ reinterpret_cast<char *>((&temp)) };
+        char * pt{ reinterpret_cast<char *>((pTrg + end)) };
 
         for (std::size_t i{ 0U }; i < remainder; ++i)
         {

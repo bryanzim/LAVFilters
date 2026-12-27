@@ -25,9 +25,9 @@
 #include <queue>
 
 
-typedef IQuickSyncDecoder *__stdcall pcreateQuickSync();
-typedef void __stdcall pdestroyQuickSync(IQuickSyncDecoder *);
-typedef DWORD __stdcall pcheck();
+using pcreateQuickSync = IQuickSyncDecoder * (__stdcall *)();
+using pdestroyQuickSync = void (__stdcall *)(IQuickSyncDecoder *);
+using pcheck = DWORD (__stdcall *)();
 
 
 class CDecQuickSync : public CDecBase
@@ -75,9 +75,9 @@ class CDecQuickSync : public CDecBase
     {
         HMODULE quickSyncLib;
 
-        pcreateQuickSync *create;
-        pdestroyQuickSync *destroy;
-        pcheck *check;
+        pcreateQuickSync create;
+        pdestroyQuickSync destroy;
+        pcheck check;
     } qs;
 
     IQuickSyncDecoder *m_pDecoder{ nullptr };

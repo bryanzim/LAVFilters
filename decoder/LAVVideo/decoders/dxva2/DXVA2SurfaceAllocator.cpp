@@ -20,15 +20,20 @@
  */
 
 #include "stdafx.h"
-#include "decoders/dxva2dec.h"
+
 #include "DXVA2SurfaceAllocator.h"
 
+#include "decoders/dxva2dec.h"
 #include "moreuuids.h"
+
+#ifdef _WIN32
 #include <evr.h>
 #include <Mferror.h>
+#endif
+
 
 CDXVA2Sample::CDXVA2Sample(CDXVA2SurfaceAllocator *pAlloc, HRESULT *phr)
-    : CMediaSampleSideData(NAME("CDXVA2Sample"), (CBaseAllocator *)pAlloc, phr, nullptr, 0)
+    : CMediaSampleSideData(NAME("CDXVA2Sample"), static_cast<CBaseAllocator *>(pAlloc), phr, nullptr, 0)
 {
 }
 
@@ -47,11 +52,11 @@ STDMETHODIMP CDXVA2Sample::QueryInterface(REFIID riid, __deref_out void **ppv)
 
     if (riid == __uuidof(IMFGetService))
     {
-        return GetInterface((IMFGetService *)this, ppv);
+        return GetInterface(static_cast<IMFGetService *>(this), ppv);
     }
     else if (riid == __uuidof(ILAVDXVA2Sample))
     {
-        return GetInterface((ILAVDXVA2Sample *)this, ppv);
+        return GetInterface(static_cast<ILAVDXVA2Sample *>(this), ppv);
     }
     else
     {
@@ -67,7 +72,7 @@ STDMETHODIMP_(ULONG) CDXVA2Sample::AddRef()
 STDMETHODIMP_(ULONG) CDXVA2Sample::Release()
 {
     // Return a temporary variable for thread safety.
-    ULONG cRef = __super::Release();
+    ULONG cRef{ __super::Release() };
     return cRef;
 }
 
@@ -90,7 +95,7 @@ STDMETHODIMP CDXVA2Sample::GetService(REFGUID guidService, REFIID riid, LPVOID *
 
 // Override GetPointer because this class does not manage a system memory buffer.
 // The EVR uses the MR_BUFFER_SERVICE service to get the Direct3D surface.
-STDMETHODIMP CDXVA2Sample::GetPointer(BYTE **ppBuffer)
+STDMETHODIMP CDXVA2Sample::GetPointer([[maybe_unused]] BYTE **ppBuffer)
 {
     return E_NOTIMPL;
 }
@@ -102,7 +107,9 @@ void CDXVA2Sample::SetSurface(DWORD surfaceId, IDirect3DSurface9 *pSurf)
     m_pSurface = pSurf;
     m_dwSurfaceId = surfaceId;
     if (m_pSurface)
+    {
         m_pSurface->AddRef();
+    }
 }
 
 STDMETHODIMP_(int) CDXVA2Sample::GetDXSurfaceId()
@@ -118,8 +125,10 @@ CDXVA2SurfaceAllocator::CDXVA2SurfaceAllocator(CDecDXVA2 *m_pDXVA2Dec, HRESULT *
 
 CDXVA2SurfaceAllocator::~CDXVA2SurfaceAllocator(void)
 {
-    if (m_pDec && m_pDec->m_pDXVA2Allocator == this)
+    if (m_pDec && (m_pDec->m_pDXVA2Allocator == this))
+    {
         m_pDec->m_pDXVA2Allocator = nullptr;
+    }
 }
 
 // IUnknown
@@ -135,15 +144,17 @@ STDMETHODIMP CDXVA2SurfaceAllocator::NonDelegatingQueryInterface(REFIID riid, vo
 HRESULT CDXVA2SurfaceAllocator::Alloc()
 {
     DbgLog((LOG_TRACE, 10, L"CDXVA2SurfaceAllocator::Alloc()"));
-    HRESULT hr = S_OK;
-    IDirectXVideoDecoderService *pDXVA2Service = nullptr;
+    HRESULT hr{ S_OK };
+    IDirectXVideoDecoderService * pDXVA2Service{ nullptr };
 
     if (!m_pDec)
+    {
         return E_FAIL;
+    }
 
     CheckPointer(m_pDec->m_pD3DDevMngr, E_UNEXPECTED);
     hr = m_pDec->m_pD3DDevMngr->GetVideoService(m_pDec->m_hDevice, IID_IDirectXVideoDecoderService,
-                                                (void **)&pDXVA2Service);
+                                                reinterpret_cast<void **>(&pDXVA2Service));
     CheckPointer(pDXVA2Service, E_UNEXPECTED);
     CAutoLock lock(this);
 
@@ -166,7 +177,7 @@ HRESULT CDXVA2SurfaceAllocator::Alloc()
         }
         else
         {
-            ZeroMemory(m_ppRTSurfaceArray, sizeof(IDirect3DSurface9 *) * m_lCount);
+            std::memset(m_ppRTSurfaceArray, 0, sizeof(IDirect3DSurface9 *) * m_lCount);
         }
     }
 
@@ -183,9 +194,9 @@ HRESULT CDXVA2SurfaceAllocator::Alloc()
     {
         DbgLog((LOG_TRACE, 10, L"-> Creating samples"));
         // Important : create samples in reverse order !
-        for (int i = m_lCount - 1; i >= 0; i--)
+        for (int i{ m_lCount - 1 }; i >= 0; i--)
         {
-            CDXVA2Sample *pSample = new CDXVA2Sample(this, &hr);
+            CDXVA2Sample * pSample{ new CDXVA2Sample(this, &hr) };
             if (pSample == nullptr)
             {
                 hr = E_OUTOFMEMORY;
@@ -222,7 +233,7 @@ HRESULT CDXVA2SurfaceAllocator::Alloc()
 void CDXVA2SurfaceAllocator::Free()
 {
     DbgLog((LOG_TRACE, 10, L"CDXVA2SurfaceAllocator::Free()"));
-    CMediaSample *pSample = nullptr;
+    CMediaSample * pSample{ nullptr };
 
     CAutoLock lock(this);
 
@@ -237,7 +248,7 @@ void CDXVA2SurfaceAllocator::Free()
 
     if (m_ppRTSurfaceArray)
     {
-        for (UINT i = 0; i < m_nSurfaceArrayCount; i++)
+        for (UINT i{ 0U }; i < m_nSurfaceArrayCount; ++i)
         {
             if (m_ppRTSurfaceArray[i] != nullptr)
             {

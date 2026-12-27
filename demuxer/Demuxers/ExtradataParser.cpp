@@ -45,7 +45,7 @@ CExtradataParser::~CExtradataParser()
 bool CExtradataParser::NextMPEGStartCode(BYTE &code)
 {
     BitByteAlign();
-    DWORD dw = static_cast<DWORD>(-1);
+    DWORD dw{ static_cast<DWORD>(-1) };
     do
     {
         if (!Remaining()) {
@@ -73,7 +73,7 @@ std::size_t CExtradataParser::ParseMPEGSequenceHeader(BYTE *pTarget)
         return 0;
     }
 
-    std::size_t const shpos = Pos() - 4;
+    const std::size_t shpos{ Pos() - 4 };
     BitRead(12); // Width
     BitRead(12); // Height
     BitRead(4);  // AR
@@ -99,7 +99,7 @@ std::size_t CExtradataParser::ParseMPEGSequenceHeader(BYTE *pTarget)
         }
     }
 
-    std::size_t const shlen = Pos() - shpos;
+    const std::size_t shlen{ Pos() - shpos };
 
     std::size_t shextpos{ 0U };
     std::size_t shextlen{ 0U };
@@ -108,9 +108,8 @@ std::size_t CExtradataParser::ParseMPEGSequenceHeader(BYTE *pTarget)
     { // sequence header ext
         shextpos = Pos() - 4;
 
-        int const startcode = BitRead(4); // Start Code Id; TODO: DIfferent start code ids mean different length of da2a
+        const int startcode{ static_cast<int>(BitRead(4)) }; // Start Code Id; TODO: DIfferent start code ids mean different length of da2a
         ASSERT(startcode == 1);
-        (void)startcode;
 
         BitRead(1);  // Profile Level Escape
         BitRead(3);  // Profile

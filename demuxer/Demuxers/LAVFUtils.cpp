@@ -30,7 +30,7 @@
 
 static std::int64_t get_bit_rate(const AVCodecParameters *par)
 {
-    std::int64_t bit_rate;
+    std::int64_t bit_rate{};
 
     switch (par->codec_type)
     {
@@ -50,7 +50,7 @@ static std::int64_t get_bit_rate(const AVCodecParameters *par)
 const char *get_stream_language(const AVStream *pStream)
 {
     char *lang{ nullptr };
-    if (AVDictionaryEntry *dictEntry = av_dict_get(pStream->metadata, "language", nullptr, 0))
+    if (AVDictionaryEntry *dictEntry{ av_dict_get(pStream->metadata, "language", nullptr, 0) })
     {
         lang = dictEntry->value;
     }
@@ -67,7 +67,7 @@ struct s_id_map
     const char *name{ nullptr };
 };
 
-struct s_id_map nice_codec_names[] = {
+struct s_id_map nice_codec_names[]{ 
     // Video
     {AV_CODEC_ID_H264, "h264"}, // XXX: Do not remove, required for custom profile/level formatting
     {AV_CODEC_ID_HEVC, "hevc"}, // XXX: Do not remove, required for custom profile/level formatting
@@ -90,7 +90,7 @@ struct s_id_map nice_codec_names[] = {
 // Uppercase the given string
 static std::string tolower(const char *str)
 {
-    std::size_t const len = std::strlen(str);
+    const std::size_t len{ std::strlen(str) };
     std::string ret(len, char());
     for (std::size_t i{ 0U }; i < len; ++i)
     {
@@ -101,12 +101,12 @@ static std::string tolower(const char *str)
 
 std::string get_codec_name(const AVCodecParameters *par)
 {
-    AVCodecID const id = par->codec_id;
+    const AVCodecID id{ par->codec_id };
 
     // Grab the codec
-    const AVCodec *p = avcodec_find_decoder(id);
-    const AVCodecDescriptor *desc = avcodec_descriptor_get(id);
-    const char *profile = avcodec_profile_name(id, par->profile);
+    const AVCodec * p{ avcodec_find_decoder(id) };
+    const AVCodecDescriptor * desc{ avcodec_descriptor_get(id) };
+    const char * profile{ avcodec_profile_name(id, par->profile) };
 
     std::ostringstream codec_name;
 
@@ -225,7 +225,9 @@ static std::string format_flags(int flags)
     if (flags & f)      \
     {                   \
         if (!first)     \
+        {               \
             out << ","; \
+        }               \
         out << s;       \
         first = false;  \
     }
@@ -247,7 +249,7 @@ static std::string format_flags(int flags)
 
 static bool show_sample_fmt(const AVCodecParameters *par)
 {
-    AVCodecID const codec_id = par->codec_id;
+    const AVCodecID codec_id{ par->codec_id };
 
     // PCM Codecs
     if ((codec_id >= 0x10000) && (codec_id < 0x12000))
@@ -271,11 +273,11 @@ static bool show_sample_fmt(const AVCodecParameters *par)
 const char *lavf_get_stream_title(const AVStream *pStream)
 {
     char *title{ nullptr };
-    if (AVDictionaryEntry *dictEntry = av_dict_get(pStream->metadata, "title", nullptr, 0))
+    if (AVDictionaryEntry *dictEntry{ av_dict_get(pStream->metadata, "title", nullptr, 0) })
     {
         title = dictEntry->value;
     }
-    else if (AVDictionaryEntry *handlerEntry = av_dict_get(pStream->metadata, "handler_name", nullptr, 0))
+    else if (AVDictionaryEntry *handlerEntry{ av_dict_get(pStream->metadata, "handler_name", nullptr, 0) })
     {
         title = handlerEntry->value;
         if (title && (std::strstr(title, "Handle") != nullptr)) {
@@ -288,11 +290,11 @@ const char *lavf_get_stream_title(const AVStream *pStream)
 
 std::string lavf_get_stream_description(const AVStream *pStream, bool bIsVideoELStream)
 {
-    AVCodecParameters *par = pStream->codecpar;
+    AVCodecParameters * par{ pStream->codecpar };
 
-    std::string const codec_name = get_codec_name(par);
+    const std::string codec_name{ get_codec_name(par) };
 
-    const char *lang = get_stream_language(pStream);
+    const char * lang{ get_stream_language(pStream) };
     std::string sLanguage;
 
     if (lang)
@@ -304,14 +306,14 @@ std::string lavf_get_stream_description(const AVStream *pStream, bool bIsVideoEL
         }
     }
 
-    const char *title = lavf_get_stream_title(pStream);
+    const char * title{ lavf_get_stream_title(pStream) };
 
     // Empty titles are rather useless
     if (title && (std::strlen(title) == 0)) {
         title = nullptr;
     }
 
-    std::int64_t const bitrate = get_bit_rate(par);
+    const std::int64_t bitrate{ get_bit_rate(par) };
 
     std::ostringstream buf;
     switch (par->codec_type)
@@ -339,7 +341,7 @@ std::string lavf_get_stream_description(const AVStream *pStream, bool bIsVideoEL
         // Codec
         buf << codec_name;
         // Pixel Format
-        if (const char *pix_fmt = av_get_pix_fmt_name(static_cast<AVPixelFormat>(par->format)))
+        if (const char *pix_fmt{ av_get_pix_fmt_name(static_cast<AVPixelFormat>(par->format)) })
         {
             buf << ", " << pix_fmt;
         }
@@ -355,7 +357,7 @@ std::string lavf_get_stream_description(const AVStream *pStream, bool bIsVideoEL
         }
         if ((par->codec_id == AV_CODEC_ID_H264) && (par->profile == AV_PROFILE_H264_STEREO_HIGH))
         {
-            AVDictionaryEntry *entry = av_dict_get(pStream->metadata, "stereo_mode", nullptr, 0);
+            AVDictionaryEntry * entry{ av_dict_get(pStream->metadata, "stereo_mode", nullptr, 0) };
             if (entry && (std::strcmp(entry->value, "mvc_lr") == 0)) {
                 buf << ", lr";
             } else if (entry && (std::strcmp(entry->value, "mvc_rl") == 0)) {
@@ -463,7 +465,7 @@ bool GetH264MVCStreamIndices(AVFormatContext *fmt, int *nBaseIndex, int *nExtens
     *nExtensionIndex = -1;
     for (unsigned int i{ 0U }; i < fmt->nb_streams; ++i)
     {
-        AVStream *st = fmt->streams[i];
+        AVStream * st{ fmt->streams[i] };
 
         if ((st->codecpar->codec_id == AV_CODEC_ID_H264_MVC) && (st->codecpar->extradata_size > 0))
         {
@@ -478,14 +480,14 @@ bool GetH264MVCStreamIndices(AVFormatContext *fmt, int *nBaseIndex, int *nExtens
         else if (st->codecpar->codec_id == AV_CODEC_ID_H264)
         {
             if (((st->codecpar->width == 1920) && (st->codecpar->height == 1080)) ||
-                (st->codecpar->width == 1280 && st->codecpar->height == 720))
+                ((st->codecpar->width == 1280) && (st->codecpar->height == 720)))
             {
                 if (*nBaseIndex == -1) {
                     *nBaseIndex = i;
                 } else
                 {
-                    AVProgram *pBaseProgram = av_find_program_from_stream(fmt, nullptr, *nBaseIndex);
-                    AVProgram *pNewProgram = av_find_program_from_stream(fmt, nullptr, i);
+                    AVProgram * pBaseProgram{ av_find_program_from_stream(fmt, nullptr, *nBaseIndex) };
+                    AVProgram * pNewProgram{ av_find_program_from_stream(fmt, nullptr, i) };
                     if (!pBaseProgram && pNewProgram)
                     {
                         *nBaseIndex = i;

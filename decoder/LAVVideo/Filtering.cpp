@@ -27,16 +27,16 @@
 #include <vector>
 
 
-static void lav_free_lavframe(void *opaque, std::uint8_t *data)
+static void lav_free_lavframe(void *opaque, [[maybe_unused]] std::uint8_t *data)
 {
-    LAVFrame *frame = reinterpret_cast<LAVFrame *>(opaque);
+    LAVFrame * frame{ reinterpret_cast<LAVFrame *>(opaque) };
     FreeLAVFrameBuffers(frame);
     SAFE_CO_FREE(opaque);
 }
 
-static void lav_unref_frame(void *opaque, std::uint8_t *data)
+static void lav_unref_frame(void *opaque, [[maybe_unused]] std::uint8_t *data)
 {
-    AVBufferRef *buf = reinterpret_cast<AVBufferRef *>(opaque);
+    AVBufferRef * buf{ reinterpret_cast<AVBufferRef *>(opaque) };
     av_buffer_unref(&buf);
 }
 
@@ -57,13 +57,13 @@ static void free_avframes(std::vector<AVFrame *> &frames)
 HRESULT CLAVVideo::Filter(LAVFrame *pFrame)
 {
     int ret{ 0 };
-    BOOL const bFlush = pFrame->flags & LAV_FRAME_FLAG_FLUSH;
+    const BOOL bFlush{ static_cast<BOOL>(pFrame->flags & LAV_FRAME_FLAG_FLUSH) };
     if (m_Decoder.IsInterlaced(FALSE) && (m_settings.DeintMode != DeintMode_Disable) &&
         (m_settings.SWDeintMode != SWDeintMode_None) &&
         ((bFlush && m_pFilterGraph) || (pFrame->format == LAVPixFmt_YUV420) || (pFrame->format == LAVPixFmt_YUV422) ||
          (pFrame->format == LAVPixFmt_NV12) || (pFrame->format == LAVPixFmt_YUV422bX)))
     {
-        AVPixelFormat const ff_pixfmt = bFlush ? AV_PIX_FMT_NONE : getFFPixelFormatFromLAV(pFrame->format, pFrame->bpp);
+        const AVPixelFormat ff_pixfmt{ bFlush ? AV_PIX_FMT_NONE : getFFPixelFormatFromLAV(pFrame->format, pFrame->bpp) };
 
         // the bit depth selects the FFmpeg pixel format of the 422bX frames, so it needs a new graph as well
         if (!bFlush && (!m_pFilterGraph || (pFrame->format != m_filterPixFmt) || (pFrame->bpp != m_filterBpp) ||
@@ -85,10 +85,10 @@ HRESULT CLAVVideo::Filter(LAVFrame *pFrame)
 
             std::array<char, 512U> args{};
 
-            const AVFilter *buffersrc = avfilter_get_by_name("buffer");
-            const AVFilter *buffersink = avfilter_get_by_name("buffersink");
-            AVFilterInOut *outputs = avfilter_inout_alloc();
-            AVFilterInOut *inputs = avfilter_inout_alloc();
+            const AVFilter * buffersrc{ avfilter_get_by_name("buffer") };
+            const AVFilter * buffersink{ avfilter_get_by_name("buffersink") };
+            AVFilterInOut * outputs{ avfilter_inout_alloc() };
+            AVFilterInOut * inputs{ avfilter_inout_alloc() };
 
             m_pFilterGraph = avfilter_graph_alloc();
 
@@ -96,7 +96,7 @@ HRESULT CLAVVideo::Filter(LAVFrame *pFrame)
             av_opt_set_int(m_pFilterGraph, "threads", FFMAX(1, av_cpu_count() / 2), AV_OPT_SEARCH_CHILDREN);
 
             // 0/0 is not a valid value for avfilter, make sure it doesn't happen
-            AVRational aspect_ratio = pFrame->aspect_ratio;
+            AVRational aspect_ratio{ pFrame->aspect_ratio };
             if ((aspect_ratio.num == 0) || (aspect_ratio.den == 0))
             {
                 aspect_ratio = { 0, 1 };
@@ -174,7 +174,7 @@ HRESULT CLAVVideo::Filter(LAVFrame *pFrame)
 
         if (pFrame->direct)
         {
-            HRESULT const hr = DeDirectFrame(pFrame, true);
+            const HRESULT hr{ DeDirectFrame(pFrame, true) };
             if (FAILED(hr))
             {
                 ReleaseFrame(&pFrame);
@@ -183,7 +183,7 @@ HRESULT CLAVVideo::Filter(LAVFrame *pFrame)
         }
 
         AVFrame *in_frame{ nullptr };
-        BOOL const refcountedFrame = (m_Decoder.HasThreadSafeBuffers() == S_OK);
+        const BOOL refcountedFrame{ (m_Decoder.HasThreadSafeBuffers() == S_OK) };
         // When flushing, we feed a NULL frame
         if (!bFlush)
         {
@@ -205,16 +205,16 @@ HRESULT CLAVVideo::Filter(LAVFrame *pFrame)
 
             if (refcountedFrame)
             {
-                AVBufferRef *pFrameBuf = av_buffer_create(nullptr, 0, lav_free_lavframe, pFrame, 0);
-                const AVPixFmtDescriptor *desc = av_pix_fmt_desc_get(static_cast<AVPixelFormat>(in_frame->format));
-                int const planes = (in_frame->format == AV_PIX_FMT_NV12) ? 2 : desc->nb_components;
+                AVBufferRef * pFrameBuf{ av_buffer_create(nullptr, 0, lav_free_lavframe, pFrame, 0) };
+                const AVPixFmtDescriptor * desc{ av_pix_fmt_desc_get(static_cast<AVPixelFormat>(in_frame->format)) };
+                const int planes{ (in_frame->format == AV_PIX_FMT_NV12) ? 2 : desc->nb_components };
 
                 for (int i{ 0 }; i < planes; ++i)
                 {
-                    int const h_shift = ((i == 1) || (i == 2)) ? desc->log2_chroma_h : 0;
-                    int const plane_size = (in_frame->height >> h_shift) * in_frame->linesize[i];
+                    const int h_shift{ ((i == 1) || (i == 2)) ? desc->log2_chroma_h : 0 };
+                    const int plane_size{ (in_frame->height >> h_shift) * in_frame->linesize[i] };
 
-                    AVBufferRef *planeRef = av_buffer_ref(pFrameBuf);
+                    AVBufferRef * planeRef{ av_buffer_ref(pFrameBuf) };
                     in_frame->buf[i] = av_buffer_create(in_frame->data[i], plane_size, lav_unref_frame, planeRef,
                                                         AV_BUFFER_FLAG_READONLY);
                 }
@@ -239,11 +239,10 @@ HRESULT CLAVVideo::Filter(LAVFrame *pFrame)
             goto deliver;
         }
 
-        BOOL const bFramePerField =
-            ((m_settings.SWDeintMode != SWDeintMode_None) && (m_settings.SWDeintOutput == DeintOutput_FramePerField));
+        const BOOL bFramePerField{ ((m_settings.SWDeintMode != SWDeintMode_None) && (m_settings.SWDeintOutput == DeintOutput_FramePerField)) };
 
         std::vector<AVFrame *> filteredFrames;
-        AVFrame *out_frame = av_frame_alloc();
+        AVFrame * out_frame{ av_frame_alloc() };
         if (out_frame == nullptr)
         {
             av_frame_free(&in_frame);
@@ -255,7 +254,7 @@ HRESULT CLAVVideo::Filter(LAVFrame *pFrame)
         }
         while (av_buffersink_get_frame(m_pFilterBufferSink, out_frame) >= 0)
         {
-            AVFrame *held = av_frame_alloc();
+            AVFrame * held{ av_frame_alloc() };
             if (held == nullptr)
             {
                 free_avframes(filteredFrames);
@@ -271,26 +270,26 @@ HRESULT CLAVVideo::Filter(LAVFrame *pFrame)
             filteredFrames.push_back(held);
         }
 
-        bool const split = (bFramePerField == TRUE) && (filteredFrames.size() > 1U);
+        const bool split{ (bFramePerField == TRUE) && (filteredFrames.size() > 1U) };
         if (split)
         {
             m_bDeintFieldRate = TRUE;
         }
 
-        auto const toReferenceTime = [this](std::int64_t timestamp) -> REFERENCE_TIME
+        const auto toReferenceTime{ [this](std::int64_t timestamp) -> REFERENCE_TIME
         {
             return av_rescale(timestamp, m_pFilterBufferSink->inputs[0U]->time_base.num * 10000000LL,
                               m_pFilterBufferSink->inputs[0U]->time_base.den);
-        };
+        } };
 
-        REFERENCE_TIME const inputDuration = pFrame->rtStop - pFrame->rtStart;
+        const REFERENCE_TIME inputDuration{ pFrame->rtStop - pFrame->rtStart };
         REFERENCE_TIME previousGap{ 0 };
         HRESULT hrDeliver{ S_OK };
         for (std::size_t index{ 0U }; (index < filteredFrames.size()) && SUCCEEDED(hrDeliver); ++index)
         {
-            AVFrame *filtered = filteredFrames[index];
+            AVFrame * filtered{ filteredFrames[index] };
             LAVFrame *outFrame{ nullptr };
-            HRESULT const hrFrame = AllocateFrame(&outFrame);
+            const HRESULT hrFrame{ AllocateFrame(&outFrame) };
             if (FAILED(hrFrame))
             {
                 free_avframes(filteredFrames);
@@ -303,7 +302,7 @@ HRESULT CLAVVideo::Filter(LAVFrame *pFrame)
                 return hrFrame;
             }
 
-            AVPixelFormatMapping const map = getFFToLAVPixFmtMapping(static_cast<AVPixelFormat>(filtered->format));
+            const AVPixelFormatMapping map{ getFFToLAVPixFmtMapping(static_cast<AVPixelFormat>(filtered->format)) };
             ASSERT(map.conversion == false);
             outFrame->format = map.lavpixfmt;
             outFrame->bpp = map.bpp;
@@ -317,11 +316,11 @@ HRESULT CLAVVideo::Filter(LAVFrame *pFrame)
             outFrame->aspect_ratio = filtered->sample_aspect_ratio;
             outFrame->tff = !!(filtered->flags & AV_FRAME_FLAG_TOP_FIELD_FIRST);
 
-            REFERENCE_TIME const pts = toReferenceTime(filtered->pts);
-            REFERENCE_TIME rtDuration = inputDuration;
+            const REFERENCE_TIME pts{ toReferenceTime(filtered->pts) };
+            REFERENCE_TIME rtDuration{ inputDuration };
             if ((index + 1U) < filteredFrames.size())
             {
-                REFERENCE_TIME const nextPts = toReferenceTime(filteredFrames[index + 1U]->pts);
+                const REFERENCE_TIME nextPts{ toReferenceTime(filteredFrames[index + 1U]->pts) };
                 if ((filtered->pts != AV_NOPTS_VALUE) && (filteredFrames[index + 1U]->pts != AV_NOPTS_VALUE) &&
                     (nextPts > pts))
                 {
@@ -356,7 +355,7 @@ HRESULT CLAVVideo::Filter(LAVFrame *pFrame)
                 outFrame->stride[plane] = filtered->linesize[plane];
             }
 
-            AVFrame *stored = av_frame_alloc();
+            AVFrame * stored{ av_frame_alloc() };
             if (stored == nullptr)
             {
                 ReleaseFrame(&outFrame);
@@ -378,7 +377,7 @@ HRESULT CLAVVideo::Filter(LAVFrame *pFrame)
         free_avframes(filteredFrames);
         if (!refcountedFrame)
         {
-            HRESULT const hrRelease = ReleaseFrame(&pFrame);
+            const HRESULT hrRelease{ ReleaseFrame(&pFrame) };
             if (FAILED(hrRelease))
             {
                 av_frame_free(&in_frame);
