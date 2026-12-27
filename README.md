@@ -152,6 +152,12 @@ libbluray is included as a submodule, pointing to a custom fork with patches for
 The custom fork of libbluray can be found here:
 https://github.com/bryanzim/libbluray
 
+Python files are checked with Ruff 0.17.8. The `develop` and `master` branches run that check in GitHub Actions.
+
+    python -m pip install -r requirements-dev.txt
+    ruff check .
+    ruff format --check .
+
 Feedback
 -----------------------------
 GitHub Project: https://github.com/Nevcairiel/LAVFilters
