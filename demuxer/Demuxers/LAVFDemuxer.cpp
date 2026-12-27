@@ -2476,10 +2476,6 @@ STDMETHODIMP CLAVFDemuxer::GetKeyFrames(const GUID *pFormat, REFERENCE_TIME *pKF
     const UINT nKFsMax{ nKFs };
     nKFs = 0;
 
-    // CTTS counter for MP4
-    int ctts_sample_counter{ 0 };
-    std::uint32_t ctts_index{ 0U };
-
     AVStream * stream{ m_avFormat->streams[m_dActiveStreams[video]] };
     const int nb_indexes{ avformat_index_get_entries_count(stream) };
     for (int i{ 0 }; (i < nb_indexes) && (nKFs < nKFsMax); ++i)
@@ -2493,27 +2489,13 @@ STDMETHODIMP CLAVFDemuxer::GetKeyFrames(const GUID *pFormat, REFERENCE_TIME *pKF
             // works as expected
             if (m_bMP4)
             {
-                MOVStreamContext * sc{ reinterpret_cast<MOVStreamContext *>(stream->priv_data) };
-                if (i < sc->sample_offsets_count) {
-                    timestamp += (sc->sample_offsets[i] + sc->dts_shift);
-                } else if (sc->tts_count)
+                const MOVStreamContext * sc{ reinterpret_cast<const MOVStreamContext *>(stream->priv_data) };
+                std::int64_t compositionOffset{ sc->min_corrected_pts };
+                if (sc->tts_data && (static_cast<unsigned>(i) < sc->tts_count))
                 {
-                    // find the next CTTS entry, if needed
-                    while ((ctts_sample_counter <= i) && (ctts_index < sc->tts_count))
-                    {
-                        ctts_sample_counter += sc->tts_data[ctts_index++].count;
-                    }
-
-                    // apply the CTTS offset to the timestamp
-                    if (ctts_sample_counter > i) {
-                        timestamp += (sc->tts_data[ctts_index - 1].offset + sc->dts_shift);
-                    } else {
-                        timestamp += (sc->min_corrected_pts + sc->dts_shift);
-                    }
+                    compositionOffset = sc->tts_data[i].offset;
                 }
-                else {
-                    timestamp += (sc->min_corrected_pts + sc->dts_shift);
-                }
+                timestamp += (compositionOffset + sc->dts_shift);
             }
 
             pKFs[nKFs] = ConvertTimestampToRT(timestamp, stream->time_base.num, stream->time_base.den);
