@@ -25,8 +25,11 @@
 
 class CFontInstaller
 {
-    HANDLE(WINAPI *pAddFontMemResourceEx)(PVOID, DWORD, PVOID, DWORD *) = nullptr;
-    BOOL(WINAPI *pRemoveFontMemResourceEx)(HANDLE) = nullptr;
+    using AddFontMemResourceExFn = HANDLE (WINAPI *)(PVOID, DWORD, PVOID, DWORD *);
+    using RemoveFontMemResourceExFn = BOOL (WINAPI *)(HANDLE);
+
+    AddFontMemResourceExFn pAddFontMemResourceEx{ nullptr };
+    RemoveFontMemResourceExFn pRemoveFontMemResourceEx{ nullptr };
 
     std::vector<HANDLE> m_fonts;
     bool InstallFontMemory(const void *pData, UINT len);

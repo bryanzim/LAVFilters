@@ -26,7 +26,7 @@
 #endif
 
 // clang-format off
-const AVCodecTag mp_bmp_tags[] = {
+const AVCodecTag mp_bmp_tags[]{ 
   { AV_CODEC_ID_AMV,               MKTAG('A', 'M', 'V', 'V')},
   { AV_CODEC_ID_BETHSOFTVID,       MKTAG('B', 'E', 'T', 'H')},
   { AV_CODEC_ID_BFI,               MKTAG('B', 'F', 'I', 'V')},
@@ -60,7 +60,7 @@ const AVCodecTag mp_bmp_tags[] = {
 };
 // clang-format on
 
-const struct AVCodecTag *const mp_bmp_taglists[] = {avformat_get_riff_video_tags(), mp_bmp_tags, nullptr};
+const struct AVCodecTag *const mp_bmp_taglists[]{ avformat_get_riff_video_tags(), mp_bmp_tags, nullptr};
 
 class CLAVFVideoHelper
 {

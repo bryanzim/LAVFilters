@@ -23,18 +23,17 @@
 
 #include "parser/dts.h"
 
-#include <cstring>
-
-
 #pragma warning(push)
 #pragma warning(disable : 4101)
 #pragma warning(disable : 5033)
 extern "C"
 {
 #define AVCODEC_X86_MATHOPS_H
-#include "libavcodec/ac3_parser_internal.h"
+#include <libavcodec/ac3_parser_internal.h>
 }
 #pragma warning(pop)
+
+#include <cstring>
 
 
 CBitstreamParser::CBitstreamParser()
@@ -72,7 +71,7 @@ HRESULT CBitstreamParser::Parse(AVCodecID codec, BYTE *pBuffer, DWORD dwSize)
 
 HRESULT CBitstreamParser::ParseDTS(BYTE *pBuffer, DWORD dwSize)
 {
-    int const ret = parse_dts_header(reinterpret_cast<DTSParserContext *>(m_pParserContext), &m_DTSHeader, pBuffer, static_cast<unsigned>(dwSize));
+    const int ret{ parse_dts_header(reinterpret_cast<DTSParserContext *>(m_pParserContext), &m_DTSHeader, pBuffer, static_cast<unsigned>(dwSize)) };
     if (ret < 0) { return E_FAIL; }
 
     m_bDTSHD = m_bDTSHD || m_DTSHeader.IsHD;
@@ -96,7 +95,7 @@ HRESULT CBitstreamParser::ParseDTS(BYTE *pBuffer, DWORD dwSize)
 HRESULT CBitstreamParser::ParseAC3(BYTE *pBuffer, DWORD dwSize)
 {
     AC3HeaderInfo hdr{};
-    AC3HeaderInfo *phdr = &hdr;
+    AC3HeaderInfo * phdr{ &hdr };
     if (avpriv_ac3_parse_header(&phdr, pBuffer, dwSize) >= 0)
     {
         m_dwSampleRate = hdr.sample_rate;
@@ -114,11 +113,11 @@ HRESULT CBitstreamParser::ParseAC3(BYTE *pBuffer, DWORD dwSize)
     return S_OK;
 }
 
-HRESULT CBitstreamParser::ParseTrueHD(BYTE *pBuffer, DWORD dwSize)
+HRESULT CBitstreamParser::ParseTrueHD(BYTE *pBuffer, [[maybe_unused]] DWORD dwSize)
 {
     if (AV_RB32(pBuffer + 4) == 0xf8726fba)
     {
-        int const nRatebits = pBuffer[8U] >> 4;
+        const int nRatebits{ pBuffer[8U] >> 4 };
 
         m_dwSampleRate = (nRatebits & 8 ? 44100 : 48000) << (nRatebits & 7);
         m_dwSamples = 24 * (40 << (nRatebits & 7));

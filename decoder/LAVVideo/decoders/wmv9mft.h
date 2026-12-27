@@ -20,30 +20,29 @@
 #pragma once
 #include "DecBase.h"
 
-#include <queue>
-#include <vector>
-
-
 #ifdef _WIN32
 #include <mfidl.h>
 #endif
+
+#include <queue>
+#include <vector>
 
 
 ////////////////////////////////////////////////////////////////////////////////
 // Dynlink types
 ////////////////////////////////////////////////////////////////////////////////
-typedef HRESULT STDAPICALLTYPE tMFStartup(ULONG Version, DWORD dwFlags);
-typedef HRESULT STDAPICALLTYPE tMFShutdown();
+using tMFStartup = HRESULT (STDAPICALLTYPE *)(ULONG Version, DWORD dwFlags);
+using tMFShutdown = HRESULT (STDAPICALLTYPE *)();
 
-typedef HRESULT STDAPICALLTYPE tMFCreateMediaType(IMFMediaType **ppMFType);
-typedef HRESULT STDAPICALLTYPE tMFCreateSample(IMFSample **ppIMFSample);
-typedef HRESULT STDAPICALLTYPE tMFCreateAlignedMemoryBuffer(DWORD cbMaxLength, DWORD cbAligment,
+using tMFCreateMediaType = HRESULT (STDAPICALLTYPE *)(IMFMediaType **ppMFType);
+using tMFCreateSample = HRESULT (STDAPICALLTYPE *)(IMFSample **ppIMFSample);
+using tMFCreateAlignedMemoryBuffer = HRESULT (STDAPICALLTYPE *)(DWORD cbMaxLength, DWORD cbAligment,
                                                             IMFMediaBuffer **ppBuffer);
 
-typedef HRESULT STDAPICALLTYPE tMFAverageTimePerFrameToFrameRate(UINT64 unAverageTimePerFrame, UINT32 *punNumerator,
+using tMFAverageTimePerFrameToFrameRate = HRESULT (STDAPICALLTYPE *)(UINT64 unAverageTimePerFrame, UINT32 *punNumerator,
                                                                  UINT32 *punDenominator);
 
-#define MFMETHOD(name) tMF##name *name
+#define MFMETHOD(name) tMF##name name
 
 ////////////////////////////////////////////////////////////////////////////////
 // Class
@@ -53,12 +52,12 @@ class CVC1HeaderParser;
 
 class CDecWMV9MFT : public CDecBase
 {
-    typedef struct _Buffer
+    struct Buffer
     {
         IMFMediaBuffer *pBuffer{ nullptr };
         DWORD size{ 0U };
         bool used{ false };
-    } Buffer;
+    };
 
   public:
     explicit CDecWMV9MFT();
@@ -95,8 +94,8 @@ class CDecWMV9MFT : public CDecBase
 
     BOOL m_bInterlaced{ TRUE };
 
-    LAVPixelFormat m_OutPixFmt = LAVPixFmt_None;
-    AVCodecID m_nCodecId = AV_CODEC_ID_NONE;
+    LAVPixelFormat m_OutPixFmt{ LAVPixFmt_None };
+    AVCodecID m_nCodecId{ AV_CODEC_ID_NONE };
 
     CCritSec m_BufferCritSec;
     std::vector<Buffer *> m_BufferQueue;
@@ -104,7 +103,7 @@ class CDecWMV9MFT : public CDecBase
     BOOL m_bNeedKeyFrame{ TRUE };
     BOOL m_bManualReorder{ FALSE };
     BOOL m_bReorderBufferValid{ FALSE };
-    REFERENCE_TIME m_rtReorderBuffer = AV_NOPTS_VALUE;
+    REFERENCE_TIME m_rtReorderBuffer{ AV_NOPTS_VALUE };
     std::queue<REFERENCE_TIME> m_timestampQueue;
 
     CVC1HeaderParser *m_vc1Header{ nullptr };

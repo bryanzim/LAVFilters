@@ -25,17 +25,16 @@
 #include "IKeyFrameInfo.h"
 #include "ITrackInfo.h"
 
+#ifdef _WIN32
+#include <Qnetwork.h>
+#endif
+
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <ctime>
 #include <set>
 #include <sstream>
-
-
-#ifdef _WIN32
-#include <Qnetwork.h>
-#endif
 
 
 #define SUBMODE_FORCED_PGS_ONLY 0xFF
@@ -65,14 +64,19 @@ class CLAVFDemuxer
     STDMETHODIMP NonDelegatingQueryInterface(REFIID riid, void **ppv);
 
     // IDispatch
-    STDMETHODIMP GetTypeInfoCount(UINT *pctinfo) { return E_NOTIMPL; }
-    STDMETHODIMP GetTypeInfo(UINT itinfo, LCID lcid, ITypeInfo **pptinfo) { return E_NOTIMPL; }
-    STDMETHODIMP GetIDsOfNames(REFIID riid, OLECHAR **rgszNames, UINT cNames, LCID lcid, DISPID *rgdispid)
+    STDMETHODIMP GetTypeInfoCount([[maybe_unused]] UINT *pctinfo) { return E_NOTIMPL; }
+    STDMETHODIMP GetTypeInfo([[maybe_unused]] UINT itinfo, [[maybe_unused]] LCID lcid, [[maybe_unused]] ITypeInfo **pptinfo)
     {
         return E_NOTIMPL;
     }
-    STDMETHODIMP Invoke(DISPID dispidMember, REFIID riid, LCID lcid, WORD wFlags, DISPPARAMS *pdispparams,
-                        VARIANT *pvarResult, EXCEPINFO *pexcepinfo, UINT *puArgErr)
+    STDMETHODIMP GetIDsOfNames([[maybe_unused]] REFIID riid, [[maybe_unused]] OLECHAR **rgszNames, [[maybe_unused]] UINT cNames,
+                               [[maybe_unused]] LCID lcid, [[maybe_unused]] DISPID *rgdispid)
+    {
+        return E_NOTIMPL;
+    }
+    STDMETHODIMP Invoke([[maybe_unused]] DISPID dispidMember, [[maybe_unused]] REFIID riid, [[maybe_unused]] LCID lcid,
+                        [[maybe_unused]] WORD wFlags, [[maybe_unused]] DISPPARAMS *pdispparams, [[maybe_unused]] VARIANT *pvarResult,
+                        [[maybe_unused]] EXCEPINFO *pexcepinfo, [[maybe_unused]] UINT *puArgErr)
     {
         return E_NOTIMPL;
     }
@@ -120,8 +124,8 @@ class CLAVFDemuxer
     STDMETHODIMP get_CurrentMarker(long *pCurrentMarker);
     STDMETHODIMP GetMarkerTime(long MarkerNum, double *pMarkerTime);
     STDMETHODIMP GetMarkerName(long MarkerNum, BSTR *pbstrMarkerName);
-    STDMETHODIMP put_PlaybackSpeed(double Speed) { return E_NOTIMPL; }
-    STDMETHODIMP get_PlaybackSpeed(double *pSpeed) { return E_NOTIMPL; }
+    STDMETHODIMP put_PlaybackSpeed([[maybe_unused]] double Speed) { return E_NOTIMPL; }
+    STDMETHODIMP get_PlaybackSpeed([[maybe_unused]] double *pSpeed) { return E_NOTIMPL; }
 
     // IKeyFrameInfo
     STDMETHODIMP GetKeyFrameCount(UINT &nKFs);
@@ -136,33 +140,33 @@ class CLAVFDemuxer
     // Get an extended information struct relative to the track type
     STDMETHODIMP_(BOOL) GetTrackExtendedInfo(UINT aTrackIdx, void *pStructureToFill);
 
-    STDMETHODIMP_(BSTR) GetTrackCodecID(UINT aTrackIdx) { return nullptr; }
+    STDMETHODIMP_(BSTR) GetTrackCodecID([[maybe_unused]] UINT aTrackIdx) { return nullptr; }
     STDMETHODIMP_(BSTR) GetTrackName(UINT aTrackIdx);
     STDMETHODIMP_(BSTR) GetTrackCodecName(UINT aTrackIdx);
-    STDMETHODIMP_(BSTR) GetTrackCodecInfoURL(UINT aTrackIdx) { return nullptr; }
-    STDMETHODIMP_(BSTR) GetTrackCodecDownloadURL(UINT aTrackIdx) { return nullptr; }
+    STDMETHODIMP_(BSTR) GetTrackCodecInfoURL([[maybe_unused]] UINT aTrackIdx) { return nullptr; }
+    STDMETHODIMP_(BSTR) GetTrackCodecDownloadURL([[maybe_unused]] UINT aTrackIdx) { return nullptr; }
 
     // IAMMediaContent
     STDMETHODIMP get_AuthorName(BSTR *pbstrAuthorName) { return GetBSTRMetadata("artist", pbstrAuthorName); }
     STDMETHODIMP get_Title(BSTR *pbstrTitle) { return GetBSTRMetadata("title", pbstrTitle); }
-    STDMETHODIMP get_Rating(BSTR *pbstrRating) { return E_NOTIMPL; }
+    STDMETHODIMP get_Rating([[maybe_unused]] BSTR *pbstrRating) { return E_NOTIMPL; }
     STDMETHODIMP get_Description(BSTR *pbstrDescription)
     {
-        HRESULT hr = GetBSTRMetadata("comment", pbstrDescription);
+        HRESULT hr{ GetBSTRMetadata("comment", pbstrDescription) };
         if (hr == VFW_E_NOT_FOUND) {
             hr = GetBSTRMetadata("description", pbstrDescription);
         }
         return hr;
     }
     STDMETHODIMP get_Copyright(BSTR *pbstrCopyright) { return GetBSTRMetadata("copyright", pbstrCopyright); }
-    STDMETHODIMP get_BaseURL(BSTR *pbstrBaseURL) { return E_NOTIMPL; }
-    STDMETHODIMP get_LogoURL(BSTR *pbstrLogoURL) { return E_NOTIMPL; }
-    STDMETHODIMP get_LogoIconURL(BSTR *pbstrLogoURL) { return E_NOTIMPL; }
-    STDMETHODIMP get_WatermarkURL(BSTR *pbstrWatermarkURL) { return E_NOTIMPL; }
-    STDMETHODIMP get_MoreInfoURL(BSTR *pbstrMoreInfoURL) { return E_NOTIMPL; }
-    STDMETHODIMP get_MoreInfoBannerImage(BSTR *pbstrMoreInfoBannerImage) { return E_NOTIMPL; }
-    STDMETHODIMP get_MoreInfoBannerURL(BSTR *pbstrMoreInfoBannerURL) { return E_NOTIMPL; }
-    STDMETHODIMP get_MoreInfoText(BSTR *pbstrMoreInfoText) { return E_NOTIMPL; }
+    STDMETHODIMP get_BaseURL([[maybe_unused]] BSTR *pbstrBaseURL) { return E_NOTIMPL; }
+    STDMETHODIMP get_LogoURL([[maybe_unused]] BSTR *pbstrLogoURL) { return E_NOTIMPL; }
+    STDMETHODIMP get_LogoIconURL([[maybe_unused]] BSTR *pbstrLogoURL) { return E_NOTIMPL; }
+    STDMETHODIMP get_WatermarkURL([[maybe_unused]] BSTR *pbstrWatermarkURL) { return E_NOTIMPL; }
+    STDMETHODIMP get_MoreInfoURL([[maybe_unused]] BSTR *pbstrMoreInfoURL) { return E_NOTIMPL; }
+    STDMETHODIMP get_MoreInfoBannerImage([[maybe_unused]] BSTR *pbstrMoreInfoBannerImage) { return E_NOTIMPL; }
+    STDMETHODIMP get_MoreInfoBannerURL([[maybe_unused]] BSTR *pbstrMoreInfoBannerURL) { return E_NOTIMPL; }
+    STDMETHODIMP get_MoreInfoText([[maybe_unused]] BSTR *pbstrMoreInfoText) { return E_NOTIMPL; }
 
     // IPropertyBag
     STDMETHODIMP Read(LPCOLESTR pszPropName, VARIANT *pVar, IErrorLog *pErrorLog);

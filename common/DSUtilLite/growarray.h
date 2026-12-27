@@ -46,10 +46,10 @@ template <class T> class GrowableArray
     // Allocate: Reserves memory for the array, but does not increase the count.
     [[nodiscard]] HRESULT Allocate(DWORD alloc)
     {
-        HRESULT const hr = S_OK;
+        const HRESULT hr{ S_OK };
         if ((alloc > m_allocated) || !m_pArray)
         {
-            T *pNew = reinterpret_cast<T *>(std::realloc(m_pArray, sizeof(T) * alloc));
+            T * pNew{ reinterpret_cast<T *>(std::realloc(m_pArray, sizeof(T) * alloc)) };
             if (!pNew)
             {
                 std::free(m_pArray);
@@ -58,7 +58,7 @@ template <class T> class GrowableArray
                 return E_OUTOFMEMORY;
             }
             m_pArray = pNew;
-            ZeroMemory(m_pArray + m_allocated, (alloc - m_allocated) * sizeof(T));
+            std::memset(m_pArray + m_allocated, 0, (alloc - m_allocated) * sizeof(T));
             m_allocated = alloc;
         }
         return hr;
@@ -91,12 +91,12 @@ template <class T> class GrowableArray
 
     [[nodiscard]] HRESULT Append(const T *other, DWORD dwSize)
     {
-        DWORD const old = GetCount();
+        const DWORD old{ GetCount() };
         if (dwSize > ~old)
         {
             return E_OUTOFMEMORY;
         }
-        HRESULT const hr = SetSize(old + dwSize);
+        const HRESULT hr{ SetSize(old + dwSize) };
         if (FAILED(hr))
         {
             return hr;
@@ -110,12 +110,12 @@ template <class T> class GrowableArray
 
     [[nodiscard]] HRESULT AppendZero(DWORD dwSize)
     {
-        DWORD const old = GetCount();
+        const DWORD old{ GetCount() };
         if (dwSize > ~old)
         {
             return E_OUTOFMEMORY;
         }
-        HRESULT const hr = SetSize(old + dwSize);
+        const HRESULT hr{ SetSize(old + dwSize) };
         if (FAILED(hr))
         {
             return hr;

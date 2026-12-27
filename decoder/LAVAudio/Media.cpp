@@ -22,12 +22,10 @@
 #include "LAVAudio.h"
 #include "moreuuids.h"
 
-#include <array>
-#include <cstddef>
-#include <cstdint>
-#include <cstdlib>
-#include <cstring>
-
+extern "C"
+{
+#include <libavutil/intreadwrite.h>
+}
 
 #ifdef _WIN32
 #include <ks.h>
@@ -35,21 +33,21 @@
 #include <MMReg.h>
 #endif
 
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <cstdlib>
+#include <cstring>
 
-extern "C"
-{
-#include "libavutil/intreadwrite.h"
-};
-
-typedef struct
+struct FFMPEG_SUBTYPE_MAP
 {
     const CLSID *clsMinorType;
     const enum AVCodecID nFFCodec;
-} FFMPEG_SUBTYPE_MAP;
+};
 
 // clang-format off
 // Map Media Subtype <> FFMPEG Codec Id
-static const FFMPEG_SUBTYPE_MAP lavc_audio_codecs[] = {
+static const FFMPEG_SUBTYPE_MAP lavc_audio_codecs[]{ 
   // AAC
   { &MEDIASUBTYPE_AAC,          AV_CODEC_ID_AAC      },
   { &MEDIASUBTYPE_LATM_AAC,     AV_CODEC_ID_AAC_LATM },
@@ -159,7 +157,7 @@ static const FFMPEG_SUBTYPE_MAP lavc_audio_codecs[] = {
 };
 
 // Define Input Media Types
-const AMOVIESETUP_MEDIATYPE CLAVAudio::sudPinTypesIn[] = {
+const AMOVIESETUP_MEDIATYPE CLAVAudio::sudPinTypesIn[]{ 
   // DVD Types
   { &MEDIATYPE_DVD_ENCRYPTED_PACK, &MEDIASUBTYPE_MPEG2_AUDIO },
   { &MEDIATYPE_MPEG2_PACK,         &MEDIASUBTYPE_MPEG2_AUDIO },
@@ -284,7 +282,7 @@ const AMOVIESETUP_MEDIATYPE CLAVAudio::sudPinTypesIn[] = {
 const UINT CLAVAudio::sudPinTypesInCount = countof(CLAVAudio::sudPinTypesIn);
 
 // Define Output Media Types
-const AMOVIESETUP_MEDIATYPE CLAVAudio::sudPinTypesOut[] = {
+const AMOVIESETUP_MEDIATYPE CLAVAudio::sudPinTypesOut[]{ 
   { &MEDIATYPE_Audio, &MEDIASUBTYPE_PCM        },
   { &MEDIATYPE_Audio, &MEDIASUBTYPE_IEEE_FLOAT },
 };
@@ -308,7 +306,7 @@ static const struct s_ffmpeg_codec_overrides
 {
     AVCodecID codec;
     const char *override{ nullptr };
-} ffmpeg_codec_overrides[] = {
+} ffmpeg_codec_overrides[]{ 
     {AV_CODEC_ID_MP1, "mp1float"},
     {AV_CODEC_ID_MP2, "mp2float"},
     {AV_CODEC_ID_MP3, "mp3float"},
@@ -326,7 +324,7 @@ const char *find_codec_override(AVCodecID codec)
 }
 
 // Default Channel to Speaker Map
-static const scmap_t m_scmap_default[] = {
+static const scmap_t m_scmap_default[]{ 
     // FL  FR  FC  LFe BL  BR  FLC FRC
     {1, KSAUDIO_SPEAKER_MONO},    // Mono       M1, 0
     {2, KSAUDIO_SPEAKER_STEREO},  // Stereo     FL, FR
@@ -344,7 +342,7 @@ DWORD get_channel_mask(int num_channels)
     return m_scmap_default[num_channels - 1].dwChannelMask;
 }
 
-static const char *sample_format_strings[] = {"16bit Integer", "24bit Integer", "32bit Integer",
+static const char *sample_format_strings[]{ "16bit Integer", "24bit Integer", "32bit Integer",
                                               "8bit Integer",  "32bit Float",   "Bitstreaming"};
 
 const char *get_sample_format_desc(LAVAudioSampleFormat sfFormat)
@@ -352,7 +350,7 @@ const char *get_sample_format_desc(LAVAudioSampleFormat sfFormat)
     return sample_format_strings[sfFormat];
 }
 
-const char *get_sample_format_desc(CMediaType  const&mt)
+const char *get_sample_format_desc(const CMediaType &mt)
 {
     LAVAudioSampleFormat format{ SampleFormat_16 };
     if (mt.subtype == MEDIASUBTYPE_IEEE_FLOAT)
@@ -361,7 +359,7 @@ const char *get_sample_format_desc(CMediaType  const&mt)
     }
     else
     {
-        WAVEFORMATEX *wfout = reinterpret_cast<WAVEFORMATEX *>(mt.Format());
+        WAVEFORMATEX * wfout{ reinterpret_cast<WAVEFORMATEX *>(mt.Format()) };
 
         switch (wfout->wBitsPerSample)
         {
@@ -400,7 +398,7 @@ LAVAudioSampleFormat get_lav_sample_fmt(AVSampleFormat sample_fmt, int bits)
     case AV_SAMPLE_FMT_S16P:
     case AV_SAMPLE_FMT_S32:
     case AV_SAMPLE_FMT_S32P:
-        if ((bits > 24) || (!bits && (sample_fmt == AV_SAMPLE_FMT_S32 || sample_fmt == AV_SAMPLE_FMT_S32P))) {
+        if ((bits > 24) || (!bits && ((sample_fmt == AV_SAMPLE_FMT_S32) || (sample_fmt == AV_SAMPLE_FMT_S32P)))) {
             lav_sample_fmt = SampleFormat_32;
         } else if (bits > 16) {
             lav_sample_fmt = SampleFormat_24;
@@ -461,7 +459,7 @@ static BYTE get_lpcm_bit_per_sample_index(int bit_per_sample)
 
 void CLAVAudio::CreateBDLPCMHeader(BYTE *const pBuf, const WAVEFORMATEX_HDMV_LPCM *const wfex_lpcm) const
 {
-    const BYTE channel_conf = (wfex_lpcm->cbSize >= 1) ? wfex_lpcm->channel_conf : 0;
+    const BYTE channel_conf{ static_cast<BYTE>((wfex_lpcm->cbSize >= 1) ? wfex_lpcm->channel_conf : 0) };
     pBuf[0U] = 0;
     pBuf[1U] = 0;
     pBuf[2U] = ((channel_conf) << 4) | (get_lpcm_sample_rate_index(wfex_lpcm->nSamplesPerSec) & 0x0f);
@@ -495,25 +493,25 @@ HRESULT CLAVAudio::ParseRealAudioHeader(const BYTE *extra, const std::size_t ext
         return VFW_E_UNSUPPORTED_AUDIO;
     }
 
-    const std::uint8_t *const end = extra + extralen;
-    const std::uint8_t *fmt = extra + 4;
-    auto need = [&](std::size_t count) -> bool {
+    const std::uint8_t *const end{ extra + extralen };
+    const std::uint8_t * fmt{ extra + 4 };
+    auto need{ [&](std::size_t count) -> bool {
         return (fmt <= end) && (static_cast<std::size_t>(end - fmt) >= count);
-    };
-    auto skip = [&](std::size_t count) -> bool {
+    } };
+    auto skip{ [&](std::size_t count) -> bool {
         if (!need(count))
         {
             return false;
         }
         fmt += count;
         return true;
-    };
+    } };
 
     if (!need(2))
     {
         return VFW_E_UNSUPPORTED_AUDIO;
     }
-    std::uint16_t const version = AV_RB16(fmt);
+    const std::uint16_t version{ AV_RB16(fmt) };
     fmt += 2;
     if (version == 3)
     {
@@ -559,7 +557,7 @@ HRESULT CLAVAudio::ParseRealAudioHeader(const BYTE *extra, const std::size_t ext
         {
             return VFW_E_UNSUPPORTED_AUDIO;
         }
-        int const len = *fmt++;
+        const int len{ *fmt++ };
         if ((len < 4) || (!skip(static_cast<std::size_t>(len))))
         {
             return VFW_E_UNSUPPORTED_AUDIO;
@@ -569,7 +567,7 @@ HRESULT CLAVAudio::ParseRealAudioHeader(const BYTE *extra, const std::size_t ext
         {
             return VFW_E_UNSUPPORTED_AUDIO;
         }
-        int const len2 = *fmt++;
+        const int len2{ *fmt++ };
         if (!skip(static_cast<std::size_t>(len2)))
         {
             return VFW_E_UNSUPPORTED_AUDIO;
@@ -585,14 +583,14 @@ HRESULT CLAVAudio::ParseRealAudioHeader(const BYTE *extra, const std::size_t ext
         fmt += 8;
     }
 
-    if (!skip(3) || (version == 5 && !skip(1)) || !need(4))
+    if (!skip(3) || ((version == 5) && !skip(1)) || !need(4))
     {
         return VFW_E_UNSUPPORTED_AUDIO;
     }
 
-    std::uint32_t const claimed = AV_RB32(fmt);
-    std::size_t const avail = static_cast<std::size_t>(end - (fmt + 4));
-    std::size_t const ra_extralen = min(avail, static_cast<std::size_t>(claimed));
+    const std::uint32_t claimed{ AV_RB32(fmt) };
+    const std::size_t avail{ static_cast<std::size_t>(end - (fmt + 4)) };
+    const std::size_t ra_extralen{ min(avail, static_cast<std::size_t>(claimed)) };
     if (ra_extralen > 0)
     {
         m_pAVCtx->extradata_size = static_cast<int>(ra_extralen);
@@ -613,15 +611,15 @@ HRESULT CLAVAudio::ParseRealAudioHeader(const BYTE *extra, const std::size_t ext
 // DO NOT USE WITH AN INTEGER TYPE - only double and float are allowed
 template <class T> T get_sample_from_buffer(const BYTE *const pBuffer, LAVAudioSampleFormat sfFormat)
 {
-    T fSample = 0.0;
+    T fSample{ 0.0 };
     switch (sfFormat)
     {
     case SampleFormat_U8:
-        fSample = (T)(*const_cast<std::uint8_t *>(reinterpret_cast<const std::uint8_t *>(pBuffer)));
+        fSample = static_cast<T>((*const_cast<std::uint8_t *>(reinterpret_cast<const std::uint8_t *>(pBuffer))));
         fSample = (fSample + INT8_MIN) / INT8_MAX;
         break;
     case SampleFormat_16:
-        fSample = (T)(*const_cast<std::int16_t *>(reinterpret_cast<const std::int16_t *>(pBuffer)));
+        fSample = static_cast<T>((*const_cast<std::int16_t *>(reinterpret_cast<const std::int16_t *>(pBuffer))));
         fSample /= INT16_MAX;
         break;
     case SampleFormat_24:
@@ -632,10 +630,10 @@ template <class T> T get_sample_from_buffer(const BYTE *const pBuffer, LAVAudioS
         fSample /= static_cast<T>(2147483648.0);
         break;
     case SampleFormat_32:
-        fSample = (T)(*const_cast<std::int32_t *>(reinterpret_cast<const std::int32_t *>(pBuffer)));
+        fSample = static_cast<T>((*const_cast<std::int32_t *>(reinterpret_cast<const std::int32_t *>(pBuffer))));
         fSample /= static_cast<T>(2147483648.0);
         break;
-    case SampleFormat_FP32: fSample = (T) * const_cast<float *>(reinterpret_cast<const float *>(pBuffer)); break;
+    case SampleFormat_FP32: fSample = static_cast<T>(*const_cast<float *>(reinterpret_cast<const float *>(pBuffer))); break;
     }
     return fSample;
 }
@@ -644,15 +642,15 @@ template <class T> T get_sample_from_buffer(const BYTE *const pBuffer, LAVAudioS
 // converts the result into a reference dB value, and adds it to the volume floating average
 void CLAVAudio::UpdateVolumeStats(const BufferDetails &buffer)
 {
-    const BYTE bSampleSize = get_byte_per_sample(buffer.sfFormat);
-    const DWORD dwSamplesPerChannel = buffer.nSamples;
-    const BYTE *pBuffer = buffer.bBuffer->Ptr();
-    float *const fChAvg = reinterpret_cast<float *>(std::calloc(buffer.layout.nb_channels, sizeof(float)));
+    const BYTE bSampleSize{ get_byte_per_sample(buffer.sfFormat) };
+    const DWORD dwSamplesPerChannel{ buffer.nSamples };
+    const BYTE * pBuffer{ buffer.bBuffer->Ptr() };
+    float *const fChAvg{ reinterpret_cast<float *>(std::calloc(buffer.layout.nb_channels, sizeof(float))) };
     for (DWORD i{ 0U }; i < dwSamplesPerChannel; ++i)
     {
         for (WORD ch{ 0U }; ch < buffer.layout.nb_channels; ++ch)
         {
-            const float fSample = get_sample_from_buffer<float>(pBuffer, buffer.sfFormat);
+            const float fSample{ get_sample_from_buffer<float>(pBuffer, buffer.sfFormat) };
             fChAvg[ch] += fSample * fSample;
             pBuffer += bSampleSize;
         }
@@ -662,8 +660,8 @@ void CLAVAudio::UpdateVolumeStats(const BufferDetails &buffer)
     {
         if (fChAvg[ch] > FLT_EPSILON)
         {
-            const float fAvgSqrt = sqrtf(fChAvg[ch] / dwSamplesPerChannel);
-            const float fDb = 20.0f * log10f(fAvgSqrt);
+            const float fAvgSqrt{ sqrtf(fChAvg[ch] / dwSamplesPerChannel) };
+            const float fDb{ 20.0f * log10f(fAvgSqrt) };
             m_faVolume[ch].Sample(fDb);
         }
         else
@@ -683,7 +681,7 @@ WORD get_channel_from_flag(DWORD dwMask, DWORD dwFlag)
     WORD nChannel{ 0U };
     for (int i{ 0 }; i < MAX_SPEAKER_LAYOUT; ++i)
     {
-        DWORD const flag = 1 << i;
+        const DWORD flag{ static_cast<DWORD>(1 << i) };
         if (dwMask & flag)
         {
             if (dwFlag == flag) {
@@ -703,7 +701,7 @@ DWORD get_flag_from_channel(DWORD dwMask, WORD wChannel)
     WORD nChannel{ 0U };
     for (int i{ 0 }; i < MAX_SPEAKER_LAYOUT; ++i)
     {
-        DWORD const flag = 1 << i;
+        const DWORD flag{ static_cast<DWORD>(1 << i) };
         if (dwMask & flag)
         {
             if (nChannel == wChannel) { return flag; } else {
@@ -714,14 +712,14 @@ DWORD get_flag_from_channel(DWORD dwMask, WORD wChannel)
     return 0;
 }
 
-static const char *channel_short_descs[] = {"L",  "R",  "C",  "LFE", "BL",  "BR",  "FLC", "FRC", "BC",
+static const char *channel_short_descs[]{ "L",  "R",  "C",  "LFE", "BL",  "BR",  "FLC", "FRC", "BC",
                                             "SL", "SR", "TC", "TFL", "TFC", "TFR", "TBL", "TBC", "TBR"};
 
 const char *get_channel_desc(DWORD dwFlag)
 {
     for (int i{ 0 }; i < MAX_SPEAKER_LAYOUT; ++i)
     {
-        DWORD const flag = 1 << i;
+        const DWORD flag{ static_cast<DWORD>(1 << i) };
         if (flag & dwFlag)
         {
             return channel_short_descs[i];
@@ -735,7 +733,7 @@ const char *get_channel_desc(DWORD dwFlag)
 // Order is Important, has to be the same as the CC Enum
 // Also, the order is used for storage in the Registry
 // clang-format off
-static codec_config_t m_codec_config[] = {
+static codec_config_t m_codec_config[]{ 
   { 2, { AV_CODEC_ID_AAC, AV_CODEC_ID_AAC_LATM }},       // CC_AAC
   { 1, { AV_CODEC_ID_AC3 }},                          // CC_AC3
   { 1, { AV_CODEC_ID_EAC3 }},                         // CC_EAC3
@@ -769,9 +767,9 @@ static codec_config_t m_codec_config[] = {
 
 const codec_config_t *get_codec_config(LAVAudioCodec codec)
 {
-    codec_config_t *config = &m_codec_config[codec];
+    codec_config_t * config{ &m_codec_config[codec] };
 
-    const AVCodec *avcodec = avcodec_find_decoder(config->codecs[0U]);
+    const AVCodec * avcodec{ avcodec_find_decoder(config->codecs[0U]) };
     if (avcodec)
     {
         if (!config->name)
@@ -802,7 +800,7 @@ LAVAudioSampleFormat CLAVAudio::GetBestAvailableSampleFormat(LAVAudioSampleForma
 
     if ((m_FallbackFormat != SampleFormat_None) && !bNoFallback) { return m_FallbackFormat; }
 
-    LAVAudioSampleFormat outFormat = sampleFormatMapping[inFormat][0U];
+    LAVAudioSampleFormat outFormat{ sampleFormatMapping[inFormat][0U] };
     for (int i{ 0 }; i < 5; ++i)
     {
         if (GetSampleFormat(sampleFormatMapping[inFormat][i]))

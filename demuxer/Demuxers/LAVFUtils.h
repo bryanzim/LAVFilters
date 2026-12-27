@@ -23,7 +23,7 @@ struct FormatMapping
 {
     AVCodecID codec;
     const GUID *subtype;
-    unsigned codecTag;
+    unsigned codecTag{};
     const GUID *format;
 };
 
@@ -37,7 +37,7 @@ std::string lavf_get_stream_description(const AVStream *pStream, bool bIsVideoEL
 
 inline int get_bits_per_sample(AVCodecParameters *par, bool bRaw = false)
 {
-    int bits = av_get_bits_per_sample(par->codec_id);
+    int bits{ av_get_bits_per_sample(par->codec_id) };
     if (!bits || bRaw)
     {
         bits = par->bits_per_coded_sample;

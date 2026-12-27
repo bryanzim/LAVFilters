@@ -55,7 +55,7 @@ struct LAVOutPixFmtDesc
     std::array<int, 4U> planeWidth{};
 };
 
-typedef struct _RGBCoeffs
+struct RGBCoeffs
 {
     __m128i Ysub;
     __m128i CbCr_center;
@@ -64,9 +64,9 @@ typedef struct _RGBCoeffs
     __m128i cR_Cr;
     __m128i cG_Cb_cG_Cr;
     __m128i cB_Cb;
-} RGBCoeffs;
+};
 
-typedef int(__stdcall *YUVRGBConversionFunc)(const std::uint8_t *srcY, const std::uint8_t *srcU, const std::uint8_t *srcV,
+using YUVRGBConversionFunc = int (__stdcall *)(const std::uint8_t *srcY, const std::uint8_t *srcU, const std::uint8_t *srcV,
                                              std::uint8_t *dst, int width, int height, std::ptrdiff_t srcStrideY,
                                              std::ptrdiff_t srcStrideUV, std::ptrdiff_t dstStride, std::ptrdiff_t sliceYStart,
                                              std::ptrdiff_t sliceYEnd, const RGBCoeffs *coeffs, const std::uint16_t *dithers);
@@ -178,7 +178,7 @@ class CLAVPixFmtConverter
     void ChangeStride(const std::uint8_t *src, std::ptrdiff_t srcStride, std::uint8_t *dst, std::ptrdiff_t dstStride, int width, int height,
                       int planeHeight, LAVOutPixFmts format);
 
-    typedef HRESULT(CLAVPixFmtConverter::*ConverterFn) CONV_FUNC_PARAMS;
+    using ConverterFn = HRESULT (CLAVPixFmtConverter::*)CONV_FUNC_PARAMS;
 
     // Conversion function pointer
     ConverterFn convert;
@@ -221,8 +221,8 @@ class CLAVPixFmtConverter
     const std::uint16_t *GetRandomDitherCoeffs(int height, int coeffs, int bits, int line);
 
   private:
-    LAVPixelFormat m_InputPixFmt = LAVPixFmt_None;
-    LAVOutPixFmts m_OutputPixFmt = LAVOutPixFmt_YV12;
+    LAVPixelFormat m_InputPixFmt{ LAVPixFmt_None };
+    LAVOutPixFmts m_OutputPixFmt{ LAVOutPixFmt_YV12 };
     int m_InBpp{ 0 };
 
     BOOL m_bDirectMode{ false };

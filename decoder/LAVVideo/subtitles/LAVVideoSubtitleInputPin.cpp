@@ -25,14 +25,14 @@
 #include "moreuuids.h"
 
 
-typedef struct
+struct LAV_TYPE_MAP
 {
     const CLSID *clsMajorType;
     const CLSID *clsMinorType;
     const enum AVCodecID nFFCodec;
-} LAV_TYPE_MAP;
+};
 
-static const LAV_TYPE_MAP lav_subtitle_codecs[] = {
+static const LAV_TYPE_MAP lav_subtitle_codecs[]{ 
     {&MEDIATYPE_DVD_ENCRYPTED_PACK, &MEDIASUBTYPE_DVD_SUBPICTURE, AV_CODEC_ID_DVD_SUBTITLE},
     {&MEDIATYPE_MPEG2_PACK, &MEDIASUBTYPE_DVD_SUBPICTURE, AV_CODEC_ID_DVD_SUBTITLE},
     {&MEDIATYPE_MPEG2_PES, &MEDIASUBTYPE_DVD_SUBPICTURE, AV_CODEC_ID_DVD_SUBTITLE},
@@ -65,7 +65,7 @@ HRESULT CLAVVideoSubtitleInputPin::CheckMediaType(const CMediaType *mtIn)
     {
         if ((*lav_subtitle_codecs[i].clsMajorType == mtIn->majortype) &&
             (*lav_subtitle_codecs[i].clsMinorType == mtIn->subtype) &&
-            (mtIn->formattype == FORMAT_SubtitleInfo || mtIn->formattype == FORMAT_MPEG2_VIDEO))
+            ((mtIn->formattype == FORMAT_SubtitleInfo) || (mtIn->formattype == FORMAT_MPEG2_VIDEO)))
         {
             return S_OK;
         }
@@ -75,13 +75,13 @@ HRESULT CLAVVideoSubtitleInputPin::CheckMediaType(const CMediaType *mtIn)
 
 HRESULT CLAVVideoSubtitleInputPin::SetMediaType(const CMediaType *pmt)
 {
-    CAutoLock const lock(&m_csReceive);
+    const CAutoLock lock(&m_csReceive);
     SetCSSMediaType(pmt);
 
     ASSERT(m_pConsumer);
     SafeRelease(&m_pProvider);
 
-    AVCodecID codecId = AV_CODEC_ID_NONE;
+    AVCodecID codecId{ AV_CODEC_ID_NONE };
     for (int i{ 0 }; i < countof(lav_subtitle_codecs); ++i)
     {
         if ((*lav_subtitle_codecs[i].clsMajorType == pmt->majortype) &&
@@ -95,7 +95,7 @@ HRESULT CLAVVideoSubtitleInputPin::SetMediaType(const CMediaType *pmt)
 
     m_pProvider = new CLAVSubtitleProvider(m_pLAVVideo, m_pConsumer);
     m_pProvider->AddRef();
-    HRESULT const hr = m_pProvider->InitDecoder(pmt, codecId);
+    const HRESULT hr{ m_pProvider->InitDecoder(pmt, codecId) };
     if (FAILED(hr))
     {
         DbgLog((LOG_TRACE, 10, L"Subtitle Decoder Init failed...."));
@@ -121,7 +121,7 @@ STDMETHODIMP CLAVVideoSubtitleInputPin::BeginFlush()
 
 STDMETHODIMP CLAVVideoSubtitleInputPin::EndFlush()
 {
-    CAutoLock const lock(&m_csReceive);
+    const CAutoLock lock(&m_csReceive);
     DbgLog((LOG_TRACE, 10, L"CLAVVideoSubtitleInputPin::EndFlush()"));
     if (m_pProvider)
     {
@@ -149,7 +149,7 @@ HRESULT CLAVVideoSubtitleInputPin::SetSubtitleConsumer(ISubRenderConsumer *pCons
 
 STDMETHODIMP CLAVVideoSubtitleInputPin::Receive(IMediaSample *pSample)
 {
-    CAutoLock const lock(&m_csReceive);
+    const CAutoLock lock(&m_csReceive);
     HRESULT hr{ S_OK };
     Decrypt(pSample);
 
@@ -158,7 +158,7 @@ STDMETHODIMP CLAVVideoSubtitleInputPin::Receive(IMediaSample *pSample)
     hr = CBaseInputPin::Receive(pSample);
     if (hr == S_OK)
     {
-        long len = pSample->GetActualDataLength();
+        long len{ pSample->GetActualDataLength() };
         BYTE *pBuffer{ nullptr };
         if (FAILED(hr = pSample->GetPointer(&pBuffer)))
         {
@@ -197,7 +197,7 @@ STDMETHODIMP CLAVVideoSubtitleInputPin::Set(REFGUID PropSet, ULONG Id, LPVOID pI
     switch (Id)
     {
     case AM_PROPERTY_DVDSUBPIC_PALETTE: {
-        AM_PROPERTY_SPPAL *pSPPAL = reinterpret_cast<AM_PROPERTY_SPPAL *>(pPropertyData);
+        AM_PROPERTY_SPPAL * pSPPAL{ reinterpret_cast<AM_PROPERTY_SPPAL *>(pPropertyData) };
         if (m_pProvider)
         {
             m_pProvider->SetDVDPalette(pSPPAL);
@@ -205,7 +205,7 @@ STDMETHODIMP CLAVVideoSubtitleInputPin::Set(REFGUID PropSet, ULONG Id, LPVOID pI
     }
     break;
     case AM_PROPERTY_DVDSUBPIC_HLI: {
-        AM_PROPERTY_SPHLI *pSPHLI = reinterpret_cast<AM_PROPERTY_SPHLI *>(pPropertyData);
+        AM_PROPERTY_SPHLI * pSPHLI{ reinterpret_cast<AM_PROPERTY_SPHLI *>(pPropertyData) };
         if (pSPHLI->HLISS)
         {
             if (m_pProvider)
@@ -223,7 +223,7 @@ STDMETHODIMP CLAVVideoSubtitleInputPin::Set(REFGUID PropSet, ULONG Id, LPVOID pI
     }
     break;
     case AM_PROPERTY_DVDSUBPIC_COMPOSIT_ON: {
-        AM_PROPERTY_COMPOSIT_ON *pCompositOn = reinterpret_cast<AM_PROPERTY_COMPOSIT_ON *>(pPropertyData);
+        AM_PROPERTY_COMPOSIT_ON * pCompositOn{ reinterpret_cast<AM_PROPERTY_COMPOSIT_ON *>(pPropertyData) };
         DbgLog((LOG_TRACE, 10, L"Composit Event - on: %d", *pCompositOn));
         m_pProvider->SetDVDComposit(*pCompositOn);
     }

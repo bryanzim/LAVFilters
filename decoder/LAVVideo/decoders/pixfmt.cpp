@@ -26,7 +26,7 @@
 #include <cstring>
 
 
-static LAVPixFmtDesc lav_pixfmt_desc[] = {
+static LAVPixFmtDesc lav_pixfmt_desc[]{ 
     {1, 3, {1, 2, 2}, {1, 2, 2}}, ///< LAVPixFmt_YUV420
     {2, 3, {1, 2, 2}, {1, 2, 2}}, ///< LAVPixFmt_YUV420bX
     {1, 3, {1, 2, 2}, {1, 1, 1}}, ///< LAVPixFmt_YUV422
@@ -55,7 +55,7 @@ static struct
 {
     LAVPixelFormat pixfmt;
     AVPixelFormat ffpixfmt;
-} lav_ff_pixfmt_map[] = {
+} lav_ff_pixfmt_map[]{ 
     {LAVPixFmt_YUV420, AV_PIX_FMT_YUV420P}, {LAVPixFmt_YUV422, AV_PIX_FMT_YUV422P},
     {LAVPixFmt_YUV444, AV_PIX_FMT_YUV444P}, {LAVPixFmt_NV12, AV_PIX_FMT_NV12},
     {LAVPixFmt_YUY2, AV_PIX_FMT_YUYV422},   {LAVPixFmt_RGB24, AV_PIX_FMT_BGR24},
@@ -66,7 +66,7 @@ static struct
 
 AVPixelFormat getFFPixelFormatFromLAV(LAVPixelFormat pixFmt, int bpp)
 {
-    AVPixelFormat fmt = AV_PIX_FMT_NONE;
+    AVPixelFormat fmt{ AV_PIX_FMT_NONE };
     for (int i{ 0 }; i < countof(lav_ff_pixfmt_map); ++i)
     {
         if (lav_ff_pixfmt_map[i].pixfmt == pixFmt)
@@ -110,7 +110,7 @@ AVPixelFormat getFFPixelFormatFromLAV(LAVPixelFormat pixFmt, int bpp)
 
 // This mapping table should contain all pixel formats, except hardware formats (VDPAU, XVMC, DXVA, etc)
 // A format that is not listed will be converted to YUV420
-static const AVPixelFormatMapping ff_pix_map[] = {
+static const AVPixelFormatMapping ff_pix_map[]{ 
     {AV_PIX_FMT_YUV420P, LAVPixFmt_YUV420, FALSE},
     {AV_PIX_FMT_YUYV422, LAVPixFmt_YUY2, FALSE},
     {AV_PIX_FMT_BGR24, LAVPixFmt_RGB24, FALSE},
@@ -220,8 +220,8 @@ static const AVPixelFormatMapping ff_pix_map[] = {
 
 AVPixelFormatMapping getFFToLAVPixFmtMapping(AVPixelFormat pixfmt)
 {
-    AVPixelFormatMapping const def = {pixfmt, LAVPixFmt_YUV420, TRUE, 8};
-    AVPixelFormatMapping result = {AV_PIX_FMT_NONE};
+    const AVPixelFormatMapping def{ pixfmt, LAVPixFmt_YUV420, TRUE, 8 };
+    AVPixelFormatMapping result{ AV_PIX_FMT_NONE };
     for (std::size_t i{ 0U }; i < countof(ff_pix_map); ++i)
     {
         if (ff_pix_map[i].ffpixfmt == pixfmt)
@@ -234,7 +234,7 @@ AVPixelFormatMapping getFFToLAVPixFmtMapping(AVPixelFormat pixfmt)
     // use a heuristic if there was no perfect match
     if (result.ffpixfmt == AV_PIX_FMT_NONE)
     {
-        const AVPixFmtDescriptor *desc = av_pix_fmt_desc_get(pixfmt);
+        const AVPixFmtDescriptor * desc{ av_pix_fmt_desc_get(pixfmt) };
         if (desc == nullptr)
         {
             result = def;
@@ -307,7 +307,7 @@ static void free_buffers(struct LAVFrame *pFrame)
 
 HRESULT AllocLAVFrameBuffers(LAVFrame *pFrame, std::ptrdiff_t stride)
 {
-    LAVPixFmtDesc const desc = getPixelFormatDesc(pFrame->format);
+    const LAVPixFmtDesc desc{ getPixelFormatDesc(pFrame->format) };
 
     if (stride < pFrame->width)
     {
@@ -317,15 +317,15 @@ HRESULT AllocLAVFrameBuffers(LAVFrame *pFrame, std::ptrdiff_t stride)
 
     stride *= desc.codedbytes;
 
-    int const alignedHeight = FFALIGN(pFrame->height, 2);
+    const int alignedHeight{ FFALIGN(pFrame->height, 2) };
 
     std::memset(pFrame->data, 0, sizeof(pFrame->data));
     std::memset(pFrame->stereo, 0, sizeof(pFrame->stereo));
     std::memset(pFrame->stride.data(), 0, sizeof(pFrame->stride));
     for (int plane{ 0 }; plane < desc.planes; ++plane)
     {
-        std::ptrdiff_t const planeStride = stride / desc.planeWidth[plane];
-        std::size_t const size = planeStride * (alignedHeight / desc.planeHeight[plane]);
+        const std::ptrdiff_t planeStride{ stride / desc.planeWidth[plane] };
+        const std::size_t size{ static_cast<std::size_t>(planeStride * (alignedHeight / desc.planeHeight[plane])) };
         pFrame->data[plane] = reinterpret_cast<BYTE *>(_aligned_malloc(size + AV_INPUT_BUFFER_PADDING_SIZE, 64));
         if (pFrame->data[plane] == nullptr)
         {
@@ -339,7 +339,7 @@ HRESULT AllocLAVFrameBuffers(LAVFrame *pFrame, std::ptrdiff_t stride)
     {
         for (int plane{ 0 }; plane < desc.planes; ++plane)
         {
-            std::size_t const size = pFrame->stride[plane] * (alignedHeight / desc.planeHeight[plane]);
+            const std::size_t size{ static_cast<std::size_t>(pFrame->stride[plane] * (alignedHeight / desc.planeHeight[plane])) };
             pFrame->stereo[plane] = reinterpret_cast<BYTE *>(_aligned_malloc(size + AV_INPUT_BUFFER_PADDING_SIZE, 64));
             if (pFrame->stereo[plane] == nullptr)
             {
@@ -389,17 +389,17 @@ HRESULT CopyLAVFrame(LAVFrame *pSrc, LAVFrame **ppDst)
     (*ppDst)->destruct = nullptr;
     (*ppDst)->priv_data = nullptr;
 
-    HRESULT const hr = AllocLAVFrameBuffers(*ppDst);
+    const HRESULT hr{ AllocLAVFrameBuffers(*ppDst) };
     if (FAILED(hr)) {
         return hr;
     }
 
-    LAVPixFmtDesc const desc = getPixelFormatDesc(pSrc->format);
+    const LAVPixFmtDesc desc{ getPixelFormatDesc(pSrc->format) };
     for (int plane{ 0 }; plane < desc.planes; ++plane)
     {
-        std::size_t const linesize = (pSrc->width / desc.planeWidth[plane]) * desc.codedbytes;
-        BYTE *dst = (*ppDst)->data[plane];
-        BYTE *src = pSrc->data[plane];
+        const std::size_t linesize{ static_cast<std::size_t>((pSrc->width / desc.planeWidth[plane]) * desc.codedbytes) };
+        BYTE * dst{ (*ppDst)->data[plane] };
+        BYTE * src{ pSrc->data[plane] };
         if (!dst || !src) { return E_FAIL; }
         for (int i{ 0 }; i < (pSrc->height / desc.planeHeight[plane]); ++i)
         {
@@ -426,7 +426,7 @@ HRESULT CopyLAVFrame(LAVFrame *pSrc, LAVFrame **ppDst)
     (*ppDst)->side_data_count = 0;
     for (int i{ 0 }; i < pSrc->side_data_count; ++i)
     {
-        BYTE *p = AddLAVFrameSideData(*ppDst, pSrc->side_data[i].guidType, pSrc->side_data[i].size);
+        BYTE * p{ AddLAVFrameSideData(*ppDst, pSrc->side_data[i].guidType, pSrc->side_data[i].size) };
         if (p) {
             std::memcpy(p, pSrc->side_data[i].data, pSrc->side_data[i].size);
         }
@@ -447,7 +447,7 @@ HRESULT CopyLAVFrameInPlace(LAVFrame *pFrame)
 
 BYTE *AddLAVFrameSideData(LAVFrame *pFrame, GUID guidType, std::size_t size)
 {
-    BYTE *ptr = reinterpret_cast<BYTE *>(CoTaskMemRealloc(pFrame->side_data, sizeof(LAVFrameSideData) * (pFrame->side_data_count + 1)));
+    BYTE * ptr{ reinterpret_cast<BYTE *>(CoTaskMemRealloc(pFrame->side_data, sizeof(LAVFrameSideData) * (pFrame->side_data_count + 1))) };
     if (!ptr) { return nullptr; }
 
     pFrame->side_data = reinterpret_cast<LAVFrameSideData *>(ptr);
@@ -491,12 +491,12 @@ bool ValidateLAVFrameBuffers(LAVFrame* pFrame)
     // direct doesn't use the pointers, but will provide them through callbacks
     if (pFrame->direct) { return true; }
 
-    LAVPixFmtDesc const desc = getPixelFormatDesc(pFrame->format);
+    const LAVPixFmtDesc desc{ getPixelFormatDesc(pFrame->format) };
     for (int i{ 0 }; i < desc.planes; ++i)
     {
         if (pFrame->data[i] == nullptr) { return false; }
 
-        std::ptrdiff_t const min_linesize = (pFrame->width / desc.planeWidth[i]) * desc.codedbytes;
+        const std::ptrdiff_t min_linesize{ (pFrame->width / desc.planeWidth[i]) * desc.codedbytes };
         if ((std::abs)(pFrame->stride[i]) < min_linesize) {
             return false;
         }

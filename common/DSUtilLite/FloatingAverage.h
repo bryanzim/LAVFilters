@@ -67,7 +67,7 @@ template <class T> class FloatingAverage
 
     T Minimum() const
     {
-        T min = m_Samples[0U];
+        T min{ m_Samples[0U] };
         for (unsigned int i{ 1U }; i < m_NumSamples; ++i)
         {
             if (m_Samples[i] < min)
@@ -80,7 +80,7 @@ template <class T> class FloatingAverage
 
     T AbsMinimum() const
     {
-        T min = m_Samples[0U];
+        T min{ m_Samples[0U] };
         for (unsigned int i{ 1U }; i < m_NumSamples; ++i)
         {
             if ((std::abs)(m_Samples[i]) < (std::abs)(min)) {
@@ -92,7 +92,7 @@ template <class T> class FloatingAverage
 
     T Maximum() const
     {
-        T max = m_Samples[0U];
+        T max{ m_Samples[0U] };
         for (unsigned int i{ 1U }; i < m_NumSamples; ++i)
         {
             if (m_Samples[i] > max)
@@ -105,7 +105,7 @@ template <class T> class FloatingAverage
 
     T AbsMaximum() const
     {
-        T max = m_Samples[0U];
+        T max{ m_Samples[0U] };
         for (unsigned int i{ 1U }; i < m_NumSamples; ++i)
         {
             if ((std::abs)(m_Samples[i]) > (std::abs)(max)) {

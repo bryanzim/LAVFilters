@@ -52,7 +52,7 @@ class CLAVOutputPin
     STDMETHODIMP NonDelegatingQueryInterface(REFIID riid, void **ppv);
 
     // IQualityControl
-    STDMETHODIMP Notify(IBaseFilter *pSender, Quality q) { return E_NOTIMPL; }
+    STDMETHODIMP Notify([[maybe_unused]] IBaseFilter *pSender, [[maybe_unused]] Quality q) { return E_NOTIMPL; }
 
     // CBaseOutputPin
     HRESULT DecideAllocator(IMemInputPin *pPin, IMemAllocator **pAlloc);
@@ -96,7 +96,11 @@ class CLAVOutputPin
     STDMETHODIMP_(DWORD) GetAverageBitRate() { return m_BitRate.nAverageBitRate; }
 
     // IMediaSideData
-    STDMETHODIMP SetSideData(GUID guidType, const BYTE *pData, std::size_t size) { return E_NOTIMPL; }
+    STDMETHODIMP SetSideData([[maybe_unused]] GUID guidType, [[maybe_unused]] const BYTE *pData,
+                             [[maybe_unused]] std::size_t size)
+    {
+        return E_NOTIMPL;
+    }
     STDMETHODIMP GetSideData(GUID guidType, const BYTE **pData, std::size_t *pSize);
 
     std::size_t QueueCount();
@@ -110,18 +114,18 @@ class CLAVOutputPin
 
     void SetNewMediaTypes(std::deque<CMediaType> pmts)
     {
-        CAutoLock const lock(&m_csMT);
+        const CAutoLock lock(&m_csMT);
         m_mts = pmts;
         SetQueueSizes();
     }
     void SendMediaType(CMediaType *mt)
     {
-        CAutoLock const lock(&m_csMT);
+        const CAutoLock lock(&m_csMT);
         m_newMT = mt;
     }
     void SetStreamMediaType(CMediaType *mt)
     {
-        CAutoLock const lock(&m_csMT);
+        const CAutoLock lock(&m_csMT);
         m_StreamMT = *mt;
     }
 
@@ -149,7 +153,7 @@ class CLAVOutputPin
 
     void SetQueueSizes();
 
-    REFERENCE_TIME m_rtPrev = AV_NOPTS_VALUE;
+    REFERENCE_TIME m_rtPrev{ AV_NOPTS_VALUE };
 
   protected:
     virtual HRESULT DeliverPacket(Packet *pPacket);
@@ -179,9 +183,9 @@ class CLAVOutputPin
     HRESULT m_hrDeliver{ S_OK };
 
     int m_nBuffers{ 1 };
-    std::size_t m_nQueueLow = MIN_PACKETS_IN_QUEUE;
+    std::size_t m_nQueueLow{ MIN_PACKETS_IN_QUEUE };
     std::size_t m_nQueueHigh{ 350U };
-    std::size_t m_nQueueMaxMem = 256 * 1024 * 1024;
+    std::size_t m_nQueueMaxMem{ 256 * 1024 * 1024 };
 
     DWORD m_streamId{ 0U };
     CMediaType *m_newMT{ nullptr };
@@ -194,10 +198,10 @@ class CLAVOutputPin
     // IBitRateInfo
     struct BitRateInfo
     {
-        UINT64 nTotalBytesDelivered{ 0 };
+        UINT64 nTotalBytesDelivered{ 0U };
         REFERENCE_TIME rtTotalTimeDelivered{ 0 };
-        UINT64 nBytesSinceLastDeliverTime{ 0 };
-        REFERENCE_TIME rtLastDeliverTime = Packet::INVALID_TIME;
+        UINT64 nBytesSinceLastDeliverTime{ 0U };
+        REFERENCE_TIME rtLastDeliverTime{ Packet::INVALID_TIME };
         DWORD nCurrentBitRate{ 0U };
         DWORD nAverageBitRate{ 0U };
     } m_BitRate;

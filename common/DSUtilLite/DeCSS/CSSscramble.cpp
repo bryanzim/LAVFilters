@@ -105,7 +105,7 @@ std::array<unsigned char, 256U> CSStab5{
 void CSSdescramble(unsigned char *sec, unsigned char *tkey)
 {
     unsigned int t1, t2, t3, t4, t5, t6;
-    unsigned char *end = sec + 0x800;
+    unsigned char * end{ sec + 0x800 };
 
     t1 = (tkey[0U] ^ sec[0x54]) | 0x100;
     t2 = tkey[1U] ^ sec[0x55];
@@ -191,7 +191,7 @@ void CSStitlekey(unsigned char *tkey, unsigned char *dkey)
     }
 }
 
-unsigned char g_PlayerKeys[][6U] = {
+unsigned char g_PlayerKeys[][6U]{ 
     // from mplayer:
     {0x01, 0xaf, 0xe3, 0x12, 0x80}, {0x12, 0x11, 0xca, 0x04, 0x3b}, {0x14, 0x0c, 0x9e, 0xd0, 0x09},
     {0x14, 0x71, 0x35, 0xba, 0xe2}, {0x1a, 0xa4, 0x33, 0x21, 0xa6}, {0x26, 0xec, 0xc4, 0xa7, 0x4e},
@@ -207,4 +207,4 @@ unsigned char g_PlayerKeys[][6U] = {
     // TODO: find more player keys
 };
 
-int g_nPlayerKeys = countof(g_PlayerKeys);
+int g_nPlayerKeys{ countof(g_PlayerKeys) };

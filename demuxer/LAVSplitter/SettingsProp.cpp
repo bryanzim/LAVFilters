@@ -24,6 +24,10 @@
 #include "DShowUtil.h"
 #include "version.h"
 
+#ifdef _WIN32
+#include <Commctrl.h>
+#endif
+
 #include <array>
 #include <cassert>
 #include <cstddef>
@@ -31,12 +35,7 @@
 #include <cwchar>
 
 
-#ifdef _WIN32
-#include <Commctrl.h>
-#endif
-
-
-CLAVSplitterSettingsProp::CLAVSplitterSettingsProp(LPUNKNOWN pUnk, HRESULT *phr)
+CLAVSplitterSettingsProp::CLAVSplitterSettingsProp(LPUNKNOWN pUnk, [[maybe_unused]] HRESULT *phr)
     : CBaseDSPropPage(NAME("LAVF Settings"), pUnk, IDD_PROPPAGE_LAVFSETTINGS, IDS_PAGE_TITLE)
 {
 }
@@ -74,11 +73,11 @@ HRESULT CLAVSplitterSettingsProp::OnApplyChanges()
 
     std::array<WCHAR, LANG_BUFFER_SIZE> buffer{};
     // Save audio language
-    SendDlgItemMessage(m_Dlg, IDC_PREF_LANG, WM_GETTEXT, LANG_BUFFER_SIZE, (LPARAM)buffer.data());
+    SendDlgItemMessage(m_Dlg, IDC_PREF_LANG, WM_GETTEXT, LANG_BUFFER_SIZE, reinterpret_cast<LPARAM>(buffer.data()));
     CHECK_HR(hr = m_pLAVF->SetPreferredLanguages(buffer.data()));
 
     // Save subtitle language
-    SendDlgItemMessage(m_Dlg, IDC_PREF_LANG_SUBS, WM_GETTEXT, LANG_BUFFER_SIZE, (LPARAM)buffer.data());
+    SendDlgItemMessage(m_Dlg, IDC_PREF_LANG_SUBS, WM_GETTEXT, LANG_BUFFER_SIZE, reinterpret_cast<LPARAM>(buffer.data()));
 
     if (m_selectedSubMode == LAVSubtitleMode_Advanced)
     {
@@ -101,7 +100,7 @@ HRESULT CLAVSplitterSettingsProp::OnApplyChanges()
     bFlag = static_cast<BOOL>(SendDlgItemMessage(m_Dlg, IDC_BD_ONLY_FORCED_SUBS, BM_GETCHECK, 0, 0));
     CHECK_HR(hr = m_pLAVF->SetPGSOnlyForced(bFlag));
 
-    int const vc1flag = static_cast<int>(SendDlgItemMessage(m_Dlg, IDC_VC1TIMESTAMP, BM_GETCHECK, 0, 0));
+    const int vc1flag{ static_cast<int>(SendDlgItemMessage(m_Dlg, IDC_VC1TIMESTAMP, BM_GETCHECK, 0, 0)) };
     CHECK_HR(hr = m_pLAVF->SetVC1TimestampMode(vc1flag));
 
     bFlag = static_cast<BOOL>(SendDlgItemMessage(m_Dlg, IDC_MKV_EXTERNAL, BM_GETCHECK, 0, 0));
@@ -122,16 +121,16 @@ HRESULT CLAVSplitterSettingsProp::OnApplyChanges()
     bFlag = static_cast<BOOL>(SendDlgItemMessage(m_Dlg, IDC_IMPAIRED_AUDIO, BM_GETCHECK, 0, 0));
     CHECK_HR(hr = m_pLAVF->SetUseAudioForHearingVisuallyImpaired(bFlag));
 
-    SendDlgItemMessage(m_Dlg, IDC_QUEUE_MEM, WM_GETTEXT, LANG_BUFFER_SIZE, (LPARAM)buffer.data());
-    int const maxMem = ::_wtoi(buffer.data());
+    SendDlgItemMessage(m_Dlg, IDC_QUEUE_MEM, WM_GETTEXT, LANG_BUFFER_SIZE, reinterpret_cast<LPARAM>(buffer.data()));
+    const int maxMem{ ::_wtoi(buffer.data()) };
     CHECK_HR(hr = m_pLAVF->SetMaxQueueMemSize(maxMem));
 
-    SendDlgItemMessage(m_Dlg, IDC_QUEUE_PACKETS, WM_GETTEXT, LANG_BUFFER_SIZE, (LPARAM)buffer.data());
-    int const maxPackets = ::_wtoi(buffer.data());
+    SendDlgItemMessage(m_Dlg, IDC_QUEUE_PACKETS, WM_GETTEXT, LANG_BUFFER_SIZE, reinterpret_cast<LPARAM>(buffer.data()));
+    const int maxPackets{ ::_wtoi(buffer.data()) };
     CHECK_HR(hr = m_pLAVF->SetMaxQueueSize(maxPackets));
 
-    SendDlgItemMessage(m_Dlg, IDC_STREAM_ANADUR, WM_GETTEXT, LANG_BUFFER_SIZE, (LPARAM)buffer.data());
-    int const duration = ::_wtoi(buffer.data());
+    SendDlgItemMessage(m_Dlg, IDC_STREAM_ANADUR, WM_GETTEXT, LANG_BUFFER_SIZE, reinterpret_cast<LPARAM>(buffer.data()));
+    const int duration{ ::_wtoi(buffer.data()) };
     CHECK_HR(hr = m_pLAVF->SetNetworkStreamAnalysisDuration(duration));
 
     bFlag = static_cast<BOOL>(SendDlgItemMessage(m_Dlg, IDC_TRAYICON, BM_GETCHECK, 0, 0));
@@ -147,44 +146,44 @@ void CLAVSplitterSettingsProp::UpdateSubtitleMode(LAVSubtitleMode mode)
 {
     if (mode == LAVSubtitleMode_NoSubs)
     {
-        WCHAR *note = L"No subtitles: Subtitles are disabled and will not be loaded by default.";
-        SendDlgItemMessage(m_Dlg, IDC_SUBTITLE_NOTE, WM_SETTEXT, 0, (LPARAM)note);
+        WCHAR * note{ L"No subtitles: Subtitles are disabled and will not be loaded by default." };
+        SendDlgItemMessage(m_Dlg, IDC_SUBTITLE_NOTE, WM_SETTEXT, 0, reinterpret_cast<LPARAM>(note));
     }
     else if (mode == LAVSubtitleMode_ForcedOnly)
     {
-        WCHAR *note = L"Only Forced Subtitles: Only subtitles marked as \"forced\" will be loaded.";
-        SendDlgItemMessage(m_Dlg, IDC_SUBTITLE_NOTE, WM_SETTEXT, 0, (LPARAM)note);
+        WCHAR * note{ L"Only Forced Subtitles: Only subtitles marked as \"forced\" will be loaded." };
+        SendDlgItemMessage(m_Dlg, IDC_SUBTITLE_NOTE, WM_SETTEXT, 0, reinterpret_cast<LPARAM>(note));
     }
     else if (mode == LAVSubtitleMode_Default)
     {
-        WCHAR *note = L"Default Mode: Subtitles matching the preferred languages, as well as \"default\" and "
-                      L"\"forced\" subtitles will be loaded.";
-        SendDlgItemMessage(m_Dlg, IDC_SUBTITLE_NOTE, WM_SETTEXT, 0, (LPARAM)note);
+        WCHAR *note{ L"Default Mode: Subtitles matching the preferred languages, as well as \"default\" and "
+                      L"\"forced\" subtitles will be loaded." };
+        SendDlgItemMessage(m_Dlg, IDC_SUBTITLE_NOTE, WM_SETTEXT, 0, reinterpret_cast<LPARAM>(note));
     }
     else if (mode == LAVSubtitleMode_Advanced)
     {
-        WCHAR *note = L"Advanced Mode: Refer to the README or the documentation on http://1f0.de for details.";
-        SendDlgItemMessage(m_Dlg, IDC_SUBTITLE_NOTE, WM_SETTEXT, 0, (LPARAM)note);
+        WCHAR * note{ L"Advanced Mode: Refer to the README or the documentation on http://1f0.de for details." };
+        SendDlgItemMessage(m_Dlg, IDC_SUBTITLE_NOTE, WM_SETTEXT, 0, reinterpret_cast<LPARAM>(note));
     }
     else
     {
-        WCHAR *empty = L"";
-        SendDlgItemMessage(m_Dlg, IDC_SUBTITLE_NOTE, WM_SETTEXT, 0, (LPARAM)empty);
+        WCHAR * empty{ L"" };
+        SendDlgItemMessage(m_Dlg, IDC_SUBTITLE_NOTE, WM_SETTEXT, 0, reinterpret_cast<LPARAM>(empty));
     }
 
-    LAVSubtitleMode const oldMode = m_selectedSubMode;
+    const LAVSubtitleMode oldMode{ m_selectedSubMode };
     m_selectedSubMode = mode;
     // Switch away from advanced
     if ((oldMode != mode) && (oldMode == LAVSubtitleMode_Advanced))
     {
-        SendDlgItemMessage(m_Dlg, IDC_PREF_LANG_SUBS, WM_GETTEXT, LANG_BUFFER_SIZE, (LPARAM)m_advSubBuffer.data());
-        SendDlgItemMessage(m_Dlg, IDC_PREF_LANG_SUBS, WM_SETTEXT, 0, (LPARAM)m_subLangBuffer.data());
+        SendDlgItemMessage(m_Dlg, IDC_PREF_LANG_SUBS, WM_GETTEXT, LANG_BUFFER_SIZE, reinterpret_cast<LPARAM>(m_advSubBuffer.data()));
+        SendDlgItemMessage(m_Dlg, IDC_PREF_LANG_SUBS, WM_SETTEXT, 0, reinterpret_cast<LPARAM>(m_subLangBuffer.data()));
         // Switch to advanced
     }
     else if ((oldMode != mode) && (mode == LAVSubtitleMode_Advanced))
     {
-        SendDlgItemMessage(m_Dlg, IDC_PREF_LANG_SUBS, WM_GETTEXT, LANG_BUFFER_SIZE, (LPARAM)m_subLangBuffer.data());
-        SendDlgItemMessage(m_Dlg, IDC_PREF_LANG_SUBS, WM_SETTEXT, 0, (LPARAM)m_advSubBuffer.data());
+        SendDlgItemMessage(m_Dlg, IDC_PREF_LANG_SUBS, WM_GETTEXT, LANG_BUFFER_SIZE, reinterpret_cast<LPARAM>(m_subLangBuffer.data()));
+        SendDlgItemMessage(m_Dlg, IDC_PREF_LANG_SUBS, WM_SETTEXT, 0, reinterpret_cast<LPARAM>(m_advSubBuffer.data()));
     }
 }
 
@@ -200,8 +199,8 @@ HRESULT CLAVSplitterSettingsProp::OnActivate()
     }
     ASSERT(m_pLAVF != nullptr);
 
-    const WCHAR *version = TEXT(LAV_SPLITTER) L" " TEXT(LAV_VERSION_STR);
-    SendDlgItemMessage(m_Dlg, IDC_SPLITTER_FOOTER, WM_SETTEXT, 0, (LPARAM)version);
+    const WCHAR * version{ TEXT(LAV_SPLITTER) L" " TEXT(LAV_VERSION_STR) };
+    SendDlgItemMessage(m_Dlg, IDC_SPLITTER_FOOTER, WM_SETTEXT, 0, reinterpret_cast<LPARAM>(version));
 
     hr = LoadData();
     std::memset(m_subLangBuffer.data(), 0, sizeof(m_advSubBuffer));
@@ -213,19 +212,19 @@ HRESULT CLAVSplitterSettingsProp::OnActivate()
     }
 
     // Notify the UI about those settings
-    SendDlgItemMessage(m_Dlg, IDC_PREF_LANG, WM_SETTEXT, 0, (LPARAM)m_pszPrefLang);
-    SendDlgItemMessage(m_Dlg, IDC_PREF_LANG_SUBS, WM_SETTEXT, 0, (LPARAM)m_pszPrefSubLang);
+    SendDlgItemMessage(m_Dlg, IDC_PREF_LANG, WM_SETTEXT, 0, reinterpret_cast<LPARAM>(m_pszPrefLang));
+    SendDlgItemMessage(m_Dlg, IDC_PREF_LANG_SUBS, WM_SETTEXT, 0, reinterpret_cast<LPARAM>(m_pszPrefSubLang));
 
     // Init the Combo Box
     SendDlgItemMessage(m_Dlg, IDC_SUBTITLE_MODE, CB_RESETCONTENT, 0, 0);
     WideStringFromResource(stringBuffer.data(), IDS_SUBMODE_NO_SUBS);
-    SendDlgItemMessage(m_Dlg, IDC_SUBTITLE_MODE, CB_ADDSTRING, 0, (LPARAM)stringBuffer.data());
+    SendDlgItemMessage(m_Dlg, IDC_SUBTITLE_MODE, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(stringBuffer.data()));
     WideStringFromResource(stringBuffer.data(), IDS_SUBMODE_FORCED_SUBS);
-    SendDlgItemMessage(m_Dlg, IDC_SUBTITLE_MODE, CB_ADDSTRING, 0, (LPARAM)stringBuffer.data());
+    SendDlgItemMessage(m_Dlg, IDC_SUBTITLE_MODE, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(stringBuffer.data()));
     WideStringFromResource(stringBuffer.data(), IDS_SUBMODE_DEFAULT);
-    SendDlgItemMessage(m_Dlg, IDC_SUBTITLE_MODE, CB_ADDSTRING, 0, (LPARAM)stringBuffer.data());
+    SendDlgItemMessage(m_Dlg, IDC_SUBTITLE_MODE, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(stringBuffer.data()));
     WideStringFromResource(stringBuffer.data(), IDS_SUBMODE_ADVANCED);
-    SendDlgItemMessage(m_Dlg, IDC_SUBTITLE_MODE, CB_ADDSTRING, 0, (LPARAM)stringBuffer.data());
+    SendDlgItemMessage(m_Dlg, IDC_SUBTITLE_MODE, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(stringBuffer.data()));
 
     SendDlgItemMessage(m_Dlg, IDC_SUBTITLE_MODE, CB_SETCURSEL, m_subtitleMode, 0);
     addHint(IDC_SUBTITLE_MODE, L"Configure how subtitles are selected.");
@@ -282,7 +281,7 @@ HRESULT CLAVSplitterSettingsProp::OnActivate()
             L"maximum value, only very high bitrate files will usually even reach the default maximum value.");
 
     ::swprintf_s(stringBuffer.data(), stringBuffer.size(), L"%d", m_QueueMaxMem);
-    SendDlgItemMessage(m_Dlg, IDC_QUEUE_MEM, WM_SETTEXT, 0, (LPARAM)stringBuffer.data());
+    SendDlgItemMessage(m_Dlg, IDC_QUEUE_MEM, WM_SETTEXT, 0, reinterpret_cast<LPARAM>(stringBuffer.data()));
 
     SendDlgItemMessage(m_Dlg, IDC_QUEUE_PACKETS_SPIN, UDM_SETRANGE32, 100, 100000);
 
@@ -292,7 +291,7 @@ HRESULT CLAVSplitterSettingsProp::OnActivate()
                                     L"frame queue will never exceed the memory limited set above.");
 
     ::swprintf_s(stringBuffer.data(), stringBuffer.size(), L"%d", m_QueueMaxPackets);
-    SendDlgItemMessage(m_Dlg, IDC_QUEUE_PACKETS, WM_SETTEXT, 0, (LPARAM)stringBuffer.data());
+    SendDlgItemMessage(m_Dlg, IDC_QUEUE_PACKETS, WM_SETTEXT, 0, reinterpret_cast<LPARAM>(stringBuffer.data()));
 
     SendDlgItemMessage(m_Dlg, IDC_STREAM_ANADUR_SPIN, UDM_SETRANGE32, 200, 10000);
 
@@ -304,7 +303,7 @@ HRESULT CLAVSplitterSettingsProp::OnActivate()
                                     L"detected, however it will delay playback start.\n\nDefault: 1000 (1 second)");
 
     ::swprintf_s(stringBuffer.data(), stringBuffer.size(), L"%d", m_NetworkAnalysisDuration);
-    SendDlgItemMessage(m_Dlg, IDC_STREAM_ANADUR, WM_SETTEXT, 0, (LPARAM)stringBuffer.data());
+    SendDlgItemMessage(m_Dlg, IDC_STREAM_ANADUR, WM_SETTEXT, 0, reinterpret_cast<LPARAM>(stringBuffer.data()));
 
     UpdateSubtitleMode(m_subtitleMode);
 
@@ -353,11 +352,11 @@ INT_PTR CLAVSplitterSettingsProp::OnReceiveMessage(HWND hwnd, UINT uMsg, WPARAM 
     {
     case WM_COMMAND:
         // Mark the page dirty if the text changed
-        if ((HIWORD(wParam) == EN_CHANGE) && (LOWORD(wParam) == IDC_PREF_LANG || LOWORD(wParam) == IDC_PREF_LANG_SUBS))
+        if ((HIWORD(wParam) == EN_CHANGE) && ((LOWORD(wParam) == IDC_PREF_LANG) || (LOWORD(wParam) == IDC_PREF_LANG_SUBS)))
         {
 
             std::array<WCHAR, LANG_BUFFER_SIZE> buffer{};
-            SendDlgItemMessage(m_Dlg, LOWORD(wParam), WM_GETTEXT, LANG_BUFFER_SIZE, (LPARAM)buffer.data());
+            SendDlgItemMessage(m_Dlg, LOWORD(wParam), WM_GETTEXT, LANG_BUFFER_SIZE, reinterpret_cast<LPARAM>(buffer.data()));
 
             int dirty{ 0 };
             WCHAR *source{ nullptr };
@@ -386,7 +385,7 @@ INT_PTR CLAVSplitterSettingsProp::OnReceiveMessage(HWND hwnd, UINT uMsg, WPARAM 
         }
         else if ((HIWORD(wParam) == CBN_SELCHANGE) && (LOWORD(wParam) == IDC_SUBTITLE_MODE))
         {
-            DWORD const dwVal = static_cast<DWORD>(SendDlgItemMessage(m_Dlg, IDC_SUBTITLE_MODE, CB_GETCURSEL, 0, 0));
+            const DWORD dwVal{ static_cast<DWORD>(SendDlgItemMessage(m_Dlg, IDC_SUBTITLE_MODE, CB_GETCURSEL, 0, 0)) };
             UpdateSubtitleMode(static_cast<LAVSubtitleMode>(dwVal));
             if (dwVal != static_cast<DWORD>(m_subtitleMode))
             {
@@ -395,7 +394,7 @@ INT_PTR CLAVSplitterSettingsProp::OnReceiveMessage(HWND hwnd, UINT uMsg, WPARAM 
         }
         else if ((HIWORD(wParam) == BN_CLICKED) && (LOWORD(wParam) == IDC_BD_SEPARATE_FORCED_SUBS))
         {
-            BOOL const bFlag = static_cast<BOOL>(SendDlgItemMessage(m_Dlg, IDC_BD_SEPARATE_FORCED_SUBS, BM_GETCHECK, 0, 0));
+            const BOOL bFlag{ static_cast<BOOL>(SendDlgItemMessage(m_Dlg, IDC_BD_SEPARATE_FORCED_SUBS, BM_GETCHECK, 0, 0)) };
             if (bFlag != m_PGSForcedStream)
             {
                 SetDirty();
@@ -403,7 +402,7 @@ INT_PTR CLAVSplitterSettingsProp::OnReceiveMessage(HWND hwnd, UINT uMsg, WPARAM 
         }
         else if ((HIWORD(wParam) == BN_CLICKED) && (LOWORD(wParam) == IDC_BD_ONLY_FORCED_SUBS))
         {
-            BOOL const bFlag = static_cast<BOOL>(SendDlgItemMessage(m_Dlg, IDC_BD_ONLY_FORCED_SUBS, BM_GETCHECK, 0, 0));
+            const BOOL bFlag{ static_cast<BOOL>(SendDlgItemMessage(m_Dlg, IDC_BD_ONLY_FORCED_SUBS, BM_GETCHECK, 0, 0)) };
             if (bFlag != m_PGSOnlyForced)
             {
                 SetDirty();
@@ -411,7 +410,7 @@ INT_PTR CLAVSplitterSettingsProp::OnReceiveMessage(HWND hwnd, UINT uMsg, WPARAM 
         }
         else if ((HIWORD(wParam) == BN_CLICKED) && (LOWORD(wParam) == IDC_VC1TIMESTAMP))
         {
-            int const iFlag = static_cast<int>(SendDlgItemMessage(m_Dlg, IDC_VC1TIMESTAMP, BM_GETCHECK, 0, 0));
+            const int iFlag{ static_cast<int>(SendDlgItemMessage(m_Dlg, IDC_VC1TIMESTAMP, BM_GETCHECK, 0, 0)) };
             if (iFlag != m_VC1Mode)
             {
                 SetDirty();
@@ -419,7 +418,7 @@ INT_PTR CLAVSplitterSettingsProp::OnReceiveMessage(HWND hwnd, UINT uMsg, WPARAM 
         }
         else if ((HIWORD(wParam) == BN_CLICKED) && (LOWORD(wParam) == IDC_MKV_EXTERNAL))
         {
-            BOOL const bFlag = static_cast<BOOL>(SendDlgItemMessage(m_Dlg, IDC_MKV_EXTERNAL, BM_GETCHECK, 0, 0));
+            const BOOL bFlag{ static_cast<BOOL>(SendDlgItemMessage(m_Dlg, IDC_MKV_EXTERNAL, BM_GETCHECK, 0, 0)) };
             if (bFlag != m_MKVExternal)
             {
                 SetDirty();
@@ -427,7 +426,7 @@ INT_PTR CLAVSplitterSettingsProp::OnReceiveMessage(HWND hwnd, UINT uMsg, WPARAM 
         }
         else if ((HIWORD(wParam) == BN_CLICKED) && (LOWORD(wParam) == IDC_SUBSTREAMS))
         {
-            BOOL const bFlag = static_cast<BOOL>(SendDlgItemMessage(m_Dlg, IDC_SUBSTREAMS, BM_GETCHECK, 0, 0));
+            const BOOL bFlag{ static_cast<BOOL>(SendDlgItemMessage(m_Dlg, IDC_SUBSTREAMS, BM_GETCHECK, 0, 0)) };
             if (bFlag != m_substreams)
             {
                 SetDirty();
@@ -435,7 +434,7 @@ INT_PTR CLAVSplitterSettingsProp::OnReceiveMessage(HWND hwnd, UINT uMsg, WPARAM 
         }
         else if ((HIWORD(wParam) == BN_CLICKED) && (LOWORD(wParam) == IDC_STREAM_SWITCH_REMOVE_AUDIO))
         {
-            BOOL const bFlag = static_cast<BOOL>(SendDlgItemMessage(m_Dlg, IDC_STREAM_SWITCH_REMOVE_AUDIO, BM_GETCHECK, 0, 0));
+            const BOOL bFlag{ static_cast<BOOL>(SendDlgItemMessage(m_Dlg, IDC_STREAM_SWITCH_REMOVE_AUDIO, BM_GETCHECK, 0, 0)) };
             if (bFlag != m_StreamSwitchRemoveAudio)
             {
                 SetDirty();
@@ -443,7 +442,7 @@ INT_PTR CLAVSplitterSettingsProp::OnReceiveMessage(HWND hwnd, UINT uMsg, WPARAM 
         }
         else if ((HIWORD(wParam) == BN_CLICKED) && (LOWORD(wParam) == IDC_STREAM_SWITCH_RESELECT_SUBS))
         {
-            BOOL const bFlag = static_cast<BOOL>(SendDlgItemMessage(m_Dlg, IDC_STREAM_SWITCH_RESELECT_SUBS, BM_GETCHECK, 0, 0));
+            const BOOL bFlag{ static_cast<BOOL>(SendDlgItemMessage(m_Dlg, IDC_STREAM_SWITCH_RESELECT_SUBS, BM_GETCHECK, 0, 0)) };
             if (bFlag != m_StreamSwitchReselectSubs)
             {
                 SetDirty();
@@ -451,7 +450,7 @@ INT_PTR CLAVSplitterSettingsProp::OnReceiveMessage(HWND hwnd, UINT uMsg, WPARAM 
         }
         else if ((HIWORD(wParam) == BN_CLICKED) && (LOWORD(wParam) == IDC_SELECT_AUDIO_QUALITY))
         {
-            BOOL const bFlag = static_cast<BOOL>(SendDlgItemMessage(m_Dlg, IDC_SELECT_AUDIO_QUALITY, BM_GETCHECK, 0, 0));
+            const BOOL bFlag{ static_cast<BOOL>(SendDlgItemMessage(m_Dlg, IDC_SELECT_AUDIO_QUALITY, BM_GETCHECK, 0, 0)) };
             if (bFlag != m_PreferHighQualityAudio)
             {
                 SetDirty();
@@ -459,7 +458,7 @@ INT_PTR CLAVSplitterSettingsProp::OnReceiveMessage(HWND hwnd, UINT uMsg, WPARAM 
         }
         else if ((HIWORD(wParam) == BN_CLICKED) && (LOWORD(wParam) == IDC_IMPAIRED_AUDIO))
         {
-            BOOL const bFlag = static_cast<BOOL>(SendDlgItemMessage(m_Dlg, IDC_IMPAIRED_AUDIO, BM_GETCHECK, 0, 0));
+            const BOOL bFlag{ static_cast<BOOL>(SendDlgItemMessage(m_Dlg, IDC_IMPAIRED_AUDIO, BM_GETCHECK, 0, 0)) };
             if (bFlag != m_ImpairedAudio)
             {
                 SetDirty();
@@ -467,7 +466,7 @@ INT_PTR CLAVSplitterSettingsProp::OnReceiveMessage(HWND hwnd, UINT uMsg, WPARAM 
         }
         else if ((HIWORD(wParam) == BN_CLICKED) && (LOWORD(wParam) == IDC_TRAYICON))
         {
-            BOOL const bFlag = static_cast<BOOL>(SendDlgItemMessage(m_Dlg, IDC_TRAYICON, BM_GETCHECK, 0, 0));
+            const BOOL bFlag{ static_cast<BOOL>(SendDlgItemMessage(m_Dlg, IDC_TRAYICON, BM_GETCHECK, 0, 0)) };
             if (bFlag != m_TrayIcon)
             {
                 SetDirty();
@@ -476,10 +475,10 @@ INT_PTR CLAVSplitterSettingsProp::OnReceiveMessage(HWND hwnd, UINT uMsg, WPARAM 
         else if ((LOWORD(wParam) == IDC_QUEUE_MEM) && (HIWORD(wParam) == EN_CHANGE))
         {
             std::array<WCHAR, 100U> buffer{};
-            SendDlgItemMessage(m_Dlg, LOWORD(wParam), WM_GETTEXT, 100, (LPARAM)buffer.data());
-            int const maxMem = ::_wtoi(buffer.data());
-            std::size_t const len = std::wcslen(buffer.data());
-            if ((maxMem == 0) && (buffer[0U] != L'0' || len > 1))
+            SendDlgItemMessage(m_Dlg, LOWORD(wParam), WM_GETTEXT, 100, reinterpret_cast<LPARAM>(buffer.data()));
+            const int maxMem{ ::_wtoi(buffer.data()) };
+            const std::size_t len{ std::wcslen(buffer.data()) };
+            if ((maxMem == 0) && ((buffer[0U] != L'0') || (len > 1)))
             {
                 SendDlgItemMessage(m_Dlg, LOWORD(wParam), EM_UNDO, 0, 0);
             }
@@ -487,7 +486,7 @@ INT_PTR CLAVSplitterSettingsProp::OnReceiveMessage(HWND hwnd, UINT uMsg, WPARAM 
             {
                 ::swprintf_s(buffer.data(), buffer.size(),  L"%d", maxMem);
                 if (std::wcslen(buffer.data()) != len) {
-                    SendDlgItemMessage(m_Dlg, IDC_QUEUE_MEM, WM_SETTEXT, 0, (LPARAM)buffer.data());
+                    SendDlgItemMessage(m_Dlg, IDC_QUEUE_MEM, WM_SETTEXT, 0, reinterpret_cast<LPARAM>(buffer.data()));
                 }
                 if (static_cast<DWORD>(maxMem) != m_QueueMaxMem) {
                     SetDirty();
@@ -497,10 +496,10 @@ INT_PTR CLAVSplitterSettingsProp::OnReceiveMessage(HWND hwnd, UINT uMsg, WPARAM 
         else if ((LOWORD(wParam) == IDC_QUEUE_PACKETS) && (HIWORD(wParam) == EN_CHANGE))
         {
             std::array<WCHAR, 100U> buffer{};
-            SendDlgItemMessage(m_Dlg, LOWORD(wParam), WM_GETTEXT, 100, (LPARAM)buffer.data());
-            int const maxMem = ::_wtoi(buffer.data());
-            std::size_t const len = std::wcslen(buffer.data());
-            if ((maxMem == 0) && (buffer[0U] != L'0' || len > 1))
+            SendDlgItemMessage(m_Dlg, LOWORD(wParam), WM_GETTEXT, 100, reinterpret_cast<LPARAM>(buffer.data()));
+            const int maxMem{ ::_wtoi(buffer.data()) };
+            const std::size_t len{ std::wcslen(buffer.data()) };
+            if ((maxMem == 0) && ((buffer[0U] != L'0') || (len > 1)))
             {
                 SendDlgItemMessage(m_Dlg, LOWORD(wParam), EM_UNDO, 0, 0);
             }
@@ -508,7 +507,7 @@ INT_PTR CLAVSplitterSettingsProp::OnReceiveMessage(HWND hwnd, UINT uMsg, WPARAM 
             {
                 ::swprintf_s(buffer.data(), buffer.size(),  L"%d", maxMem);
                 if (std::wcslen(buffer.data()) != len) {
-                    SendDlgItemMessage(m_Dlg, IDC_QUEUE_PACKETS, WM_SETTEXT, 0, (LPARAM)buffer.data());
+                    SendDlgItemMessage(m_Dlg, IDC_QUEUE_PACKETS, WM_SETTEXT, 0, reinterpret_cast<LPARAM>(buffer.data()));
                 }
                 if (static_cast<DWORD>(maxMem) != m_QueueMaxPackets) {
                     SetDirty();
@@ -518,10 +517,10 @@ INT_PTR CLAVSplitterSettingsProp::OnReceiveMessage(HWND hwnd, UINT uMsg, WPARAM 
         else if ((LOWORD(wParam) == IDC_STREAM_ANADUR) && (HIWORD(wParam) == EN_CHANGE))
         {
             std::array<WCHAR, 100U> buffer{};
-            SendDlgItemMessage(m_Dlg, LOWORD(wParam), WM_GETTEXT, 100, (LPARAM)buffer.data());
-            int const duration = ::_wtoi(buffer.data());
-            std::size_t const len = std::wcslen(buffer.data());
-            if ((duration == 0) && (buffer[0U] != L'0' || len > 1))
+            SendDlgItemMessage(m_Dlg, LOWORD(wParam), WM_GETTEXT, 100, reinterpret_cast<LPARAM>(buffer.data()));
+            const int duration{ ::_wtoi(buffer.data()) };
+            const std::size_t len{ std::wcslen(buffer.data()) };
+            if ((duration == 0) && ((buffer[0U] != L'0') || (len > 1)))
             {
                 SendDlgItemMessage(m_Dlg, LOWORD(wParam), EM_UNDO, 0, 0);
             }
@@ -529,7 +528,7 @@ INT_PTR CLAVSplitterSettingsProp::OnReceiveMessage(HWND hwnd, UINT uMsg, WPARAM 
             {
                 ::swprintf_s(buffer.data(), buffer.size(),  L"%d", duration);
                 if (std::wcslen(buffer.data()) != len) {
-                    SendDlgItemMessage(m_Dlg, IDC_STREAM_ANADUR, WM_SETTEXT, 0, (LPARAM)buffer.data());
+                    SendDlgItemMessage(m_Dlg, IDC_STREAM_ANADUR, WM_SETTEXT, 0, reinterpret_cast<LPARAM>(buffer.data()));
                 }
                 if (static_cast<DWORD>(duration) != m_NetworkAnalysisDuration) {
                     SetDirty();
@@ -542,7 +541,7 @@ INT_PTR CLAVSplitterSettingsProp::OnReceiveMessage(HWND hwnd, UINT uMsg, WPARAM 
     return __super::OnReceiveMessage(hwnd, uMsg, wParam, lParam);
 }
 
-CLAVSplitterFormatsProp::CLAVSplitterFormatsProp(LPUNKNOWN pUnk, HRESULT *phr)
+CLAVSplitterFormatsProp::CLAVSplitterFormatsProp(LPUNKNOWN pUnk, [[maybe_unused]] HRESULT *phr)
     : CBaseDSPropPage(NAME("LAVF Settings"), pUnk, IDD_PROPPAGE_FORMATS, IDS_INPUT_FORMATS)
 {
 }
@@ -571,10 +570,10 @@ HRESULT CLAVSplitterFormatsProp::OnDisconnect()
 
 HRESULT CLAVSplitterFormatsProp::OnApplyChanges()
 {
-    HRESULT const hr = S_OK;
+    const HRESULT hr{ S_OK };
     ASSERT(m_pLAVF != nullptr);
 
-    HWND hlv = GetDlgItem(m_Dlg, IDC_FORMATS);
+    HWND hlv{ GetDlgItem(m_Dlg, IDC_FORMATS) };
 
     int nItem{ 0 };
     std::set<FormatInfo>::const_iterator it;
@@ -591,7 +590,7 @@ HRESULT CLAVSplitterFormatsProp::OnApplyChanges()
 
 HRESULT CLAVSplitterFormatsProp::OnActivate()
 {
-    HRESULT const hr = S_OK;
+    const HRESULT hr{ S_OK };
     INITCOMMONCONTROLSEX icc;
     icc.dwSize = sizeof(INITCOMMONCONTROLSEX);
     icc.dwICC = ICC_BAR_CLASSES | ICC_STANDARD_CLASSES;
@@ -603,23 +602,23 @@ HRESULT CLAVSplitterFormatsProp::OnActivate()
 
     std::memset(stringBuffer.data(), 0, sizeof(stringBuffer));
 
-    const char *pszInput = m_pLAVF->GetInputFormat();
+    const char * pszInput{ m_pLAVF->GetInputFormat() };
     if (pszInput)
     {
         _snwprintf_s(stringBuffer.data(), stringBuffer.size(), _TRUNCATE, L"%S", pszInput);
     }
-    SendDlgItemMessage(m_Dlg, IDC_CUR_INPUT, WM_SETTEXT, 0, (LPARAM)stringBuffer.data());
+    SendDlgItemMessage(m_Dlg, IDC_CUR_INPUT, WM_SETTEXT, 0, reinterpret_cast<LPARAM>(stringBuffer.data()));
 
     m_Formats = m_pLAVF->GetInputFormats();
 
     // Setup ListView control for format configuration
     SendDlgItemMessage(m_Dlg, IDC_FORMATS, CCM_DPISCALE, TRUE, 0);
 
-    HWND hlv = GetDlgItem(m_Dlg, IDC_FORMATS);
+    HWND hlv{ GetDlgItem(m_Dlg, IDC_FORMATS) };
     ListView_SetExtendedListViewStyle(hlv, LVS_EX_CHECKBOXES | LVS_EX_FULLROWSELECT | LVS_EX_GRIDLINES);
 
     int nCol{ 1 };
-    LVCOLUMN lvc = {LVCF_WIDTH, 0, 20, nullptr};
+    LVCOLUMN lvc{ LVCF_WIDTH, 0, 20, nullptr };
     ListView_InsertColumn(hlv, 0, &lvc);
     ListView_AddCol(hlv, nCol, 75, L"Format", false);
     ListView_AddCol(hlv, nCol, 210, L"Description", false);
@@ -647,10 +646,10 @@ HRESULT CLAVSplitterFormatsProp::OnActivate()
 
         // Set sub item texts
         _snwprintf_s(stringBuffer.data(), stringBuffer.size(), _TRUNCATE, L"%S", it->strName);
-        ListView_SetItemText(hlv, nItem, 1, (LPWSTR)stringBuffer.data());
+        ListView_SetItemText(hlv, nItem, 1, reinterpret_cast<LPWSTR>(stringBuffer.data()));
 
         _snwprintf_s(stringBuffer.data(), stringBuffer.size(), _TRUNCATE, L"%S", it->strDescription);
-        ListView_SetItemText(hlv, nItem, 2, (LPWSTR)stringBuffer.data());
+        ListView_SetItemText(hlv, nItem, 2, reinterpret_cast<LPWSTR>(stringBuffer.data()));
 
         m_bFormats[nItem] = m_pLAVF->IsFormatEnabled(it->strName);
         ListView_SetCheckState(hlv, nItem, m_bFormats[nItem]);
@@ -666,14 +665,14 @@ INT_PTR CLAVSplitterFormatsProp::OnReceiveMessage(HWND hwnd, UINT uMsg, WPARAM w
     switch (uMsg)
     {
     case WM_NOTIFY:
-        NMHDR *hdr = (LPNMHDR)lParam;
+        NMHDR * hdr{ reinterpret_cast<LPNMHDR>(lParam) };
         if (hdr->idFrom == IDC_FORMATS)
         {
             switch (hdr->code)
             {
             case LVN_ITEMCHANGED:
-                LPNMLISTVIEW nmlv = (LPNMLISTVIEW)lParam;
-                BOOL const check = ListView_GetCheckState(hdr->hwndFrom, nmlv->iItem);
+                LPNMLISTVIEW nmlv{ reinterpret_cast<LPNMLISTVIEW>(lParam) };
+                const BOOL check{ static_cast<BOOL>(ListView_GetCheckState(hdr->hwndFrom, nmlv->iItem)) };
                 if (check != m_bFormats[nmlv->iItem])
                 {
                     SetDirty();

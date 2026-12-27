@@ -33,7 +33,7 @@
 
 #define OFFSET(x) offsetof(LAVSubtitleConsumerContext, x)
 // clang-format off
-static const SubRenderOption options[] = {
+static const SubRenderOption options[]{ 
   { "name",              OFFSET(name),              SROPT_TYPE_STRING, SROPT_FLAG_READONLY },
   { "version",           OFFSET(version),           SROPT_TYPE_STRING, SROPT_FLAG_READONLY },
   { "originalVideoSize", OFFSET(originalVideoSize), SROPT_TYPE_SIZE,   SROPT_FLAG_READONLY },
@@ -48,7 +48,7 @@ CLAVSubtitleConsumer::CLAVSubtitleConsumer(CLAVVideo *pLAVVideo)
     , CUnknown(L"CLAVSubtitleConsumer", nullptr)
     , m_pLAVVideo{pLAVVideo}
 {
-    ZeroMemory(&context, sizeof(context));
+    std::memset(&context, 0, sizeof(context));
     context.name = TEXT(LAV_VIDEO);
     context.version = TEXT(LAV_VERSION_STR);
     m_evFrame.Reset();
@@ -90,7 +90,7 @@ STDMETHODIMP CLAVSubtitleConsumer::Disconnect(void)
     return S_OK;
 }
 
-STDMETHODIMP CLAVSubtitleConsumer::DeliverFrame(REFERENCE_TIME start, REFERENCE_TIME stop, LPVOID frameContext,
+STDMETHODIMP CLAVSubtitleConsumer::DeliverFrame([[maybe_unused]] REFERENCE_TIME start, [[maybe_unused]] REFERENCE_TIME stop, [[maybe_unused]] LPVOID frameContext,
                                                 ISubRenderFrame *subtitleFrame)
 {
     ASSERT(m_SubtitleFrame == nullptr);
@@ -103,7 +103,7 @@ STDMETHODIMP CLAVSubtitleConsumer::DeliverFrame(REFERENCE_TIME start, REFERENCE_
     return S_OK;
 }
 
-STDMETHODIMP CLAVSubtitleConsumer::Clear(REFERENCE_TIME clearNewerThan)
+STDMETHODIMP CLAVSubtitleConsumer::Clear([[maybe_unused]] REFERENCE_TIME clearNewerThan)
 {
     m_pLAVVideo->RedrawStillImage();
     return S_OK;
@@ -137,10 +137,10 @@ STDMETHODIMP CLAVSubtitleConsumer::ProcessFrame(LAVFrame *pFrame)
             return S_FALSE;
         }
 
-        BYTE *data[4U] = {nullptr};
+        BYTE *data[4U]{ nullptr};
         std::array<std::ptrdiff_t, 4U> stride{0};
-        LAVPixelFormat const format = pFrame->format;
-        int const bpp = pFrame->bpp;
+        const LAVPixelFormat format{ pFrame->format };
+        const int bpp{ pFrame->bpp };
 
         if (pFrame->format == LAVPixFmt_DXVA2)
         {
@@ -198,7 +198,7 @@ static struct
 {
     LAVPixelFormat pixfmt;
     AVPixelFormat ffpixfmt;
-} lav_ff_subtitle_pixfmt_map[] = {
+} lav_ff_subtitle_pixfmt_map[]{ 
     {LAVPixFmt_YUV420, AV_PIX_FMT_YUVA420P}, {LAVPixFmt_YUV420bX, AV_PIX_FMT_YUVA420P},
     {LAVPixFmt_YUV422, AV_PIX_FMT_YUVA422P}, {LAVPixFmt_YUV422bX, AV_PIX_FMT_YUVA422P},
     {LAVPixFmt_YUV444, AV_PIX_FMT_YUVA444P}, {LAVPixFmt_YUV444bX, AV_PIX_FMT_YUVA444P},
@@ -207,7 +207,7 @@ static struct
     {LAVPixFmt_RGB32, AV_PIX_FMT_BGRA},      {LAVPixFmt_ARGB32, AV_PIX_FMT_BGRA},
 };
 
-static LAVPixFmtDesc ff_sub_pixfmt_desc[] = {
+static LAVPixFmtDesc ff_sub_pixfmt_desc[]{ 
     {1, 4, {1, 2, 2, 1}, {1, 2, 2, 1}}, ///< PIX_FMT_YUVA420P
     {1, 4, {1, 2, 2, 1}, {1, 1, 1, 1}}, ///< PIX_FMT_YUVA422P
     {1, 4, {1, 1, 1, 1}, {1, 1, 1, 1}}, ///< PIX_FMT_YUVA444P
@@ -295,22 +295,22 @@ STDMETHODIMP CLAVSubtitleConsumer::ProcessSubtitleBitmap(LAVPixelFormat pixFmt, 
         bpp = 16;
     }
 
-    BYTE *subData[4U] = {nullptr, nullptr, nullptr, nullptr};
+    BYTE *subData[4U]{ nullptr, nullptr, nullptr, nullptr};
     std::array<std::ptrdiff_t, 4U> subStride{0, 0, 0, 0};
 
     // If we need scaling (either scaling or pixel conversion), do it here before starting the blend process
     if (bNeedScaling)
     {
         std::uint8_t *tmpBuf{ nullptr };
-        const AVPixelFormat avPixFmt = getFFPixFmtForSubtitle(pixFmt);
+        const AVPixelFormat avPixFmt{ getFFPixFmtForSubtitle(pixFmt) };
 
         // Calculate scaled size
         // We must ensure that the scaled subs still fit into the video
 
         // HACK: Scale to video size. In the future, we should take AR and the likes into account
-        RECT const newRect = videoRect;
+        const RECT newRect{ videoRect };
         /*
-        float subAR = static_cast<float>(subRect.right) / static_cast<float>(subRect.bottom);
+        float subAR{ static_cast<float>(subRect.right) / static_cast<float>(subRect.bottom) };
         if (newRect.right != videoRect.right) {
           newRect.right = videoRect.right;
           newRect.bottom = (LONG)(newRect.right / subAR);
@@ -332,16 +332,16 @@ STDMETHODIMP CLAVSubtitleConsumer::ProcessSubtitleBitmap(LAVPixelFormat pixFmt, 
             sws_getCachedContext(m_pSwsContext, subSize.cx, subSize.cy, AV_PIX_FMT_BGRA, newSize.cx, newSize.cy,
                                  avPixFmt, SWS_BILINEAR | SWS_FULL_CHR_H_INP, nullptr, nullptr, nullptr);
 
-        const std::uint8_t *src[4U] = {reinterpret_cast<const std::uint8_t *>(rgbData), nullptr, nullptr, nullptr};
+        const std::uint8_t *src[4U]{ reinterpret_cast<const std::uint8_t *>(rgbData), nullptr, nullptr, nullptr};
         std::array<const std::ptrdiff_t, 4U> srcStride{pitch, 0, 0, 0};
 
-        const LAVPixFmtDesc desc = getFFSubPixelFormatDesc(avPixFmt);
-        const std::ptrdiff_t stride = FFALIGN(newSize.cx, 64) * desc.codedbytes;
+        const LAVPixFmtDesc desc{ getFFSubPixelFormatDesc(avPixFmt) };
+        const std::ptrdiff_t stride{ FFALIGN(newSize.cx, 64) * desc.codedbytes };
 
         for (int plane{ 0 }; plane < desc.planes; ++plane)
         {
             subStride[plane] = stride / desc.planeWidth[plane];
-            const std::size_t size = subStride[plane] * FFALIGN(newSize.cy, 2) / desc.planeHeight[plane];
+            const std::size_t size{ static_cast<std::size_t>(subStride[plane] * FFALIGN(newSize.cy, 2) / desc.planeHeight[plane]) };
             subData[plane] = reinterpret_cast<BYTE *>(av_mallocz(size + AV_INPUT_BUFFER_PADDING_SIZE));
             if (subData[plane] == nullptr) {
                 goto fail;
@@ -360,7 +360,7 @@ STDMETHODIMP CLAVSubtitleConsumer::ProcessSubtitleBitmap(LAVPixelFormat pixFmt, 
             std::memcpy(tmpBuf, rgbData, pitch * subSize.cy);
             for (int line{ 0 }; line < subSize.cy; ++line)
             {
-                std::uint8_t *p = tmpBuf + line * pitch;
+                std::uint8_t * p{ tmpBuf + line * pitch };
                 for (int col{ 0 }; col < subSize.cx; ++col)
                 {
                     if ((p[3U] != 0) && (p[3U] != 255))

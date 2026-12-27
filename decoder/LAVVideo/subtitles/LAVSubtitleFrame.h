@@ -51,19 +51,19 @@ class CLAVSubRect : public IUnknown
     }
     STDMETHODIMP_(ULONG) AddRef()
     {
-        ULONG const lRef = InterlockedIncrement(&m_cRef);
-        return max(ULONG(lRef), 1ul);
+        const ULONG lRef{ InterlockedIncrement(&m_cRef) };
+        return max(static_cast<ULONG>(lRef), 1ul);
     }
     STDMETHODIMP_(ULONG) Release()
     {
-        ULONG const lRef = InterlockedDecrement(&m_cRef);
+        const ULONG lRef{ InterlockedDecrement(&m_cRef) };
         if (lRef == 0)
         {
             ++m_cRef;
             delete this;
             return 0;
         }
-        return max(ULONG(lRef), 1ul);
+        return max(static_cast<ULONG>(lRef), 1ul);
     }
 
     // Reset the reference count to 0, can be used after a copy-constructor
@@ -74,8 +74,8 @@ class CLAVSubRect : public IUnknown
     }
 
   public:
-    REFERENCE_TIME rtStart = AV_NOPTS_VALUE; ///< Start Time
-    REFERENCE_TIME rtStop = AV_NOPTS_VALUE;  ///< Stop time
+    REFERENCE_TIME rtStart{ AV_NOPTS_VALUE }; ///< Start Time
+    REFERENCE_TIME rtStop{ AV_NOPTS_VALUE };  ///< Stop time
     ULONGLONG id{ 0U };                        ///< Unique Identifier (same ID = same subtitle)
     POINT position;                          ///< Position (relative to outputRect)
     SIZE size;                               ///< Size

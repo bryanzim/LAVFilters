@@ -52,7 +52,7 @@ static struct
 {
     AVCodecID ffcodec;
     cudaVideoCodec cudaCodec;
-} cuda_codecs[] = {
+} cuda_codecs[]{ 
     {AV_CODEC_ID_MPEG1VIDEO, cudaVideoCodec_MPEG1}, {AV_CODEC_ID_MPEG2VIDEO, cudaVideoCodec_MPEG2},
     {AV_CODEC_ID_VC1, cudaVideoCodec_VC1},          {AV_CODEC_ID_H264, cudaVideoCodec_H264},
     {AV_CODEC_ID_MPEG4, cudaVideoCodec_MPEG4},      {AV_CODEC_ID_HEVC, cudaVideoCodec_HEVC},
@@ -65,7 +65,7 @@ static struct
 
 #define LEVEL_C_LOW_LIMIT 0x0A20
 
-static DWORD LevelCBlacklist[] = {
+static DWORD LevelCBlacklist[]{ 
     0x0A22, 0x0A67, // Geforce 315, no VDPAU at all
     0x0A68, 0x0A69, // Geforce G105M, only B
     0x0CA0, 0x0CA7, // Geforce GT 330, only A
@@ -73,7 +73,7 @@ static DWORD LevelCBlacklist[] = {
     0x10C3          // Geforce 8400GS, only A
 };
 
-static DWORD LevelCWhitelist[] = {
+static DWORD LevelCWhitelist[]{ 
     0x06C0, // Geforce GTX 480
     0x06C4, // Geforce GTX 465
     0x06CA, // Geforce GTX 480M
@@ -119,10 +119,10 @@ static BOOL IsLevelC(DWORD deviceId)
 CDecCuvid::CDecCuvid(void)
     : CDecBase{}
 {
-    ZeroMemory(&cuda, sizeof(cuda));
-    ZeroMemory(&m_VideoFormat, sizeof(m_VideoFormat));
-    ZeroMemory(&m_DXVAExtendedFormat, sizeof(m_DXVAExtendedFormat));
-    ZeroMemory(&m_VideoDecoderInfo, sizeof(m_VideoDecoderInfo));
+    std::memset(&cuda, 0, sizeof(cuda));
+    std::memset(&m_VideoFormat, 0, sizeof(m_VideoFormat));
+    std::memset(&m_DXVAExtendedFormat, 0, sizeof(m_DXVAExtendedFormat));
+    std::memset(&m_VideoDecoderInfo, 0, sizeof(m_VideoDecoderInfo));
 }
 
 CDecCuvid::~CDecCuvid(void)
@@ -184,7 +184,7 @@ STDMETHODIMP CDecCuvid::DestroyDecoder(bool bFull)
         FreeLibrary(cuda.cudaLib);
         FreeLibrary(cuda.cuvidLib);
 
-        ZeroMemory(&cuda, sizeof(cuda));
+        std::memset(&cuda, 0, sizeof(cuda));
     }
 
     return S_OK;
@@ -192,7 +192,7 @@ STDMETHODIMP CDecCuvid::DestroyDecoder(bool bFull)
 
 #define STRINGIFY(X) #X
 
-#define GET_PROC_EX_OPT(name, lib) cuda.name = (t##name *)GetProcAddress(lib, #name);
+#define GET_PROC_EX_OPT(name, lib) cuda.name = reinterpret_cast<t##name *>(GetProcAddress(lib, #name));
 
 #define GET_PROC_EX(name, lib)                                                      \
     GET_PROC_EX_OPT(name, lib)                                                      \
@@ -202,7 +202,7 @@ STDMETHODIMP CDecCuvid::DestroyDecoder(bool bFull)
         return E_FAIL;                                                              \
     }
 
-#define GET_PROC_EX_OPT_V2(name, lib) cuda.name = (t##name *)GetProcAddress(lib, STRINGIFY(name##_v2));
+#define GET_PROC_EX_OPT_V2(name, lib) cuda.name = reinterpret_cast<t##name *>(GetProcAddress(lib, STRINGIFY(name##_v2)));
 
 #define GET_PROC_EX_V2(name, lib)                                                                  \
     GET_PROC_EX_OPT_V2(name, lib)                                                                  \
@@ -279,7 +279,7 @@ STDMETHODIMP CDecCuvid::FlushParser()
     std::memset(&pCuvidPacket, 0, sizeof(pCuvidPacket));
 
     pCuvidPacket.flags |= CUVID_PKT_ENDOFSTREAM;
-    CUresult result = CUDA_SUCCESS;
+    CUresult result{ CUDA_SUCCESS };
 
     cuda.cuvidCtxLock(m_cudaCtxLock, 0);
     __try
@@ -306,7 +306,7 @@ static int _ConvertSMVer2CoresDrvApi(int major, int minor)
         int Cores{ 0 };
     };
 
-    sSMtoCores const nGpuArchCoresPerSM[] = {{0x10, 8},   {0x11, 8},   {0x12, 8},   {0x13, 8},   {0x20, 32},
+    const sSMtoCores nGpuArchCoresPerSM[]{ {0x10, 8},   {0x11, 8},   {0x12, 8},   {0x13, 8},   {0x20, 32},
                                        {0x21, 48},  {0x30, 192}, {0x32, 192}, {0x35, 192}, {0x37, 192},
                                        {0x50, 128}, {0x52, 128}, {0x61, 128}, {0x70, 64} , {0x75, 64},
                                        {0x80, 128}, {0x86, 128}, {0x89, 128},
@@ -327,12 +327,18 @@ static int _ConvertSMVer2CoresDrvApi(int major, int minor)
 
 int CDecCuvid::GetMaxGflopsGraphicsDeviceId()
 {
-    CUdevice current_device = 0, max_perf_device = 0;
-    int device_count = 0, sm_per_multiproc = 0;
+    CUdevice current_device{ 0 };
+    CUdevice max_perf_device{ 0 };
+    int device_count{ 0 };
+    int sm_per_multiproc{ 0 };
     int best_SM_arch{ 0 };
     std::int64_t max_compute_perf{ 0 };
-    int major = 0, minor = 0, multiProcessorCount, clockRate;
-    int bTCC = 0, version;
+    int major{ 0 };
+    int minor{ 0 };
+    int multiProcessorCount;
+    int clockRate;
+    int bTCC{ 0 };
+    int version;
     std::array<char, 256U> deviceName{};
 
     cuda.cuDeviceGetCount(&device_count);
@@ -399,7 +405,7 @@ int CDecCuvid::GetMaxGflopsGraphicsDeviceId()
         // If this is a Tesla based GPU and SM 2.0, and TCC is disabled, this is a contender
         if (!bTCC) // Is this GPU running the TCC driver?  If so we pass on this
         {
-            std::int64_t const compute_perf = std::int64_t(multiProcessorCount * sm_per_multiproc) * clockRate;
+            const std::int64_t compute_perf{ std::int64_t(multiProcessorCount * sm_per_multiproc) * clockRate };
             if (compute_perf > max_compute_perf)
             {
                 // If we find GPU with SM major > 2, search only these
@@ -436,7 +442,7 @@ STDMETHODIMP CDecCuvid::Init()
 {
     DbgLog((LOG_TRACE, 10, L"CDecCuvid::Init(): Trying to open CUVID device"));
     HRESULT hr{ S_OK };
-    CUresult cuStatus = CUDA_SUCCESS;
+    CUresult cuStatus{ CUDA_SUCCESS };
 
     hr = LoadCUDAFuncRefs();
     if (FAILED(hr))
@@ -453,9 +459,9 @@ STDMETHODIMP CDecCuvid::Init()
     }
 
     // TODO: select best device
-    int best_device = GetMaxGflopsGraphicsDeviceId();
+    int best_device{ GetMaxGflopsGraphicsDeviceId() };
 
-    DWORD dwDeviceIndex = m_pCallback->GetGPUDeviceIndex();
+    DWORD dwDeviceIndex{ m_pCallback->GetGPUDeviceIndex() };
     if (dwDeviceIndex != DWORD_MAX)
     {
         best_device = static_cast<int>(dwDeviceIndex);
@@ -520,7 +526,7 @@ select_device:
 STDMETHODIMP CDecCuvid::InitD3D9(int best_device, DWORD requested_device)
 {
     HRESULT hr{ S_OK };
-    CUresult cuStatus = CUDA_SUCCESS;
+    CUresult cuStatus{ CUDA_SUCCESS };
     int device{ 0 };
 
     if (IsWindows10OrNewer())
@@ -553,7 +559,7 @@ STDMETHODIMP CDecCuvid::InitD3D9(int best_device, DWORD requested_device)
     {
         DbgLog((LOG_TRACE, 10, L"-> Trying D3D Adapter %d..", lAdapter));
 
-        ZeroMemory(&d3dpp, sizeof(d3dpp));
+        std::memset(&d3dpp, 0, sizeof(d3dpp));
         m_pD3D9->GetAdapterDisplayMode(lAdapter, &d3ddm);
 
         d3dpp.Windowed = TRUE;
@@ -578,7 +584,7 @@ STDMETHODIMP CDecCuvid::InitD3D9(int best_device, DWORD requested_device)
                 DbgLog((LOG_TRACE, 10, L"-> Created D3D Device on adapter %S (%d), using CUDA device %d",
                         d3dId.Description, lAdapter, device));
 
-                BOOL const isLevelC = IsLevelC(d3dId.DeviceId);
+                const BOOL isLevelC{ IsLevelC(d3dId.DeviceId) };
                 DbgLog(
                     (LOG_TRACE, 10, L"InitCUDA(): D3D Device with Id 0x%x is level C: %d", d3dId.DeviceId, isLevelC));
 
@@ -637,7 +643,7 @@ STDMETHODIMP CDecCuvid::InitD3D9(int best_device, DWORD requested_device)
     return S_OK;
 }
 
-STDMETHODIMP CDecCuvid::InitDecoder(AVCodecID codec, const CMediaType *pmt, const MediaSideDataFFMpeg *pSideData)
+STDMETHODIMP CDecCuvid::InitDecoder(AVCodecID codec, const CMediaType *pmt, [[maybe_unused]] const MediaSideDataFFMpeg *pSideData)
 {
     DbgLog((LOG_TRACE, 10, L"CDecCuvid::InitDecoder(): Initializing CUVID decoder"));
     HRESULT hr{ S_OK };
@@ -666,7 +672,7 @@ STDMETHODIMP CDecCuvid::InitDecoder(AVCodecID codec, const CMediaType *pmt, cons
     }
 
     cudaVideoCodec cudaCodec{};
-    bool codecMapped = false;
+    bool codecMapped{ false };
     for (int i{ 0 }; i < countof(cuda_codecs); ++i)
     {
         if (cuda_codecs[i].ffcodec == codec)
@@ -691,7 +697,7 @@ STDMETHODIMP CDecCuvid::InitDecoder(AVCodecID codec, const CMediaType *pmt, cons
 
     m_bVP9 = (cudaCodec == cudaVideoCodec_VP9);
     m_bUseTimestampQueue = (m_pCallback->GetDecodeFlags() & LAV_VIDEO_DEC_FLAG_ONLY_DTS) ||
-                           (cudaCodec == cudaVideoCodec_MPEG4 && pmt->formattype != FORMAT_MPEG2Video) ||
+                           ((cudaCodec == cudaVideoCodec_MPEG4) && (pmt->formattype != FORMAT_MPEG2Video)) ||
                            m_bVP9;
     m_bWaitForKeyframe = m_bUseTimestampQueue;
     m_bInterlaced = TRUE;
@@ -702,7 +708,7 @@ STDMETHODIMP CDecCuvid::InitDecoder(AVCodecID codec, const CMediaType *pmt, cons
 
     // Create the CUDA Video Parser
     CUVIDPARSERPARAMS oVideoParserParameters;
-    ZeroMemory(&oVideoParserParameters, sizeof(CUVIDPARSERPARAMS));
+    std::memset(&oVideoParserParameters, 0, sizeof(CUVIDPARSERPARAMS));
     oVideoParserParameters.CodecType = cudaCodec;
     oVideoParserParameters.ulMaxNumDecodeSurfaces = MAX_DECODE_FRAMES;
     oVideoParserParameters.ulMaxDisplayDelay = m_DisplayDelay;
@@ -719,10 +725,10 @@ STDMETHODIMP CDecCuvid::InitDecoder(AVCodecID codec, const CMediaType *pmt, cons
 
     // Handle AnnexB conversion for H.264 and HEVC
     if ((pmt->formattype == FORMAT_MPEG2Video) &&
-        (pmt->subtype == MEDIASUBTYPE_AVC1 || pmt->subtype == MEDIASUBTYPE_avc1 || pmt->subtype == MEDIASUBTYPE_CCV1 ||
-         pmt->subtype == MEDIASUBTYPE_HVC1))
+        ((pmt->subtype == MEDIASUBTYPE_AVC1) || (pmt->subtype == MEDIASUBTYPE_avc1) || (pmt->subtype == MEDIASUBTYPE_CCV1) ||
+         (pmt->subtype == MEDIASUBTYPE_HVC1)))
     {
-        MPEG2VIDEOINFO *mp2vi = reinterpret_cast<MPEG2VIDEOINFO *>(pmt->Format());
+        MPEG2VIDEOINFO * mp2vi{ reinterpret_cast<MPEG2VIDEOINFO *>(pmt->Format()) };
         m_AnnexBConverter = new CAnnexBConverter();
         m_AnnexBConverter->SetNALUSize(2);
 
@@ -735,8 +741,8 @@ STDMETHODIMP CDecCuvid::InitDecoder(AVCodecID codec, const CMediaType *pmt, cons
         }
         else if ((cudaCodec == cudaVideoCodec_HEVC) && (mp2vi->cbSequenceHeader >= 23))
         {
-            BYTE *bHEVCHeader = reinterpret_cast<BYTE *>(mp2vi->dwSequenceHeader);
-            int const nal_len_size = (bHEVCHeader[21U] & 3) + 1;
+            BYTE * bHEVCHeader{ reinterpret_cast<BYTE *>(mp2vi->dwSequenceHeader) };
+            const int nal_len_size{ (bHEVCHeader[21U] & 3) + 1 };
             if (static_cast<DWORD>(nal_len_size) != mp2vi->dwFlags)
             {
                 DbgLog((LOG_ERROR, 10, L"hvcC nal length size doesn't match media type"));
@@ -785,7 +791,7 @@ STDMETHODIMP CDecCuvid::InitDecoder(AVCodecID codec, const CMediaType *pmt, cons
         else if (cudaCodec == cudaVideoCodec_MPEG2)
         {
             DbgLog((LOG_TRACE, 10, L"-> Scanning extradata for MPEG2 sequence header"));
-            CMPEG2HeaderParser const mpeg2parser(m_VideoParserExInfo.raw_seqhdr_data,
+            const CMPEG2HeaderParser mpeg2parser(m_VideoParserExInfo.raw_seqhdr_data,
                                            m_VideoParserExInfo.format.seqhdr_data_length);
             if (mpeg2parser.hdr.valid)
             {
@@ -800,7 +806,7 @@ STDMETHODIMP CDecCuvid::InitDecoder(AVCodecID codec, const CMediaType *pmt, cons
         }
         else if (cudaCodec == cudaVideoCodec_VC1)
         {
-            CVC1HeaderParser const vc1Parser(m_VideoParserExInfo.raw_seqhdr_data,
+            const CVC1HeaderParser vc1Parser(m_VideoParserExInfo.raw_seqhdr_data,
                                        m_VideoParserExInfo.format.seqhdr_data_length);
             m_bInterlaced = vc1Parser.hdr.interlaced;
         }
@@ -824,7 +830,7 @@ STDMETHODIMP CDecCuvid::InitDecoder(AVCodecID codec, const CMediaType *pmt, cons
     }
 
     oVideoParserParameters.pExtVideoInfo = &m_VideoParserExInfo;
-    CUresult const oResult = cuda.cuvidCreateVideoParser(&m_hParser, &oVideoParserParameters);
+    const CUresult oResult{ cuda.cuvidCreateVideoParser(&m_hParser, &oVideoParserParameters) };
     if (oResult != CUDA_SUCCESS)
     {
         DbgLog((LOG_ERROR, 10, L"-> Creating parser for type %d failed with code %d", cudaCodec, oResult));
@@ -855,10 +861,10 @@ STDMETHODIMP CDecCuvid::CreateCUVIDDecoder(cudaVideoCodec codec, DWORD dwWidth, 
 {
     DbgLog((LOG_TRACE, 10, L"CDecCuvid::CreateCUVIDDecoder(): Creating CUVID decoder instance"));
     HRESULT hr{ S_OK };
-    BOOL bDXVAMode = (m_pD3DDevice9 != nullptr);
+    BOOL bDXVAMode{ (m_pD3DDevice9 != nullptr) };
 
     cuda.cuvidCtxLock(m_cudaCtxLock, 0);
-    CUVIDDECODECREATEINFO *dci = &m_VideoDecoderInfo;
+    CUVIDDECODECREATEINFO * dci{ &m_VideoDecoderInfo };
 
 retry:
     if (m_hDecoder)
@@ -866,7 +872,7 @@ retry:
         cuda.cuvidDestroyDecoder(m_hDecoder);
         m_hDecoder = nullptr;
     }
-    ZeroMemory(dci, sizeof(*dci));
+    std::memset(dci, 0, sizeof(*dci));
     dci->ulWidth = dwWidth;
     dci->ulHeight = dwHeight;
     dci->ulNumDecodeSurfaces = MAX_DECODE_FRAMES;
@@ -876,7 +882,7 @@ retry:
     dci->OutputFormat = nBitdepth > 8 ? cudaVideoSurfaceFormat_P016 : cudaVideoSurfaceFormat_NV12;
     dci->DeinterlaceMode = (bProgressiveSequence || (m_pSettings->GetDeinterlacingMode() == DeintMode_Disable))
                                ? cudaVideoDeinterlaceMode_Weave
-                               : (cudaVideoDeinterlaceMode)m_pSettings->GetHWAccelDeintMode();
+                               : static_cast<cudaVideoDeinterlaceMode>(m_pSettings->GetHWAccelDeintMode());
     dci->ulNumOutputSurfaces = 1;
 
     dci->ulTargetWidth = dwWidth;
@@ -891,7 +897,7 @@ retry:
     dci->vidLock = m_cudaCtxLock;
 
     // create the decoder
-    CUresult const oResult = cuda.cuvidCreateDecoder(&m_hDecoder, dci);
+    const CUresult oResult{ cuda.cuvidCreateDecoder(&m_hDecoder, dci) };
     if (oResult != CUDA_SUCCESS)
     {
         DbgLog((LOG_ERROR, 10, L"-> Creation of decoder for type %d failed with code %d", dci->CodecType, oResult));
@@ -911,7 +917,7 @@ retry:
 STDMETHODIMP CDecCuvid::DecodeSequenceData()
 {
     CUVIDSOURCEDATAPACKET pCuvidPacket;
-    ZeroMemory(&pCuvidPacket, sizeof(pCuvidPacket));
+    std::memset(&pCuvidPacket, 0, sizeof(pCuvidPacket));
 
     pCuvidPacket.payload = m_VideoParserExInfo.raw_seqhdr_data;
     pCuvidPacket.payload_size = m_VideoParserExInfo.format.seqhdr_data_length;
@@ -928,21 +934,20 @@ STDMETHODIMP CDecCuvid::DecodeSequenceData()
 
 CUVIDPARSERDISPINFO *CDecCuvid::GetNextFrame()
 {
-    int const next = (m_DisplayPos + 1) % m_DisplayDelay;
+    const int next{ (m_DisplayPos + 1) % m_DisplayDelay };
     return &m_DisplayQueue[next];
 }
 
 int CUDAAPI CDecCuvid::HandleVideoSequence(void *obj, CUVIDEOFORMAT *cuvidfmt)
 {
     DbgLog((LOG_TRACE, 10, L"CDecCuvid::HandleVideoSequence(): New Video Sequence"));
-    CDecCuvid *filter = static_cast<CDecCuvid *>(obj);
+    CDecCuvid * filter{ static_cast<CDecCuvid *>(obj) };
 
-    CUVIDDECODECREATEINFO *dci = &filter->m_VideoDecoderInfo;
+    CUVIDDECODECREATEINFO * dci{ &filter->m_VideoDecoderInfo };
 
     // Check if we should be deinterlacing
-    bool bShouldDeinterlace =
-        (!cuvidfmt->progressive_sequence && (filter->m_pSettings->GetDeinterlacingMode() != DeintMode_Disable) &&
-         (filter->m_pSettings->GetHWAccelDeintMode() != HWDeintMode_Weave));
+    bool bShouldDeinterlace{ (!cuvidfmt->progressive_sequence && (filter->m_pSettings->GetDeinterlacingMode() != DeintMode_Disable) &&
+         (filter->m_pSettings->GetHWAccelDeintMode() != HWDeintMode_Weave)) };
 
     // Re-initialize the decoder if needed
     if ((cuvidfmt->codec != dci->CodecType) || (cuvidfmt->coded_width != dci->ulWidth) ||
@@ -952,9 +957,8 @@ int CUDAAPI CDecCuvid::HandleVideoSequence(void *obj, CUVIDEOFORMAT *cuvidfmt)
         (filter->m_bForceSequenceUpdate))
     {
         filter->m_bForceSequenceUpdate = FALSE;
-        HRESULT const hr =
-            filter->CreateCUVIDDecoder(cuvidfmt->codec, cuvidfmt->coded_width, cuvidfmt->coded_height,
-                                       cuvidfmt->bit_depth_luma_minus8 + 8, cuvidfmt->progressive_sequence != 0);
+        const HRESULT hr{ filter->CreateCUVIDDecoder(cuvidfmt->codec, cuvidfmt->coded_width, cuvidfmt->coded_height,
+                                       cuvidfmt->bit_depth_luma_minus8 + 8, cuvidfmt->progressive_sequence != 0) };
         if (FAILED(hr)) {
             filter->m_bFormatIncompatible = TRUE;
         }
@@ -965,7 +969,7 @@ int CUDAAPI CDecCuvid::HandleVideoSequence(void *obj, CUVIDEOFORMAT *cuvidfmt)
         bShouldDeinterlace && (filter->m_pSettings->GetHWAccelDeintOutput() == DeintOutput_FramePerField);
     if ((filter->m_bInterlaced) && (cuvidfmt->frame_rate.numerator) && (cuvidfmt->frame_rate.denominator))
     {
-        double const dFrameTime = 10000000.0 / (static_cast<double>(cuvidfmt->frame_rate.numerator) / cuvidfmt->frame_rate.denominator);
+        const double dFrameTime{ 10000000.0 / (static_cast<double>(cuvidfmt->frame_rate.numerator) / cuvidfmt->frame_rate.denominator) };
         if ((filter->m_bDoubleRateDeint) && (static_cast<int>((dFrameTime / 10000.0)) == 41))
         {
             filter->m_bDoubleRateDeint = TRUE;
@@ -1005,7 +1009,7 @@ int CUDAAPI CDecCuvid::HandleVideoSequence(void *obj, CUVIDEOFORMAT *cuvidfmt)
 
 int CUDAAPI CDecCuvid::HandlePictureDecode(void *obj, CUVIDPICPARAMS *cuvidpic)
 {
-    CDecCuvid *filter = reinterpret_cast<CDecCuvid *>(obj);
+    CDecCuvid * filter{ reinterpret_cast<CDecCuvid *>(obj) };
 
     if (filter->m_bFlushing) { return FALSE; }
 
@@ -1017,7 +1021,7 @@ int CUDAAPI CDecCuvid::HandlePictureDecode(void *obj, CUVIDPICPARAMS *cuvidpic)
         {
             // Pop the timestamp of a shown frame that we are dropping. An invisible VP9
             // alt-ref was never queued, so popping here would steal the next picture's time.
-            bool const shown = (!filter->m_bVP9) || (cuvidpic->CodecSpecific.vp9.showFrame != 0);
+            const bool shown{ (!filter->m_bVP9) || (cuvidpic->CodecSpecific.vp9.showFrame != 0) };
             if (shown && (!filter->m_timestampQueue.empty()))
             {
                 filter->m_timestampQueue.pop();
@@ -1026,7 +1030,7 @@ int CUDAAPI CDecCuvid::HandlePictureDecode(void *obj, CUVIDPICPARAMS *cuvidpic)
         }
     }
 
-    int flush_pos = filter->m_DisplayPos;
+    int flush_pos{ filter->m_DisplayPos };
     for (;;)
     {
         bool frame_in_use{ false };
@@ -1058,7 +1062,7 @@ int CUDAAPI CDecCuvid::HandlePictureDecode(void *obj, CUVIDPICPARAMS *cuvidpic)
     bool decoded{ false };
     __try
     {
-        CUresult const cuStatus = filter->cuda.cuvidDecodePicture(filter->m_hDecoder, cuvidpic);
+        const CUresult cuStatus{ filter->cuda.cuvidDecodePicture(filter->m_hDecoder, cuvidpic) };
         decoded = (cuStatus == CUDA_SUCCESS);
 #ifdef DEBUG
         if (cuStatus != CUDA_SUCCESS)
@@ -1084,7 +1088,7 @@ int CUDAAPI CDecCuvid::HandlePictureDecode(void *obj, CUVIDPICPARAMS *cuvidpic)
 
 int CUDAAPI CDecCuvid::HandlePictureDisplay(void *obj, CUVIDPARSERDISPINFO *cuviddisp)
 {
-    CDecCuvid *filter = reinterpret_cast<CDecCuvid *>(obj);
+    CDecCuvid * filter{ reinterpret_cast<CDecCuvid *>(obj) };
 
     if (filter->m_bFlushing) { return FALSE; }
 
@@ -1123,7 +1127,7 @@ STDMETHODIMP CDecCuvid::Display(CUVIDPARSERDISPINFO *cuviddisp)
     }
     m_PictureReady[static_cast<std::size_t>(cuviddisp->picture_index)] = false;
 
-    BOOL bTreatAsProgressive = m_pSettings->GetDeinterlacingMode() == DeintMode_Disable;
+    BOOL bTreatAsProgressive{ m_pSettings->GetDeinterlacingMode() == DeintMode_Disable };
 
     if (bTreatAsProgressive)
     {
@@ -1149,12 +1153,12 @@ STDMETHODIMP CDecCuvid::Display(CUVIDPARSERDISPINFO *cuviddisp)
 
         cuviddisp->progressive_frame =
             (cuviddisp->progressive_frame &&
-             !(m_bInterlaced && m_pSettings->GetDeinterlacingMode() == DeintMode_Aggressive &&
-               m_VideoFormat.codec != cudaVideoCodec_VC1 && !m_nSoftTelecine) &&
+             !(m_bInterlaced && (m_pSettings->GetDeinterlacingMode() == DeintMode_Aggressive) &&
+               (m_VideoFormat.codec != cudaVideoCodec_VC1) && !m_nSoftTelecine) &&
              !(m_pSettings->GetDeinterlacingMode() == DeintMode_Force));
     }
 
-    LAVDeintFieldOrder fo = m_pSettings->GetDeintFieldOrder();
+    LAVDeintFieldOrder fo{ m_pSettings->GetDeintFieldOrder() };
     cuviddisp->top_field_first = (fo == DeintFieldOrder_Auto) ? (m_nSoftTelecine ? m_bTFF : cuviddisp->top_field_first)
                                                               : (fo == DeintFieldOrder_TopFieldFirst);
 
@@ -1182,7 +1186,7 @@ STDMETHODIMP CDecCuvid::Deliver(CUVIDPARSERDISPINFO *cuviddisp, int field)
     CUdeviceptr devPtr{ 0 };
     unsigned int pitch{ 0U };
     CUVIDPROCPARAMS vpp;
-    CUresult cuStatus = CUDA_SUCCESS;
+    CUresult cuStatus{ CUDA_SUCCESS };
 
     std::memset(&vpp, 0, sizeof(vpp));
     vpp.progressive_frame = !m_nSoftTelecine && cuviddisp->progressive_frame;
@@ -1198,7 +1202,7 @@ STDMETHODIMP CDecCuvid::Deliver(CUVIDPARSERDISPINFO *cuviddisp, int field)
         goto cuda_fail;
     }
 
-    int const size = pitch * m_VideoDecoderInfo.ulTargetHeight * 3 / 2;
+    const int size{ static_cast<int>(pitch * m_VideoDecoderInfo.ulTargetHeight * 3 / 2) };
     if (!m_pbRawNV12 || (size > m_cRawNV12))
     {
         if (m_pbRawNV12)
@@ -1237,7 +1241,7 @@ STDMETHODIMP CDecCuvid::Deliver(CUVIDPARSERDISPINFO *cuviddisp, int field)
 
     // Setup the LAVFrame
     LAVFrame *pFrame{ nullptr };
-    HRESULT const hrFrame = AllocateFrame(&pFrame);
+    const HRESULT hrFrame{ AllocateFrame(&pFrame) };
     if (FAILED(hrFrame))
     {
         return hrFrame;
@@ -1251,10 +1255,11 @@ STDMETHODIMP CDecCuvid::Deliver(CUVIDPARSERDISPINFO *cuviddisp, int field)
         }
     }
 
-    REFERENCE_TIME rtStart = cuviddisp->timestamp, rtStop = AV_NOPTS_VALUE;
+    REFERENCE_TIME rtStart{ cuviddisp->timestamp };
+    REFERENCE_TIME rtStop{ AV_NOPTS_VALUE };
     if (rtStart != AV_NOPTS_VALUE)
     {
-        CUVIDPARSERDISPINFO *next = GetNextFrame();
+        CUVIDPARSERDISPINFO * next{ GetNextFrame() };
         if ((next->picture_index != -1) && (next->timestamp != AV_NOPTS_VALUE))
         {
             m_rtPrevDiff = next->timestamp - cuviddisp->timestamp;
@@ -1262,7 +1267,7 @@ STDMETHODIMP CDecCuvid::Deliver(CUVIDPARSERDISPINFO *cuviddisp, int field)
 
         // The first and last pictures have no neighbour yet. Without a duration, both
         // fields of a deinterlaced frame are stamped with the same start time.
-        REFERENCE_TIME rtDiff = m_rtPrevDiff;
+        REFERENCE_TIME rtDiff{ m_rtPrevDiff };
         if (((rtDiff == AV_NOPTS_VALUE) || (rtDiff <= 0)) && (m_rtAvgTimePerFrame != AV_NOPTS_VALUE) &&
             (m_rtAvgTimePerFrame > 0))
         {
@@ -1271,7 +1276,7 @@ STDMETHODIMP CDecCuvid::Deliver(CUVIDPARSERDISPINFO *cuviddisp, int field)
 
         if ((rtDiff != AV_NOPTS_VALUE) && (rtDiff > 0))
         {
-            REFERENCE_TIME const rtHalfDiff = rtDiff >> 1;
+            const REFERENCE_TIME rtHalfDiff{ rtDiff >> 1 };
             if (field == 1) {
                 rtStart += rtHalfDiff;
             }
@@ -1298,8 +1303,8 @@ STDMETHODIMP CDecCuvid::Deliver(CUVIDPARSERDISPINFO *cuviddisp, int field)
     pFrame->rtStop = rtStop;
     pFrame->repeat = cuviddisp->repeat_first_field;
     {
-        AVRational const ar = {m_VideoFormat.display_aspect_ratio.x, m_VideoFormat.display_aspect_ratio.y};
-        AVRational const arDim = {pFrame->width, pFrame->height};
+        const AVRational ar{ m_VideoFormat.display_aspect_ratio.x, m_VideoFormat.display_aspect_ratio.y };
+        const AVRational arDim{ pFrame->width, pFrame->height };
         if (m_bARPresent || (av_cmp_q(ar, arDim) != 0))
         {
             pFrame->aspect_ratio = ar;
@@ -1316,7 +1321,7 @@ STDMETHODIMP CDecCuvid::Deliver(CUVIDPARSERDISPINFO *cuviddisp, int field)
                              : (m_PicParams[cuviddisp->picture_index].ref_pic_flag ? 'P' : 'B');
 
     // Assign the buffer to the LAV Frame bufers
-    int const Ysize = m_VideoDecoderInfo.ulTargetHeight * pitch;
+    const int Ysize{ static_cast<int>(m_VideoDecoderInfo.ulTargetHeight * pitch) };
     pFrame->data[0U] = m_pbRawNV12;
     pFrame->data[1U] = m_pbRawNV12 + Ysize;
     pFrame->stride[0U] = pFrame->stride[1U] = pitch;
@@ -1370,9 +1375,9 @@ STDMETHODIMP CDecCuvid::CheckHEVCSequence(const BYTE *buffer, int buflen, int *b
     {
         DbgLog((LOG_TRACE, 10, L"-> SPS found"));
         if ((hevcParser.sps.chroma > 1) || (hevcParser.sps.bitdepth > 12) ||
-            (!(hevcParser.sps.profile <= AV_PROFILE_HEVC_MAIN_10 ||
-              (hevcParser.sps.profile == AV_PROFILE_HEVC_REXT &&
-               hevcParser.sps.rext_profile == HEVC_REXT_PROFILE_MAIN_12))))
+            (!((hevcParser.sps.profile <= AV_PROFILE_HEVC_MAIN_10) ||
+              ((hevcParser.sps.profile == AV_PROFILE_HEVC_REXT) &&
+               (hevcParser.sps.rext_profile == HEVC_REXT_PROFILE_MAIN_12)))))
         {
             DbgLog((LOG_TRACE, 10, L"  -> SPS indicates video incompatible with CUVID, aborting (profile: %d)",
                     hevcParser.sps.profile));
@@ -1406,7 +1411,7 @@ STDMETHODIMP CDecCuvid::CheckHEVCSequence(const BYTE *buffer, int buflen, int *b
         return true;
     }
 
-    unsigned int const profile = header.BitRead(1) | (header.BitRead(1) << 1);
+    const unsigned int profile{ header.BitRead(1) | (header.BitRead(1) << 1) };
     if (profile == 3U)
     {
         if (header.RemainingBits() < 1U)
@@ -1432,12 +1437,12 @@ STDMETHODIMP CDecCuvid::CheckHEVCSequence(const BYTE *buffer, int buflen, int *b
 }
 
 STDMETHODIMP CDecCuvid::Decode(const BYTE *buffer, int buflen, REFERENCE_TIME rtStart, REFERENCE_TIME rtStop,
-                               BOOL bSyncPoint, BOOL bDiscontinuity, IMediaSample *pSample)
+                               BOOL bSyncPoint, BOOL bDiscontinuity, [[maybe_unused]] IMediaSample *pSample)
 {
     HRESULT hr{ S_OK };
 
     CUVIDSOURCEDATAPACKET pCuvidPacket;
-    ZeroMemory(&pCuvidPacket, sizeof(pCuvidPacket));
+    std::memset(&pCuvidPacket, 0, sizeof(pCuvidPacket));
 
     BYTE *pBuffer{ nullptr };
     if (m_AnnexBConverter)
@@ -1458,9 +1463,8 @@ STDMETHODIMP CDecCuvid::Decode(const BYTE *buffer, int buflen, REFERENCE_TIME rt
         if (m_VideoDecoderInfo.CodecType == cudaVideoCodec_MPEG2)
         {
             const std::uint8_t *eosmarker{ nullptr };
-            const std::uint8_t *end = buffer + buflen;
-            int status =
-                CheckForSequenceMarkers(AV_CODEC_ID_MPEG2VIDEO, buffer, buflen, &m_MpegParserState, &eosmarker);
+            const std::uint8_t * end{ buffer + buflen };
+            int status{ CheckForSequenceMarkers(AV_CODEC_ID_MPEG2VIDEO, buffer, buflen, &m_MpegParserState, &eosmarker) };
 
             // If we found a EOS marker, but its not at the end of the packet, then split the packet
             // to be able to individually decode the frame before the EOS, and then decode the remainder
@@ -1530,12 +1534,12 @@ STDMETHODIMP CDecCuvid::Decode(const BYTE *buffer, int buflen, REFERENCE_TIME rt
     if (m_bEndOfSequence)
     {
         EndOfStream();
-        LAVFrame *const pFlush = m_pCallback->GetFlushFrame();
+        LAVFrame *const pFlush{ m_pCallback->GetFlushFrame() };
         if (pFlush == nullptr)
         {
             return E_OUTOFMEMORY;
         }
-        HRESULT const hrFlush = m_pCallback->Deliver(pFlush);
+        const HRESULT hrFlush{ m_pCallback->Deliver(pFlush) };
         if (FAILED(hrFlush))
         {
             return hrFlush;
@@ -1622,7 +1626,7 @@ STDMETHODIMP_(REFERENCE_TIME) CDecCuvid::GetFrameDuration()
     return 0;
 }
 
-STDMETHODIMP_(BOOL) CDecCuvid::IsInterlaced(BOOL bAllowGuess)
+STDMETHODIMP_(BOOL) CDecCuvid::IsInterlaced([[maybe_unused]] BOOL bAllowGuess)
 {
     return (m_bInterlaced || (m_pSettings->GetDeinterlacingMode() == DeintMode_Force)) &&
            (m_VideoDecoderInfo.DeinterlaceMode == cudaVideoDeinterlaceMode_Weave);
@@ -1636,7 +1640,7 @@ STDMETHODIMP CDecCuvid::GetHWAccelActiveDevice(BSTR *pstrDeviceName)
         return E_UNEXPECTED;
     }
 
-    int const len = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, m_cudaDeviceName.data(), -1, nullptr, 0);
+    const int len{ MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, m_cudaDeviceName.data(), -1, nullptr, 0) };
     if (len == 0) { return E_FAIL; }
 
     *pstrDeviceName = SysAllocStringLen(nullptr, len);

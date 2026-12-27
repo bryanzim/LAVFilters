@@ -37,18 +37,18 @@
 
 #define MFX_IMPL_VIA_MASK 0x0F00
 
-typedef struct _MVCBuffer
+struct MVCBuffer
 {
-    mfxFrameSurface1 surface = {};
+    mfxFrameSurface1 surface{};
     bool queued{ false };
     mfxSyncPoint sync{ nullptr };
-} MVCBuffer;
+};
 
-typedef struct _MVCGOP
+struct MVCGOP
 {
     std::deque<mfxU64> timestamps;
     std::deque<MediaSideData3DOffset> offsets;
-} MVCGOP;
+};
 
 class CDecMSDKMVC : public CDecBase
 {
@@ -75,7 +75,7 @@ class CDecMSDKMVC : public CDecBase
         }
         return S_OK;
     }
-    STDMETHODIMP_(BOOL) IsInterlaced(BOOL bAllowGuess) { return FALSE; }
+    STDMETHODIMP_(BOOL) IsInterlaced([[maybe_unused]] BOOL bAllowGuess) { return FALSE; }
     STDMETHODIMP_(const WCHAR *) GetDecoderName()
     {
         return (m_mfxImpl != MFX_IMPL_SOFTWARE) ? L"msdk mvc hw" : L"msdk mvc";
@@ -111,14 +111,14 @@ class CDecMSDKMVC : public CDecBase
 
   private:
     mfxSession m_mfxSession{ nullptr };
-    mfxVersion m_mfxVersion = {};
+    mfxVersion m_mfxVersion{};
     mfxIMPL m_mfxImpl{ 0 };
 
     BOOL m_bDecodeReady{ FALSE };
-    mfxVideoParam m_mfxVideoParams = {0};
+    mfxVideoParam m_mfxVideoParams{};
 
-    mfxExtBuffer *m_mfxExtParam[1U] = {nullptr};
-    mfxExtMVCSeqDesc m_mfxExtMVCSeq = {};
+    mfxExtBuffer *m_mfxExtParam[1U]{ nullptr};
+    mfxExtMVCSeqDesc m_mfxExtMVCSeq{};
 
     CCritSec m_BufferCritSec;
     std::vector<MVCBuffer *> m_BufferQueue;
@@ -126,7 +126,7 @@ class CDecMSDKMVC : public CDecBase
     GrowableArray<BYTE> m_buff;
     int m_nMP4NALUSize{ 0 };
 
-    MVCBuffer *m_pOutputQueue[ASYNC_QUEUE_SIZE] = {nullptr};
+    MVCBuffer *m_pOutputQueue[ASYNC_QUEUE_SIZE]{ nullptr};
     int m_nOutputQueuePosition{ 0 };
 
     std::deque<MVCGOP> m_GOPs;

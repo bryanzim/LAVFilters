@@ -22,18 +22,18 @@
 #include <cstring>
 
 
-static const char *RAW_VIDEO = "rawvideo";
-static const char *RAW_VIDEO_DESC = "raw video files";
+static const char * RAW_VIDEO{ "rawvideo" };
+static const char * RAW_VIDEO_DESC{ "raw video files" };
 
-static const char *RAW_AUDIO = "rawaudio";
-static const char *RAW_AUDIO_DESC = "raw audio files";
+static const char * RAW_AUDIO{ "rawaudio" };
+static const char * RAW_AUDIO_DESC{ "raw audio files" };
 
 struct lavf_iformat_map
 {
     const char *orig_format{ nullptr };
     const char *new_format{ nullptr };
     const char *new_description{ nullptr };
-} lavf_input_formats[] = {
+} lavf_input_formats[]{ 
     // Shorten these formats
     {"matroska,webm", "matroska", nullptr},
     {"mov,mp4,m4a,3gp,3g2,mj2", "mp4", "MPEG-4/QuickTime format"},
@@ -89,8 +89,8 @@ struct lavf_iformat_map
 
 void lavf_get_iformat_infos(const AVInputFormat *pFormat, const char **pszName, const char **pszDescription)
 {
-    const char *name = pFormat->name;
-    const char *desc = pFormat->long_name;
+    const char * name{ pFormat->name };
+    const char * desc{ pFormat->long_name };
     for (int i{ 0 }; i < countof(lavf_input_formats); ++i)
     {
         if (std::strcmp(lavf_input_formats[i].orig_format, name) == 0)

@@ -23,7 +23,7 @@
 class Packet
 {
   public:
-    static const REFERENCE_TIME INVALID_TIME = _I64_MIN;
+    static const REFERENCE_TIME INVALID_TIME{ _I64_MIN };
 
     explicit Packet();
     ~Packet();
@@ -52,11 +52,11 @@ class Packet
     BOOL bSyncPoint{ FALSE };
     LONGLONG bPosition{ -1 };
 
-    REFERENCE_TIME rtStart = INVALID_TIME;
-    REFERENCE_TIME rtStop = INVALID_TIME;
+    REFERENCE_TIME rtStart{ INVALID_TIME };
+    REFERENCE_TIME rtStop{ INVALID_TIME };
 
-    REFERENCE_TIME rtPTS = INVALID_TIME;
-    REFERENCE_TIME rtDTS = INVALID_TIME;
+    REFERENCE_TIME rtPTS{ INVALID_TIME };
+    REFERENCE_TIME rtDTS{ INVALID_TIME };
 
     AM_MEDIA_TYPE *pmt{ nullptr };
 

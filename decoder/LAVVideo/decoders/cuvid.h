@@ -153,8 +153,8 @@ class CDecCuvid : public CDecBase
     BOOL m_bInterlaced{ FALSE };
     BOOL m_bDoubleRateDeint{ FALSE };
     BOOL m_bFlushing{ FALSE };
-    REFERENCE_TIME m_rtAvgTimePerFrame = AV_NOPTS_VALUE;
-    REFERENCE_TIME m_rtPrevDiff = AV_NOPTS_VALUE;
+    REFERENCE_TIME m_rtAvgTimePerFrame{ AV_NOPTS_VALUE };
+    REFERENCE_TIME m_rtPrevDiff{ AV_NOPTS_VALUE };
     BOOL m_bWaitForKeyframe{ FALSE };
     int m_iFullRange{ -1 };
 
@@ -177,5 +177,5 @@ class CDecCuvid : public CDecBase
     BOOL m_bARPresent{ TRUE };
     BOOL m_bEndOfSequence{ FALSE };
 
-    int m_DisplayDelay = DISPLAY_DELAY;
+    int m_DisplayDelay{ DISPLAY_DELAY };
 };

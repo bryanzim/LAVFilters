@@ -21,22 +21,21 @@
 
 #include "VC1HeaderParser.h"
 
-#include <cstddef>
-#include <cstdint>
-#include <cstring>
-
-
 #pragma warning(push)
 #pragma warning(disable : 4101)
 #pragma warning(disable : 5033)
 extern "C"
 {
 #define AVCODEC_X86_MATHOPS_H
-#include "libavcodec/get_bits.h"
-#include "libavcodec/unary.h"
+#include <libavcodec/get_bits.h>
+#include <libavcodec/unary.h>
     extern __declspec(dllimport) const AVRational ff_vc1_pixel_aspect[16U];
 };
 #pragma warning(pop)
+
+#include <cstddef>
+#include <cstdint>
+#include <cstring>
 
 /** Markers used in VC-1 AP frame data */
 //@{
@@ -92,7 +91,8 @@ static inline const std::uint8_t *find_next_marker(const std::uint8_t *src, cons
 
 static inline int vc1_unescape_buffer(const std::uint8_t *src, int size, std::uint8_t *dst)
 {
-    int dsize = 0, i;
+    int dsize{ 0 };
+    int i;
 
     if (size < 4)
     {
@@ -101,7 +101,7 @@ static inline int vc1_unescape_buffer(const std::uint8_t *src, int size, std::ui
         }
         return size;
     }
-    for (i = 0; i < size; i++, src++)
+    for (i = 0; i < size; ++i, ++src)
     {
         if ((src[0U] == 3) && (i >= 2) && !src[-1] && !src[-2] && (i < size - 1) && (src[1U] < 4))
         {
@@ -135,8 +135,8 @@ void CVC1HeaderParser::ParseVC1Header(const BYTE *pData, std::size_t length, AVC
             return;
         }
 
-        const std::uint8_t *start = pData;
-        const std::uint8_t *end = start + length;
+        const std::uint8_t * start{ pData };
+        const std::uint8_t * end{ start + length };
         const std::uint8_t *next{ nullptr };
 
         int size, buf2_size;
@@ -202,7 +202,7 @@ void CVC1HeaderParser::VC1ParseSequenceHeader(GetBitContext *gb)
 
         if (get_bits1(gb))
         { // Display Info
-            int w, h, ar = 0;
+            int w, h, ar{ 0 };
             w = get_bits(gb, 14) + 1;
             h = get_bits(gb, 14) + 1;
             if (get_bits1(gb)) {
@@ -255,8 +255,8 @@ void CVC1HeaderParser::VC1ParseSequenceHeader(GetBitContext *gb)
 
 AVPictureType CVC1HeaderParser::ParseVC1PictureType(const std::uint8_t *buf, int buflen)
 {
-    AVPictureType pictype = AV_PICTURE_TYPE_NONE;
-    const BYTE *framestart = buf;
+    AVPictureType pictype{ AV_PICTURE_TYPE_NONE };
+    const BYTE * framestart{ buf };
     if (IS_MARKER(AV_RB32(buf)))
     {
         framestart = nullptr;
@@ -278,13 +278,13 @@ AVPictureType CVC1HeaderParser::ParseVC1PictureType(const std::uint8_t *buf, int
         init_get_bits8(&gb, framestart, static_cast<int>((buflen - (framestart - buf))));
         if (hdr.profile == PROFILE_ADVANCED)
         {
-            int fcm = PROGRESSIVE;
+            int fcm{ PROGRESSIVE };
             if (hdr.interlaced) {
                 fcm = decode012(&gb);
             }
             if (fcm == ILACE_FIELD)
             {
-                int const fptype = get_bits(&gb, 3);
+                const int fptype{ static_cast<int>(get_bits(&gb, 3)) };
                 pictype = (fptype & 2) ? AV_PICTURE_TYPE_P : AV_PICTURE_TYPE_I;
                 if (fptype & 4) { // B-picture
                     pictype = (fptype & 2) ? AV_PICTURE_TYPE_BI : AV_PICTURE_TYPE_B;
@@ -313,7 +313,7 @@ AVPictureType CVC1HeaderParser::ParseVC1PictureType(const std::uint8_t *buf, int
             if (hdr.rangered) {
                 skip_bits1(&gb);
             }
-            int const pic = get_bits1(&gb);
+            const int pic{ static_cast<int>(get_bits1(&gb)) };
             if (hdr.bframes)
             {
                 if (!pic)

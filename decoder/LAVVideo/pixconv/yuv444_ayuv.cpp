@@ -38,12 +38,12 @@
 
 DECLARE_CONV_FUNC_IMPL(convert_yuv444_ayuv)
 {
-    const std::uint8_t *y = reinterpret_cast<const std::uint8_t *>(src[0U]);
-    const std::uint8_t *u = reinterpret_cast<const std::uint8_t *>(src[1U]);
-    const std::uint8_t *v = reinterpret_cast<const std::uint8_t *>(src[2U]);
+    const std::uint8_t * y{ reinterpret_cast<const std::uint8_t *>(src[0U]) };
+    const std::uint8_t * u{ reinterpret_cast<const std::uint8_t *>(src[1U]) };
+    const std::uint8_t * v{ reinterpret_cast<const std::uint8_t *>(src[2U]) };
 
-    const std::ptrdiff_t inStride = srcStride[0U];
-    const std::ptrdiff_t outStride = dstStride[0U];
+    const std::ptrdiff_t inStride{ srcStride[0U] };
+    const std::ptrdiff_t outStride{ dstStride[0U] };
 
     std::ptrdiff_t line, i;
 
@@ -55,7 +55,7 @@ DECLARE_CONV_FUNC_IMPL(convert_yuv444_ayuv)
 
     for (line = 0; line < height; ++line)
     {
-        __m128i *dst128 = reinterpret_cast<__m128i *>((dst[0U] + line * outStride));
+        __m128i * dst128{ reinterpret_cast<__m128i *>((dst[0U] + line * outStride)) };
 
         for (i = 0; i < width; i += 16)
         {
@@ -96,15 +96,15 @@ DECLARE_CONV_FUNC_IMPL(convert_yuv444_ayuv)
 
 DECLARE_CONV_FUNC_IMPL(convert_yuv444_ayuv_dither_le)
 {
-    const std::uint16_t *y = reinterpret_cast<const std::uint16_t *>(src[0U]);
-    const std::uint16_t *u = reinterpret_cast<const std::uint16_t *>(src[1U]);
-    const std::uint16_t *v = reinterpret_cast<const std::uint16_t *>(src[2U]);
+    const std::uint16_t * y{ reinterpret_cast<const std::uint16_t *>(src[0U]) };
+    const std::uint16_t * u{ reinterpret_cast<const std::uint16_t *>(src[1U]) };
+    const std::uint16_t * v{ reinterpret_cast<const std::uint16_t *>(src[2U]) };
 
-    const std::ptrdiff_t inStride = srcStride[0U] >> 1;
-    const std::ptrdiff_t outStride = dstStride[0U];
+    const std::ptrdiff_t inStride{ srcStride[0U] >> 1 };
+    const std::ptrdiff_t outStride{ dstStride[0U] };
 
-    LAVDitherMode ditherMode = m_pSettings->GetDitherMode();
-    const std::uint16_t *dithers = GetRandomDitherCoeffs(height, 3, 8, 0);
+    LAVDitherMode ditherMode{ m_pSettings->GetDitherMode() };
+    const std::uint16_t * dithers{ GetRandomDitherCoeffs(height, 3, 8, 0) };
     if (dithers == nullptr) {
         ditherMode = LAVDither_Ordered;
     }
@@ -132,7 +132,7 @@ DECLARE_CONV_FUNC_IMPL(convert_yuv444_ayuv_dither_le)
             xmm4 = xmm5 = xmm6;
         }
 
-        __m128i *dst128 = reinterpret_cast<__m128i *>((dst[0U] + line * outStride));
+        __m128i * dst128{ reinterpret_cast<__m128i *>((dst[0U] + line * outStride)) };
 
         for (i = 0; i < width; i += 8)
         {

@@ -26,17 +26,16 @@
 #include "moreuuids.h"
 #include "rand_sse.h"
 
+#ifdef _WIN32
+#include <MMReg.h>
+#endif
+
 #include <array>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
-
-
-#ifdef _WIN32
-#include <MMReg.h>
-#endif
 
 
 /*
@@ -86,7 +85,7 @@ struct LAV_INOUT_PIXFMT_MAP
 #define PIXOUT_RGB_16 LAVOutPixFmt_RGB48
 
 // clang-format off
-static LAV_INOUT_PIXFMT_MAP lav_pixfmt_map[] = {
+static LAV_INOUT_PIXFMT_MAP lav_pixfmt_map[]{ 
   // Default
   { LAVPixFmt_None, 8,      { PIXOUT_420_8, PIXOUT_420_10, PIXOUT_420_16, PIXOUT_422_16, PIXOUT_422_10, PIXOUT_422_8, PIXOUT_RGB_8, PIXOUT_RGB_16, PIXOUT_444_16, PIXOUT_444_10, PIXOUT_444_8 } },
 
@@ -133,7 +132,7 @@ static LAV_INOUT_PIXFMT_MAP lav_pixfmt_map[] = {
   { LAVPixFmt_D3D11, 16,    { PIXOUT_420_16, PIXOUT_420_10, PIXOUT_420_8, PIXOUT_422_16, PIXOUT_422_10, PIXOUT_422_8, PIXOUT_RGB_8, PIXOUT_RGB_16, PIXOUT_444_16, PIXOUT_444_10, PIXOUT_444_8 } },
 };
 
-LAVOutPixFmtDesc lav_pixfmt_desc[] = {
+LAVOutPixFmtDesc lav_pixfmt_desc[]{ 
   { MEDIASUBTYPE_YV12,  12, 1, 3, { 1, 2, 2 }, { 1, 2, 2 } },        // YV12
   { MEDIASUBTYPE_NV12,  12, 1, 2, { 1, 2 }, { 1, 1 } },              // NV12
   { MEDIASUBTYPE_YUY2,  16, 2, 0, { 1 }, { 1 } },                    // YUY2 (packed)
@@ -175,7 +174,7 @@ CLAVPixFmtConverter::CLAVPixFmtConverter()
 
     m_NumThreads = min(8, max(1, av_cpu_count() / 2));
 
-    ZeroMemory(&m_ColorProps, sizeof(m_ColorProps));
+    std::memset(&m_ColorProps, 0, sizeof(m_ColorProps));
 }
 
 CLAVPixFmtConverter::~CLAVPixFmtConverter()
@@ -198,7 +197,7 @@ LAVOutPixFmts CLAVPixFmtConverter::GetOutputBySubtype(const GUID *guid)
 
 int CLAVPixFmtConverter::GetFilteredFormatCount()
 {
-    LAV_INOUT_PIXFMT_MAP *pixFmtMap = lookupFormatMap(m_InputPixFmt, m_InBpp);
+    LAV_INOUT_PIXFMT_MAP * pixFmtMap{ lookupFormatMap(m_InputPixFmt, m_InBpp) };
     int count{ 0 };
     for (int i{ 0 }; i < LAVOutPixFmt_NB; ++i)
     {
@@ -216,7 +215,7 @@ int CLAVPixFmtConverter::GetFilteredFormatCount()
 
 LAVOutPixFmts CLAVPixFmtConverter::GetFilteredFormat(int index)
 {
-    LAV_INOUT_PIXFMT_MAP *pixFmtMap = lookupFormatMap(m_InputPixFmt, m_InBpp);
+    LAV_INOUT_PIXFMT_MAP * pixFmtMap{ lookupFormatMap(m_InputPixFmt, m_InBpp) };
     int actualIndex{ -1 };
     for (int i{ 0 }; i < LAVOutPixFmt_NB; ++i)
     {
@@ -250,9 +249,9 @@ void CLAVPixFmtConverter::GetMediaType(CMediaType *mt, int index, LONG biWidth, 
         index = 0;
     }
 
-    LAVOutPixFmts const pixFmt = GetFilteredFormat(index);
+    const LAVOutPixFmts pixFmt{ GetFilteredFormat(index) };
 
-    GUID const guid = lav_pixfmt_desc[pixFmt].subtype;
+    const GUID guid{ lav_pixfmt_desc[pixFmt].subtype };
 
     mt->SetType(&MEDIATYPE_Video);
     mt->SetSubtype(&guid);
@@ -262,7 +261,7 @@ void CLAVPixFmtConverter::GetMediaType(CMediaType *mt, int index, LONG biWidth, 
     {
         mt->SetFormatType(&FORMAT_VideoInfo);
 
-        VIDEOINFOHEADER *vih = reinterpret_cast<VIDEOINFOHEADER *>(mt->ReallocFormatBuffer(sizeof(VIDEOINFOHEADER)));
+        VIDEOINFOHEADER * vih{ reinterpret_cast<VIDEOINFOHEADER *>(mt->ReallocFormatBuffer(sizeof(VIDEOINFOHEADER))) };
         std::memset(vih, 0, sizeof(VIDEOINFOHEADER));
 
         vih->rcSource.right = vih->rcTarget.right = biWidth;
@@ -275,7 +274,7 @@ void CLAVPixFmtConverter::GetMediaType(CMediaType *mt, int index, LONG biWidth, 
     {
         mt->SetFormatType(&FORMAT_VideoInfo2);
 
-        VIDEOINFOHEADER2 *vih2 = reinterpret_cast<VIDEOINFOHEADER2 *>(mt->ReallocFormatBuffer(sizeof(VIDEOINFOHEADER2)));
+        VIDEOINFOHEADER2 * vih2{ reinterpret_cast<VIDEOINFOHEADER2 *>(mt->ReallocFormatBuffer(sizeof(VIDEOINFOHEADER2))) };
         std::memset(vih2, 0, sizeof(VIDEOINFOHEADER2));
 
         // Validate the Aspect Ratio - an AR of 0 crashes VMR-9
@@ -286,7 +285,8 @@ void CLAVPixFmtConverter::GetMediaType(CMediaType *mt, int index, LONG biWidth, 
         }
 
         // Always reduce the AR to the smalles fraction
-        int dwX = 0, dwY = 0;
+        int dwX{ 0 };
+        int dwY{ 0 };
         av_reduce(&dwX, &dwY, dwAspectX, dwAspectY, max(dwAspectX, dwAspectY));
 
         vih2->rcSource.right = vih2->rcTarget.right = biWidth;
@@ -362,23 +362,23 @@ void CLAVPixFmtConverter::SelectConvertFunction()
     m_bRGBConverter = FALSE;
     convert = nullptr;
 
-    int const cpu = av_get_cpu_flags();
+    const int cpu{ av_get_cpu_flags() };
     if ((m_OutputPixFmt == LAVOutPixFmt_v210) || (m_OutputPixFmt == LAVOutPixFmt_v410))
     {
         // We assume that every filter that understands v210 will also properly handle it
         m_RequiredAlignment = 0;
     }
     else if (((m_OutputPixFmt == LAVOutPixFmt_RGB32) &&
-              (m_InputPixFmt == LAVPixFmt_RGB32 || m_InputPixFmt == LAVPixFmt_ARGB32)) ||
-             (m_OutputPixFmt == LAVOutPixFmt_RGB24 && m_InputPixFmt == LAVPixFmt_RGB24) ||
-             (m_OutputPixFmt == LAVOutPixFmt_RGB48 && m_InputPixFmt == LAVPixFmt_RGB48) ||
-             (m_OutputPixFmt == LAVOutPixFmt_YUY2 && m_InputPixFmt == LAVPixFmt_YUY2) ||
-             (m_OutputPixFmt == LAVOutPixFmt_AYUV && m_InputPixFmt == LAVPixFmt_AYUV) ||
-             (m_OutputPixFmt == LAVOutPixFmt_Y410 && m_InputPixFmt == LAVPixFmt_Y410) ||
-             (m_OutputPixFmt == LAVOutPixFmt_Y416 && m_InputPixFmt == LAVPixFmt_Y416) ||
-             (m_OutputPixFmt == LAVOutPixFmt_NV12 && m_InputPixFmt == LAVPixFmt_NV12) ||
-             ((m_OutputPixFmt == LAVOutPixFmt_P010 || m_OutputPixFmt == LAVOutPixFmt_P016) &&
-              m_InputPixFmt == LAVPixFmt_P016))
+              ((m_InputPixFmt == LAVPixFmt_RGB32) || (m_InputPixFmt == LAVPixFmt_ARGB32))) ||
+             ((m_OutputPixFmt == LAVOutPixFmt_RGB24) && (m_InputPixFmt == LAVPixFmt_RGB24)) ||
+             ((m_OutputPixFmt == LAVOutPixFmt_RGB48) && (m_InputPixFmt == LAVPixFmt_RGB48)) ||
+             ((m_OutputPixFmt == LAVOutPixFmt_YUY2) && (m_InputPixFmt == LAVPixFmt_YUY2)) ||
+             ((m_OutputPixFmt == LAVOutPixFmt_AYUV) && (m_InputPixFmt == LAVPixFmt_AYUV)) ||
+             ((m_OutputPixFmt == LAVOutPixFmt_Y410) && (m_InputPixFmt == LAVPixFmt_Y410)) ||
+             ((m_OutputPixFmt == LAVOutPixFmt_Y416) && (m_InputPixFmt == LAVPixFmt_Y416)) ||
+             ((m_OutputPixFmt == LAVOutPixFmt_NV12) && (m_InputPixFmt == LAVPixFmt_NV12)) ||
+             (((m_OutputPixFmt == LAVOutPixFmt_P010) || (m_OutputPixFmt == LAVOutPixFmt_P016)) &&
+              (m_InputPixFmt == LAVPixFmt_P016)))
     {
         if (cpu & AV_CPU_FLAG_SSE2) {
             convert = &CLAVPixFmtConverter::plane_copy_sse2;
@@ -407,8 +407,8 @@ void CLAVPixFmtConverter::SelectConvertFunction()
         }
         else if ((((m_OutputPixFmt == LAVOutPixFmt_YV12) || (m_OutputPixFmt == LAVOutPixFmt_NV12)) &&
                   (m_InputPixFmt == LAVPixFmt_YUV420bX)) ||
-                 (m_OutputPixFmt == LAVOutPixFmt_YV16 && m_InputPixFmt == LAVPixFmt_YUV422bX) ||
-                 (m_OutputPixFmt == LAVOutPixFmt_YV24 && m_InputPixFmt == LAVPixFmt_YUV444bX))
+                 ((m_OutputPixFmt == LAVOutPixFmt_YV16) && (m_InputPixFmt == LAVPixFmt_YUV422bX)) ||
+                 ((m_OutputPixFmt == LAVOutPixFmt_YV24) && (m_InputPixFmt == LAVPixFmt_YUV444bX)))
         {
             if (m_OutputPixFmt == LAVOutPixFmt_NV12)
             {
@@ -422,8 +422,8 @@ void CLAVPixFmtConverter::SelectConvertFunction()
         }
         else if ((((m_OutputPixFmt == LAVOutPixFmt_P010) || (m_OutputPixFmt == LAVOutPixFmt_P016)) &&
                   (m_InputPixFmt == LAVPixFmt_YUV420bX)) ||
-                 ((m_OutputPixFmt == LAVOutPixFmt_P210 || m_OutputPixFmt == LAVOutPixFmt_P216) &&
-                  m_InputPixFmt == LAVPixFmt_YUV422bX))
+                 (((m_OutputPixFmt == LAVOutPixFmt_P210) || (m_OutputPixFmt == LAVOutPixFmt_P216)) &&
+                  (m_InputPixFmt == LAVPixFmt_YUV422bX)))
         {
             convert = &CLAVPixFmtConverter::convert_yuv420_px1x_le;
         }
@@ -443,10 +443,10 @@ void CLAVPixFmtConverter::SelectConvertFunction()
             m_RequiredAlignment = 32;
         }
         else if (((m_OutputPixFmt == LAVOutPixFmt_RGB32) || (m_OutputPixFmt == LAVOutPixFmt_RGB24)) &&
-                 (m_InputPixFmt == LAVPixFmt_YUV420 || m_InputPixFmt == LAVPixFmt_YUV420bX ||
-                  m_InputPixFmt == LAVPixFmt_YUV422 || m_InputPixFmt == LAVPixFmt_YUV422bX ||
-                  m_InputPixFmt == LAVPixFmt_YUV444 || m_InputPixFmt == LAVPixFmt_YUV444bX ||
-                  m_InputPixFmt == LAVPixFmt_NV12 || m_InputPixFmt == LAVPixFmt_P016))
+                 ((m_InputPixFmt == LAVPixFmt_YUV420) || (m_InputPixFmt == LAVPixFmt_YUV420bX) ||
+                  (m_InputPixFmt == LAVPixFmt_YUV422) || (m_InputPixFmt == LAVPixFmt_YUV422bX) ||
+                  (m_InputPixFmt == LAVPixFmt_YUV444) || (m_InputPixFmt == LAVPixFmt_YUV444bX) ||
+                  (m_InputPixFmt == LAVPixFmt_NV12) || (m_InputPixFmt == LAVPixFmt_P016)))
         {
             convert = &CLAVPixFmtConverter::convert_yuv_rgb;
             if (m_OutputPixFmt == LAVOutPixFmt_RGB32)
@@ -461,8 +461,8 @@ void CLAVPixFmtConverter::SelectConvertFunction()
             m_RequiredAlignment = 32;
         }
         else if (((m_OutputPixFmt == LAVOutPixFmt_YUY2) || (m_OutputPixFmt == LAVOutPixFmt_UYVY)) &&
-                 (m_InputPixFmt == LAVPixFmt_YUV420 || m_InputPixFmt == LAVPixFmt_NV12 ||
-                  m_InputPixFmt == LAVPixFmt_YUV420bX) &&
+                 ((m_InputPixFmt == LAVPixFmt_YUV420) || (m_InputPixFmt == LAVPixFmt_NV12) ||
+                  (m_InputPixFmt == LAVPixFmt_YUV420bX)) &&
                  (m_InBpp <= 14))
         {
             if (m_OutputPixFmt == LAVOutPixFmt_YUY2)
@@ -490,14 +490,14 @@ void CLAVPixFmtConverter::SelectConvertFunction()
             m_RequiredAlignment = 8; // Pixel alignment of 8 guarantees a byte alignment of 16
         }
         else if (((m_OutputPixFmt == LAVOutPixFmt_YV12) && (m_InputPixFmt == LAVPixFmt_YUV420)) ||
-                 (m_OutputPixFmt == LAVOutPixFmt_YV16 && m_InputPixFmt == LAVPixFmt_YUV422) ||
-                 (m_OutputPixFmt == LAVOutPixFmt_YV24 && m_InputPixFmt == LAVPixFmt_YUV444))
+                 ((m_OutputPixFmt == LAVOutPixFmt_YV16) && (m_InputPixFmt == LAVPixFmt_YUV422)) ||
+                 ((m_OutputPixFmt == LAVOutPixFmt_YV24) && (m_InputPixFmt == LAVPixFmt_YUV444)))
         {
             convert = &CLAVPixFmtConverter::convert_yuv_yv;
             m_RequiredAlignment = 0;
         }
         else if ((m_InputPixFmt == LAVPixFmt_RGB48) &&
-                 (m_OutputPixFmt == LAVOutPixFmt_RGB24 || m_OutputPixFmt == LAVOutPixFmt_RGB32))
+                 ((m_OutputPixFmt == LAVOutPixFmt_RGB24) || (m_OutputPixFmt == LAVOutPixFmt_RGB32)))
         {
             if (m_OutputPixFmt == LAVOutPixFmt_RGB32) {
                 convert = &CLAVPixFmtConverter::convert_rgb48_rgb<1>;
@@ -510,7 +510,7 @@ void CLAVPixFmtConverter::SelectConvertFunction()
             convert = &CLAVPixFmtConverter::convert_p010_nv12_sse2;
         }
         else if ((m_InputPixFmt == LAVPixFmt_Y216) &&
-                 (m_OutputPixFmt == LAVOutPixFmt_P210 || m_OutputPixFmt == LAVOutPixFmt_P216) &&
+                 ((m_OutputPixFmt == LAVOutPixFmt_P210) || (m_OutputPixFmt == LAVOutPixFmt_P216)) &&
                   (cpu & AV_CPU_FLAG_SSE4))
         {
             convert = &CLAVPixFmtConverter::convert_y210_p210_sse4;
@@ -535,10 +535,10 @@ void CLAVPixFmtConverter::SelectConvertFunctionDirect()
     convert_direct = nullptr;
     m_bDirectMode = FALSE;
 
-    int const cpu = av_get_cpu_flags();
+    const int cpu{ av_get_cpu_flags() };
     if (((m_InputPixFmt == LAVPixFmt_NV12) && (m_OutputPixFmt == LAVOutPixFmt_NV12)) ||
-        (m_InputPixFmt == LAVPixFmt_P016 &&
-         (m_OutputPixFmt == LAVOutPixFmt_P010 || m_OutputPixFmt == LAVOutPixFmt_P016)))
+        ((m_InputPixFmt == LAVPixFmt_P016) &&
+         ((m_OutputPixFmt == LAVOutPixFmt_P010) || (m_OutputPixFmt == LAVOutPixFmt_P016))))
     {
         if (cpu & AV_CPU_FLAG_SSE4) {
             convert_direct = &CLAVPixFmtConverter::plane_copy_direct_nv12_sse4;
@@ -549,9 +549,9 @@ void CLAVPixFmtConverter::SelectConvertFunctionDirect()
         }
     }
     else if (((m_InputPixFmt == LAVPixFmt_YUY2) && (m_OutputPixFmt == LAVOutPixFmt_YUY2)) ||
-        (m_InputPixFmt == LAVPixFmt_AYUV && m_OutputPixFmt == LAVOutPixFmt_AYUV) ||
-        (m_InputPixFmt == LAVPixFmt_Y410 && m_OutputPixFmt == LAVOutPixFmt_Y410) ||
-        (m_InputPixFmt == LAVPixFmt_Y416 && m_OutputPixFmt == LAVOutPixFmt_Y416))
+        ((m_InputPixFmt == LAVPixFmt_AYUV) && (m_OutputPixFmt == LAVOutPixFmt_AYUV)) ||
+        ((m_InputPixFmt == LAVPixFmt_Y410) && (m_OutputPixFmt == LAVOutPixFmt_Y410)) ||
+        ((m_InputPixFmt == LAVPixFmt_Y416) && (m_OutputPixFmt == LAVOutPixFmt_Y416)))
     {
         if (cpu & AV_CPU_FLAG_SSE4) {
             convert_direct = &CLAVPixFmtConverter::plane_copy_direct_sse4;
@@ -577,7 +577,7 @@ void CLAVPixFmtConverter::SelectConvertFunctionDirect()
             convert_direct = &CLAVPixFmtConverter::convert_nv12_yv12;
         }
     }
-    else if ((m_InputPixFmt == LAVPixFmt_Y216) && (m_OutputPixFmt == LAVOutPixFmt_P210 || m_OutputPixFmt == LAVOutPixFmt_P216))
+    else if ((m_InputPixFmt == LAVPixFmt_Y216) && ((m_OutputPixFmt == LAVOutPixFmt_P210) || (m_OutputPixFmt == LAVOutPixFmt_P216)))
     {
         if (cpu & AV_CPU_FLAG_SSE4) {
             convert_direct = &CLAVPixFmtConverter::convert_y210_p210_direct_sse4;
@@ -600,14 +600,15 @@ void CLAVPixFmtConverter::SelectConvertFunctionDirect()
 HRESULT CLAVPixFmtConverter::Convert(const BYTE *const src[4U], const std::ptrdiff_t srcStride[4U], std::uint8_t *dst, int width,
                                      int height, std::ptrdiff_t dstStride, int planeHeight)
 {
-    std::uint8_t *out = dst;
-    std::ptrdiff_t outStride = dstStride, i;
+    std::uint8_t * out{ dst };
+    std::ptrdiff_t outStride{ dstStride };
+    std::ptrdiff_t i;
     planeHeight = max(height, planeHeight);
     // Check if we have proper pixel alignment and the dst memory is actually aligned
-    if (m_RequiredAlignment && (FFALIGN(dstStride, m_RequiredAlignment) != dstStride || (reinterpret_cast<std::uintptr_t>(dst) % 16u)))
+    if (m_RequiredAlignment && ((FFALIGN(dstStride, m_RequiredAlignment) != dstStride) || (reinterpret_cast<std::uintptr_t>(dst) % 16u)))
     {
         outStride = FFALIGN(dstStride, m_RequiredAlignment);
-        std::size_t const requiredSize = (outStride * planeHeight * lav_pixfmt_desc[m_OutputPixFmt].bpp) >> 3;
+        const std::size_t requiredSize{ static_cast<std::size_t>((outStride * planeHeight * lav_pixfmt_desc[m_OutputPixFmt].bpp) >> 3) };
         if ((requiredSize > m_nAlignedBufferSize) || !m_pAlignedBuffer)
         {
             DbgLog((LOG_TRACE, 10,
@@ -624,9 +625,9 @@ HRESULT CLAVPixFmtConverter::Convert(const BYTE *const src[4U], const std::ptrdi
         out = m_pAlignedBuffer;
     }
 
-    std::uint8_t *dstArray[4U] = {nullptr};
+    std::uint8_t *dstArray[4U]{ nullptr};
     std::array<std::ptrdiff_t, 4U> dstStrideArray{0};
-    std::ptrdiff_t const byteStride = outStride * lav_pixfmt_desc[m_OutputPixFmt].codedbytes;
+    const std::ptrdiff_t byteStride{ outStride * lav_pixfmt_desc[m_OutputPixFmt].codedbytes };
 
     dstArray[0U] = out;
     dstStrideArray[0U] = byteStride;
@@ -638,8 +639,8 @@ HRESULT CLAVPixFmtConverter::Convert(const BYTE *const src[4U], const std::ptrdi
         dstStrideArray[i] = byteStride / lav_pixfmt_desc[m_OutputPixFmt].planeWidth[i];
     }
 
-    HRESULT const hr = (this->*convert)(src, srcStride, dstArray, dstStrideArray.data(), width, height, m_InputPixFmt, m_InBpp,
-                                  m_OutputPixFmt);
+    const HRESULT hr{ (this->*convert)(src, srcStride, dstArray, dstStrideArray.data(), width, height, m_InputPixFmt, m_InBpp,
+                                  m_OutputPixFmt) };
     if (out != dst)
     {
         ChangeStride(out, outStride, dst, dstStride, width, height, planeHeight, m_OutputPixFmt);
@@ -649,7 +650,7 @@ HRESULT CLAVPixFmtConverter::Convert(const BYTE *const src[4U], const std::ptrdi
 
 BOOL CLAVPixFmtConverter::IsDirectModeSupported(std::uintptr_t dst, std::ptrdiff_t stride)
 {
-    const int stride_align = (((m_OutputPixFmt == LAVOutPixFmt_YV12) || (m_OutputPixFmt == LAVOutPixFmt_YV16)) ? 32 : 16);
+    const int stride_align{ (((m_OutputPixFmt == LAVOutPixFmt_YV12) || (m_OutputPixFmt == LAVOutPixFmt_YV16)) ? 32 : 16) };
     if ((FFALIGN(stride, stride_align) != stride) || (dst % 16u)) {
         return false;
     }
@@ -666,9 +667,9 @@ HRESULT CLAVPixFmtConverter::ConvertDirect(LAVFrame *pFrame, std::uint8_t *dst, 
     LAVDirectBuffer buffer{};
     if (pFrame->direct_lock(pFrame, &buffer))
     {
-        std::uint8_t *dstArray[4U] = {nullptr};
+        std::uint8_t *dstArray[4U]{ nullptr};
         std::array<std::ptrdiff_t, 4U> dstStrideArray{0};
-        std::ptrdiff_t const byteStride = dstStride * lav_pixfmt_desc[m_OutputPixFmt].codedbytes;
+        const std::ptrdiff_t byteStride{ dstStride * lav_pixfmt_desc[m_OutputPixFmt].codedbytes };
 
         dstArray[0U] = dst;
         dstStrideArray[0U] = byteStride;
@@ -691,14 +692,14 @@ HRESULT CLAVPixFmtConverter::ConvertDirect(LAVFrame *pFrame, std::uint8_t *dst, 
 void CLAVPixFmtConverter::ChangeStride(const std::uint8_t *src, std::ptrdiff_t srcStride, std::uint8_t *dst, std::ptrdiff_t dstStride,
                                        int width, int height, int planeHeight, LAVOutPixFmts format)
 {
-    LAVOutPixFmtDesc const desc = lav_pixfmt_desc[format];
+    const LAVOutPixFmtDesc desc{ lav_pixfmt_desc[format] };
 
     int line{ 0 };
 
     // Copy first plane
-    const std::size_t widthBytes = width * desc.codedbytes;
-    const std::ptrdiff_t srcStrideBytes = srcStride * desc.codedbytes;
-    const std::ptrdiff_t dstStrideBytes = dstStride * desc.codedbytes;
+    const std::size_t widthBytes{ static_cast<std::size_t>(width) * desc.codedbytes };
+    const std::ptrdiff_t srcStrideBytes{ srcStride * desc.codedbytes };
+    const std::ptrdiff_t dstStrideBytes{ dstStride * desc.codedbytes };
     for (line = 0; line < height; ++line)
     {
         std::memcpy(dst, src, widthBytes);
@@ -709,11 +710,11 @@ void CLAVPixFmtConverter::ChangeStride(const std::uint8_t *src, std::ptrdiff_t s
 
     for (int plane{ 1 }; plane < desc.planes; ++plane)
     {
-        const std::size_t planeWidth = widthBytes / desc.planeWidth[plane];
-        const int activePlaneHeight = height / desc.planeHeight[plane];
-        const int totalPlaneHeight = planeHeight / desc.planeHeight[plane];
-        const std::ptrdiff_t srcPlaneStride = srcStrideBytes / desc.planeWidth[plane];
-        const std::ptrdiff_t dstPlaneStride = dstStrideBytes / desc.planeWidth[plane];
+        const std::size_t planeWidth{ widthBytes / desc.planeWidth[plane] };
+        const int activePlaneHeight{ height / desc.planeHeight[plane] };
+        const int totalPlaneHeight{ planeHeight / desc.planeHeight[plane] };
+        const std::ptrdiff_t srcPlaneStride{ srcStrideBytes / desc.planeWidth[plane] };
+        const std::ptrdiff_t dstPlaneStride{ dstStrideBytes / desc.planeWidth[plane] };
         for (line = 0; line < activePlaneHeight; ++line)
         {
             std::memcpy(dst, src, planeWidth);
@@ -730,7 +731,7 @@ const std::uint16_t *CLAVPixFmtConverter::GetRandomDitherCoeffs(int height, int 
         return nullptr;
     }
 
-    int const totalWidth = 8 * coeffs;
+    const int totalWidth{ 8 * coeffs };
     if (!m_pRandomDithers || (totalWidth > m_ditherWidth) || (height > m_ditherHeight) || (bits != m_ditherBits))
     {
         if (m_pRandomDithers) {
@@ -751,14 +752,14 @@ const std::uint16_t *CLAVPixFmtConverter::GetRandomDitherCoeffs(int height, int 
 #endif
 
         // Seed random number generator
-        std::time_t seed = std::time(nullptr);
+        std::time_t seed{ std::time(nullptr) };
         seed >>= 1;
         srand_sse(static_cast<unsigned int>(seed));
 
         bits = (1 << bits);
         for (int i{ 0 }; i < m_ditherHeight; ++i)
         {
-            std::uint16_t *ditherline = m_pRandomDithers + (m_ditherWidth * i);
+            std::uint16_t * ditherline{ m_pRandomDithers + (m_ditherWidth * i) };
             for (int j{ 0 }; j < m_ditherWidth; j += 4)
             {
                 std::array<int, 4U> rnds{};
@@ -771,7 +772,7 @@ const std::uint16_t *CLAVPixFmtConverter::GetRandomDitherCoeffs(int height, int 
         }
 #ifdef DEBUG
         QueryPerformanceCounter(&end);
-        double const diff = (end.QuadPart - start.QuadPart) * 1000.0 / frequency.QuadPart;
+        const double diff{ (end.QuadPart - start.QuadPart) * 1000.0 / frequency.QuadPart };
         DbgLog((LOG_TRACE, 10, L"Finished creating dither matrix (took %2.3fms)", diff));
 #endif
     }

@@ -21,21 +21,7 @@
 
 #include "parser.h"
 
-#include <array>
-#include <cstddef>
-#include <cstdint>
-#include <cstdlib>
-#include <cstring>
-#include <vector>
-
-
 #define __STDC_CONSTANT_MACROS
-
-// ff_dca_sampling_freqs is internal to avcodec and is not exported to LAVAudio.
-// This is the maximum-sample-rate table from the DTS-HD extension header.
-static constexpr std::array<unsigned, 16U> kDcaSamplingFreqs{
-    8000U, 16000U, 32000U, 64000U, 128000U, 22050U, 44100U, 88200U,
-    176400U, 352800U, 12000U, 24000U, 48000U, 96000U, 192000U, 384000U};
 
 // Exclude inline asm from being included
 #define AVCODEC_X86_MATHOPS_H
@@ -47,11 +33,27 @@ extern "C"
 #pragma warning(disable : 4244)
 #pragma warning(disable : 4305)
 #pragma warning(disable : 5033)
-#include "libavcodec/avcodec.h"
-#include "libavcodec/get_bits.h"
-#include "libavcodec/dca_sample_rate_tab.h"
+#include <libavcodec/avcodec.h>
+#include <libavcodec/dca_sample_rate_tab.h>
+#include <libavcodec/get_bits.h>
 #pragma warning(pop)
+}
 
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <cstdlib>
+#include <cstring>
+#include <vector>
+
+// ff_dca_sampling_freqs is internal to avcodec and is not exported to LAVAudio.
+// This is the maximum-sample-rate table from the DTS-HD extension header.
+static constexpr std::array<unsigned, 16U> kDcaSamplingFreqs{
+    8000U, 16000U, 32000U, 64000U, 128000U, 22050U, 44100U, 88200U,
+    176400U, 352800U, 12000U, 24000U, 48000U, 96000U, 192000U, 384000U};
+
+extern "C"
+{
     extern int avpriv_dca_convert_bitstream(const std::uint8_t *src, int src_size, std::uint8_t *dst, int max_size);
 };
 
@@ -87,7 +89,7 @@ int close_dts_parser(DTSParserContext **pContext)
 
 static int parse_dts_xch_header(DTSParserContext *pContext, DTSHeader *pHeader, const std::uint8_t *pBuffer, unsigned uSize)
 {
-    GetBitContext *gb = pContext->gb;
+    GetBitContext * gb{ pContext->gb };
     init_get_bits(gb, pBuffer, uSize << 3);
 
     get_bits(gb, 32);                            /* DCA_XCH_MARKER */
@@ -100,7 +102,7 @@ static int parse_dts_xch_header(DTSParserContext *pContext, DTSHeader *pHeader, 
 static int parse_dts_xch_hd_header(DTSParserContext *pContext, DTSHeader *pHeader, const std::uint8_t *pBuffer,
                                    unsigned uSize)
 {
-    GetBitContext *gb = pContext->gb;
+    GetBitContext * gb{ pContext->gb };
     init_get_bits(gb, pBuffer, uSize << 3);
 
     /* Huh? */
@@ -111,7 +113,7 @@ static int parse_dts_xch_hd_header(DTSParserContext *pContext, DTSHeader *pHeade
 
 static int parse_dts_xxch_header(DTSParserContext *pContext, DTSHeader *pHeader, const std::uint8_t *pBuffer, unsigned uSize)
 {
-    GetBitContext *gb = pContext->gb;
+    GetBitContext * gb{ pContext->gb };
     init_get_bits(gb, pBuffer, uSize << 3);
 
     get_bits(gb, 32);                            /* DCA_XXCH_MARKER */
@@ -125,7 +127,7 @@ static int parse_dts_xxch_header(DTSParserContext *pContext, DTSHeader *pHeader,
 static int parse_dts_xxch_hd_header(DTSParserContext *pContext, DTSHeader *pHeader, const std::uint8_t *pBuffer,
                                     unsigned uSize)
 {
-    GetBitContext *gb = pContext->gb;
+    GetBitContext * gb{ pContext->gb };
     init_get_bits(gb, pBuffer, uSize << 3);
 
     get_bits(gb, 32);                            /* DCA_XXCH_MARKER */
@@ -138,7 +140,7 @@ static int parse_dts_xxch_hd_header(DTSParserContext *pContext, DTSHeader *pHead
 
 static int parse_dts_hd_header(DTSParserContext *pContext, DTSHeader *pHeader, const std::uint8_t *pBuffer, unsigned uSize)
 {
-    GetBitContext *gb = pContext->gb;
+    GetBitContext * gb{ pContext->gb };
     init_get_bits(gb, pBuffer, uSize << 3);
 
     unsigned NumAudio{ 1U };
@@ -146,8 +148,8 @@ static int parse_dts_hd_header(DTSParserContext *pContext, DTSHeader *pHeader, c
 
     get_bits(gb, 32);                   /* DCA_HD_MARKER */
     get_bits(gb, 8);                    /* Unknown */
-    unsigned const SubIdx = get_bits(gb, 2);  /* Substream Index */
-    unsigned const blownUp = get_bits(gb, 1); /* Blown Up Header */
+    const unsigned SubIdx{ get_bits(gb, 2) };  /* Substream Index */
+    const unsigned blownUp{ get_bits(gb, 1) }; /* Blown Up Header */
     if (blownUp)
     {
         get_bits(gb, 12); /* Header Size */
@@ -158,13 +160,13 @@ static int parse_dts_hd_header(DTSParserContext *pContext, DTSHeader *pHeader, c
         get_bits(gb, 8);  /* Header Size */
         get_bits(gb, 16); /* HD Size */
     }
-    unsigned const staticFields = get_bits(gb, 1); /* Static fields present */
+    const unsigned staticFields{ get_bits(gb, 1) }; /* Static fields present */
     if (staticFields)
     {
         std::vector<std::uint32_t> ActiveExSSMasks;
 
         get_bits(gb, 2);                 /* Reference clock code */
-        unsigned const durationCode = get_bits(gb, 3); /* ExSS frame duration code */
+        const unsigned durationCode{ get_bits(gb, 3) }; /* ExSS frame duration code */
         // Coreless MA has no core block count. The duration code is the HDMI period.
         if ((pHeader->HasCore == 0U) && (durationCode < 6U))
         {
@@ -177,7 +179,7 @@ static int parse_dts_hd_header(DTSParserContext *pContext, DTSHeader *pHeader, c
         NumAssets = get_bits(gb, 3) + 1; /* Num assets */
         for (std::uint8_t Pos{ 0U }; Pos < NumAudio; ++Pos)
         {
-            std::uint32_t mask = get_bits(gb, SubIdx + 1); /* Active ExSS masks */
+            std::uint32_t mask{ get_bits(gb, SubIdx + 1) }; /* Active ExSS masks */
             ActiveExSSMasks.push_back(mask);
         }
         for (std::uint8_t Pos{ 0U }; Pos < NumAudio; ++Pos) {
@@ -190,9 +192,9 @@ static int parse_dts_hd_header(DTSParserContext *pContext, DTSHeader *pHeader, c
         if (get_bits(gb, 1))
         {                                    /* Mix Metadata Flag */
             get_bits(gb, 2);                 /* Mix Metadata Adjustment Level */
-            unsigned bits = get_bits(gb, 2); /* Bits4Mix Mask */
+            unsigned bits{ get_bits(gb, 2) }; /* Bits4Mix Mask */
             bits = 4 + bits * 4;
-            unsigned const num = get_bits(gb, 2) + 1; /* Num Configs */
+            const unsigned num{ get_bits(gb, 2) + 1 }; /* Num Configs */
             for (std::uint8_t Pos{ 0U }; Pos < num; ++Pos) {
                 get_bits(gb, bits); /* Mix Out Ch Mask */
             }
@@ -225,13 +227,13 @@ static int parse_dts_hd_header(DTSParserContext *pContext, DTSHeader *pHeader, c
             }
             if (get_bits(gb, 1))
             {                                          /* Info text present */
-                unsigned const bytes = get_bits(gb, 10) + 1; /* Info text size */
+                const unsigned bytes{ get_bits(gb, 10) + 1 }; /* Info text size */
                 for (unsigned infoPos{ 0U }; infoPos < bytes; ++infoPos) {
                     get_bits(gb, 8); /* Info Text */
                 }
             }
             get_bits(gb, 5);                                /* Bit Resolution */
-            unsigned const rateCode = get_bits(gb, 4);      /* Maximum Sample Rate */
+            const unsigned rateCode{ get_bits(gb, 4) };      /* Maximum Sample Rate */
             if ((pHeader->HasCore == 0U) && (pHeader->SampleRate == 0U) && (rateCode < 16U))
             {
                 pHeader->SampleRate = kDcaSamplingFreqs[rateCode];
@@ -239,7 +241,8 @@ static int parse_dts_hd_header(DTSParserContext *pContext, DTSHeader *pHeader, c
             pHeader->HDTotalChannels = get_bits(gb, 8) + 1; /* Total Number of Channels */
             if (get_bits(gb, 1))
             { /* 1 to 1 speaker map present */
-                unsigned SpeakerActivityMaskBits = 0, SpeakerRemapSetsCount;
+                unsigned SpeakerActivityMaskBits{ 0U };
+                unsigned SpeakerRemapSetsCount;
                 if (pHeader->HDTotalChannels > 2) {
                     get_bits(gb, 1); /* Embedded stereo flag */
                 }
@@ -258,7 +261,9 @@ static int parse_dts_hd_header(DTSParserContext *pContext, DTSHeader *pHeader, c
                 }
                                                            /* unfinished
                                                            for (uint8_t Pos{ 0U }; Pos < SpeakerRemapSetsCount; ++Pos)
-                                                           get_bits(gb, 5);                            /* NumDecCh4Remap
+                                                           {
+                                                               get_bits(gb, 5);                            /* NumDecCh4Remap
+                                                           }
                                                            */
             }
         }
@@ -272,19 +277,20 @@ int parse_dts_header(DTSParserContext *pContext, DTSHeader *pHeader, std::uint8_
     if (!pContext) { return -1; }
     if (!pHeader) { return -1; }
 
-    unsigned ExtDescriptor = 0, ExtCoding = 0;
+    unsigned ExtDescriptor{ 0U };
+    unsigned ExtCoding{ 0U };
 
-    std::uint8_t dts_buffer[32 + AV_INPUT_BUFFER_PADDING_SIZE] = {0};
-    int const ret = avpriv_dca_convert_bitstream(pBuffer, uSize, dts_buffer, 32);
+    std::uint8_t dts_buffer[32 + AV_INPUT_BUFFER_PADDING_SIZE]{ 0U };
+    const int ret{ avpriv_dca_convert_bitstream(pBuffer, uSize, dts_buffer, 32) };
 
-    bool const is16be = (AV_RB32(pBuffer) == DCA_MARKER_RAW_BE);
+    const bool is16be{ (AV_RB32(pBuffer) == DCA_MARKER_RAW_BE) };
 
     /* Parse Core Header */
     if (ret >= 0)
     {
         pHeader->HasCore = 1;
 
-        GetBitContext *gb = pContext->gb;
+        GetBitContext * gb{ pContext->gb };
         init_get_bits(gb, dts_buffer, 32 << 3);
 
         skip_bits_long(gb, 32);                         /* Sync code */
@@ -294,7 +300,7 @@ int parse_dts_header(DTSParserContext *pContext, DTSHeader *pHeader, std::uint8_
         pHeader->Blocks = get_bits(gb, 7) + 1;          /* Number of Blocks */
         pHeader->FrameSize = get_bits(gb, 14) + 1;      /* Primary (core) Frame Size */
         pHeader->ChannelLayout = get_bits(gb, 6);       /* Channel configuration */
-        unsigned const sample_index = get_bits(gb, 4);        /* Sample frequency index */
+        const unsigned sample_index{ get_bits(gb, 4) };        /* Sample frequency index */
         pHeader->SampleRate = ff_dca_sample_rates[sample_index];
         skip_bits(gb, 5);                /* Bitrate index */
         skip_bits1(gb);                  /* Down mix */
@@ -345,20 +351,20 @@ int parse_dts_header(DTSParserContext *pContext, DTSHeader *pHeader, std::uint8_
     if (pHD)
     {
         pHeader->IsHD = 1;
-        std::size_t const remaining = uSize - (pHD - pBuffer);
+        const std::size_t remaining{ static_cast<std::size_t>(uSize - (pHD - pBuffer)) };
         parse_dts_hd_header(pContext, pHeader, pHD, static_cast<unsigned>(remaining));
 
-        const std::uint8_t *pXChHD = find_marker32_position(pHD, remaining, DCA_XCH_MARKER);
+        const std::uint8_t * pXChHD{ find_marker32_position(pHD, remaining, DCA_XCH_MARKER) };
         if (pXChHD)
         {
-            std::size_t const xchRemaining = uSize - (pXChHD - pBuffer);
+            const std::size_t xchRemaining{ static_cast<std::size_t>(uSize - (pXChHD - pBuffer)) };
             parse_dts_xch_hd_header(pContext, pHeader, pXChHD, static_cast<unsigned>(xchRemaining));
         }
 
-        const std::uint8_t *pXXChHD = find_marker32_position(pHD, remaining, DCA_XXCH_MARKER);
+        const std::uint8_t * pXXChHD{ find_marker32_position(pHD, remaining, DCA_XXCH_MARKER) };
         if (pXXChHD)
         {
-            std::size_t const xxchRemaining = uSize - (pXXChHD - pBuffer);
+            const std::size_t xxchRemaining{ static_cast<std::size_t>(uSize - (pXXChHD - pBuffer)) };
             parse_dts_xxch_hd_header(pContext, pHeader, pXXChHD, static_cast<unsigned>(xxchRemaining));
         }
     }
@@ -366,22 +372,22 @@ int parse_dts_header(DTSParserContext *pContext, DTSHeader *pHeader, std::uint8_
     // Handle DTS extensions
     if (ExtCoding)
     {
-        std::size_t const coreSize = pHD ? (pHD - pBuffer) : uSize;
+        const std::size_t coreSize{ pHD ? static_cast<std::size_t>(pHD - pBuffer) : static_cast<std::size_t>(uSize) };
         if ((ExtDescriptor == 0) || (ExtDescriptor == 3))
         {
-            const std::uint8_t *pXCh = find_marker32_position(pBuffer, coreSize, DCA_XCH_MARKER);
+            const std::uint8_t * pXCh{ find_marker32_position(pBuffer, coreSize, DCA_XCH_MARKER) };
             if (pXCh)
             {
-                std::size_t const remaining = coreSize - (pXCh - pBuffer);
+                const std::size_t remaining{ static_cast<std::size_t>(coreSize - (pXCh - pBuffer)) };
                 parse_dts_xch_header(pContext, pHeader, pXCh, static_cast<unsigned>(remaining));
             }
         }
         if (ExtDescriptor == 6)
         {
-            const std::uint8_t *pXXCh = find_marker32_position(pBuffer, coreSize, DCA_XXCH_MARKER);
+            const std::uint8_t * pXXCh{ find_marker32_position(pBuffer, coreSize, DCA_XXCH_MARKER) };
             if (pXXCh)
             {
-                std::size_t const remaining = coreSize - (pXXCh - pBuffer);
+                const std::size_t remaining{ static_cast<std::size_t>(coreSize - (pXXCh - pBuffer)) };
                 parse_dts_xxch_header(pContext, pHeader, pXXCh, static_cast<unsigned>(remaining));
             }
         }

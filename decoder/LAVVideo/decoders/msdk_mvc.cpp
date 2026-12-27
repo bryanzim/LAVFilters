@@ -58,7 +58,7 @@ class CBitstreamBuffer
         ASSERT(m_nConsumed <= m_pStorage->GetCount());
         if (m_nConsumed < m_pStorage->GetCount())
         {
-            BYTE *p = m_pStorage->Ptr();
+            BYTE * p{ m_pStorage->Ptr() };
             std::memmove(p, p + m_nConsumed, m_pStorage->GetCount() - m_nConsumed);
             if (FAILED(m_pStorage->SetSize(static_cast<DWORD>(m_pStorage->GetCount() - m_nConsumed))))
             {
@@ -87,7 +87,7 @@ class CBitstreamBuffer
     [[nodiscard]] std::size_t GetBufferSize() { return m_pStorage->GetCount() - m_nConsumed; }
 
   private:
-    GrowableArray<BYTE> *m_pStorage = nullptr;
+    GrowableArray<BYTE> * m_pStorage{ nullptr };
     std::size_t m_nConsumed{ 0U };
 };
 
@@ -106,8 +106,8 @@ CDecMSDKMVC::~CDecMSDKMVC()
 
 STDMETHODIMP CDecMSDKMVC::Init()
 {
-    mfxIMPL impls[] = {MFX_IMPL_AUTO_ANY, MFX_IMPL_SOFTWARE};
-    mfxVersion version = {{8, 1}};
+    mfxIMPL impls[]{ MFX_IMPL_AUTO_ANY, MFX_IMPL_SOFTWARE};
+    mfxVersion version{ {8, 1} };
 
     // Check if HWAccel is allowed
     if (!m_pSettings->GetHWAccelCodec(HWCodec_H264MVC)) {
@@ -116,7 +116,7 @@ STDMETHODIMP CDecMSDKMVC::Init()
 
     for (int i{ 0 }; i < countof(impls); ++i)
     {
-        mfxStatus const sts = MFXInit(impls[i], &version, &m_mfxSession);
+        const mfxStatus sts{ MFXInit(impls[i], &version, &m_mfxSession) };
         if (sts != MFX_ERR_NONE)
         {
             DbgLog((LOG_TRACE, 10, L"CDevMSDKMVC::Init(): MSDK not available"));
@@ -156,7 +156,7 @@ void CDecMSDKMVC::DestroyDecoder(bool bFull)
     }
 
     {
-        CAutoLock const lock(&m_BufferCritSec);
+        const CAutoLock lock(&m_BufferCritSec);
         for (int i{ 0 }; i < ASYNC_QUEUE_SIZE; ++i)
         {
             if (m_pOutputQueue[i])
@@ -166,7 +166,7 @@ void CDecMSDKMVC::DestroyDecoder(bool bFull)
         }
         std::memset(m_pOutputQueue, 0, sizeof(m_pOutputQueue));
 
-        for (auto it = m_BufferQueue.begin(); it != m_BufferQueue.end(); ++it)
+        for (auto it{ m_BufferQueue.begin() }; it != m_BufferQueue.end(); ++it)
         {
             if (!(*it)->queued)
             {
@@ -194,7 +194,7 @@ void CDecMSDKMVC::DestroyDecoder(bool bFull)
     }
 }
 
-STDMETHODIMP CDecMSDKMVC::InitDecoder(AVCodecID codec, const CMediaType *pmt, const MediaSideDataFFMpeg *pSideData)
+STDMETHODIMP CDecMSDKMVC::InitDecoder(AVCodecID codec, const CMediaType *pmt, [[maybe_unused]] const MediaSideDataFFMpeg *pSideData)
 {
     if (codec != AV_CODEC_ID_H264_MVC) { return E_UNEXPECTED; }
 
@@ -217,7 +217,7 @@ STDMETHODIMP CDecMSDKMVC::InitDecoder(AVCodecID codec, const CMediaType *pmt, co
     m_mfxVideoParams.ExtParam = m_mfxExtParam;
     m_mfxVideoParams.NumExtParam = 1;
 
-    MPEG2VIDEOINFO *mp2vi = reinterpret_cast<MPEG2VIDEOINFO *>(pmt->Format());
+    MPEG2VIDEOINFO * mp2vi{ reinterpret_cast<MPEG2VIDEOINFO *>(pmt->Format()) };
 
     if (*pmt->Subtype() == MEDIASUBTYPE_MVC1)
     {
@@ -226,8 +226,8 @@ STDMETHODIMP CDecMSDKMVC::InitDecoder(AVCodecID codec, const CMediaType *pmt, co
         // Decode sequence header from the media type
         if (mp2vi->cbSequenceHeader)
         {
-            HRESULT const hr = Decode(reinterpret_cast<const BYTE *>(mp2vi->dwSequenceHeader), mp2vi->cbSequenceHeader, AV_NOPTS_VALUE,
-                                AV_NOPTS_VALUE, TRUE, TRUE, nullptr);
+            const HRESULT hr{ Decode(reinterpret_cast<const BYTE *>(mp2vi->dwSequenceHeader), mp2vi->cbSequenceHeader, AV_NOPTS_VALUE,
+                                AV_NOPTS_VALUE, TRUE, TRUE, nullptr) };
             if (FAILED(hr)) {
                 return hr;
             }
@@ -240,8 +240,8 @@ STDMETHODIMP CDecMSDKMVC::InitDecoder(AVCodecID codec, const CMediaType *pmt, co
         // Decode sequence header from the media type
         if (mp2vi->cbSequenceHeader)
         {
-            HRESULT const hr = Decode(reinterpret_cast<const BYTE *>(mp2vi->dwSequenceHeader), mp2vi->cbSequenceHeader, AV_NOPTS_VALUE,
-                                AV_NOPTS_VALUE, TRUE, TRUE, nullptr);
+            const HRESULT hr{ Decode(reinterpret_cast<const BYTE *>(mp2vi->dwSequenceHeader), mp2vi->cbSequenceHeader, AV_NOPTS_VALUE,
+                                AV_NOPTS_VALUE, TRUE, TRUE, nullptr) };
             if (FAILED(hr)) {
                 return hr;
             }
@@ -287,9 +287,9 @@ STDMETHODIMP CDecMSDKMVC::AllocateMVCExtBuffers()
 
 MVCBuffer *CDecMSDKMVC::GetBuffer()
 {
-    CAutoLock const lock(&m_BufferCritSec);
+    const CAutoLock lock(&m_BufferCritSec);
     MVCBuffer *pBuffer{ nullptr };
-    for (auto it = m_BufferQueue.begin(); it != m_BufferQueue.end(); ++it)
+    for (auto it{ m_BufferQueue.begin() }; it != m_BufferQueue.end(); ++it)
     {
         if ((!(*it)->surface.Data.Locked) && (!(*it)->queued))
         {
@@ -325,8 +325,8 @@ MVCBuffer *CDecMSDKMVC::GetBuffer()
 
 MVCBuffer *CDecMSDKMVC::FindBuffer(mfxFrameSurface1 *pSurface)
 {
-    CAutoLock const lock(&m_BufferCritSec);
-    for (auto it = m_BufferQueue.begin(); it != m_BufferQueue.end(); ++it)
+    const CAutoLock lock(&m_BufferCritSec);
+    for (auto it{ m_BufferQueue.begin() }; it != m_BufferQueue.end(); ++it)
     {
         if (&(*it)->surface == pSurface)
         {
@@ -343,8 +343,8 @@ void CDecMSDKMVC::ReleaseBuffer(mfxFrameSurface1 *pSurface)
         return;
     }
 
-    CAutoLock const lock(&m_BufferCritSec);
-    MVCBuffer *pBuffer = FindBuffer(pSurface);
+    const CAutoLock lock(&m_BufferCritSec);
+    MVCBuffer * pBuffer{ FindBuffer(pSurface) };
 
     if (pBuffer)
     {
@@ -356,16 +356,16 @@ void CDecMSDKMVC::ReleaseBuffer(mfxFrameSurface1 *pSurface)
 static std::array<const BYTE, 3U> s_AnnexBStartCode3{0x00, 0x00, 0x01};
 static std::array<const BYTE, 4U> s_AnnexBStartCode4{0x00, 0x00, 0x00, 0x01};
 
-STDMETHODIMP CDecMSDKMVC::Decode(const BYTE *buffer, int buflen, REFERENCE_TIME rtStart, REFERENCE_TIME rtStop,
-                                 BOOL bSyncPoint, BOOL bDiscontinuity, IMediaSample *pSample)
+STDMETHODIMP CDecMSDKMVC::Decode(const BYTE *buffer, int buflen, REFERENCE_TIME rtStart, [[maybe_unused]] REFERENCE_TIME rtStop,
+                                 [[maybe_unused]] BOOL bSyncPoint, [[maybe_unused]] BOOL bDiscontinuity, [[maybe_unused]] IMediaSample *pSample)
 {
     if (!m_mfxSession) { return E_UNEXPECTED; }
 
     HRESULT hr{ S_OK };
     CBitstreamBuffer bsBuffer(&m_buff);
-    mfxStatus sts = MFX_ERR_NONE;
-    mfxBitstream bs = {{{nullptr}}};
-    BOOL bFlush = (buffer == nullptr);
+    mfxStatus sts{ MFX_ERR_NONE };
+    mfxBitstream bs{ {{nullptr}} };
+    BOOL bFlush{ (buffer == nullptr) };
 
     if ((rtStart >= -TIMESTAMP_OFFSET) && (rtStart != AV_NOPTS_VALUE)) {
         bs.TimeStamp = rtStart + TIMESTAMP_OFFSET;
@@ -480,7 +480,7 @@ STDMETHODIMP CDecMSDKMVC::Decode(const BYTE *buffer, int buflen, REFERENCE_TIME 
     // Loop over the decoder to ensure all data is being consumed
     while (1)
     {
-        MVCBuffer *pInputBuffer = GetBuffer();
+        MVCBuffer * pInputBuffer{ GetBuffer() };
         if (pInputBuffer == nullptr) { return E_OUTOFMEMORY; }
 
         mfxFrameSurface1 *outsurf{ nullptr };
@@ -498,7 +498,7 @@ STDMETHODIMP CDecMSDKMVC::Decode(const BYTE *buffer, int buflen, REFERENCE_TIME 
 
         if (sync)
         {
-            MVCBuffer *pOutputBuffer = FindBuffer(outsurf);
+            MVCBuffer * pOutputBuffer{ FindBuffer(outsurf) };
             pOutputBuffer->queued = 1;
             pOutputBuffer->sync = sync;
             HandleOutput(pOutputBuffer);
@@ -575,13 +575,13 @@ HRESULT CDecMSDKMVC::ParseMVCNestedSEI(const BYTE *buffer, std::size_t size, mfx
     CByteParser seiParser(buffer, size);
 
     // Parse the MVC Scalable Nesting SEI first
-    int const op_flag = seiParser.BitRead(1);
+    const int op_flag{ static_cast<int>(seiParser.BitRead(1)) };
     if (!op_flag)
     {
-        int const all_views_in_au = seiParser.BitRead(1);
+        const int all_views_in_au{ static_cast<int>(seiParser.BitRead(1)) };
         if (!all_views_in_au)
         {
-            int const num_views_min1 = seiParser.UExpGolombRead();
+            const int num_views_min1{ static_cast<int>(seiParser.UExpGolombRead()) };
             for (int i{ 0 }; i <= num_views_min1; ++i)
             {
                 seiParser.BitRead(10); // sei_view_id[i]
@@ -590,7 +590,7 @@ HRESULT CDecMSDKMVC::ParseMVCNestedSEI(const BYTE *buffer, std::size_t size, mfx
     }
     else
     {
-        int const num_views_min1 = seiParser.UExpGolombRead();
+        const int num_views_min1{ static_cast<int>(seiParser.UExpGolombRead()) };
         for (int i{ 0 }; i <= num_views_min1; ++i)
         {
             seiParser.BitRead(10); // sei_op_view_id[i]
@@ -618,7 +618,7 @@ HRESULT CDecMSDKMVC::ParseUnregUserDataSEI(const BYTE *buffer, std::size_t size,
         return S_FALSE;
     }
 
-    std::uint32_t const type = AV_RB32(buffer + 16);
+    const std::uint32_t type{ AV_RB32(buffer + 16) };
 
     // Offset metadata
     if (type == 0x4F464D44)
@@ -637,8 +637,8 @@ HRESULT CDecMSDKMVC::ParseOffsetMetadata(const BYTE *buffer, std::size_t size, m
     CByteParser offset(buffer + 6, size - 6);
     offset.BitSkip(2); // Skip marker and re served
 
-    unsigned int const nOffsets = offset.BitRead(6);
-    unsigned int const nFrames = offset.BitRead(8);
+    const unsigned int nOffsets{ offset.BitRead(6) };
+    const unsigned int nFrames{ offset.BitRead(8) };
     DbgLog((LOG_CUSTOM2, 10,
             L"CDecMSDKMVC::ParseOffsetMetadata(): offset_metadata with %d offsets and %d frames for time %I64u",
             nOffsets, nFrames, timestamp));
@@ -666,12 +666,12 @@ HRESULT CDecMSDKMVC::ParseOffsetMetadata(const BYTE *buffer, std::size_t size, m
         {
             if (o == 0)
             {
-                MediaSideData3DOffset const off = {static_cast<int>(nOffsets)};
+                const MediaSideData3DOffset off{ static_cast<int>(nOffsets) };
                 GOP.offsets.push_back(off);
             }
 
-            int const direction_flag = offset.BitRead(1);
-            int value = offset.BitRead(7);
+            const int direction_flag{ static_cast<int>(offset.BitRead(1)) };
+            int value{ static_cast<int>(offset.BitRead(7)) };
 
             if (direction_flag) {
                 value = -value;
@@ -709,7 +709,7 @@ void CDecMSDKMVC::RememberTimestamp(mfxU64 timestamp)
 
 bool CDecMSDKMVC::TakeSubmittedTimestamp(mfxU64 timestamp)
 {
-    auto const found = std::find(m_SubmittedTimestamps.begin(), m_SubmittedTimestamps.end(), timestamp);
+    const auto found{ std::find(m_SubmittedTimestamps.begin(), m_SubmittedTimestamps.end(), timestamp) };
     if (found == m_SubmittedTimestamps.end())
     {
         return false;
@@ -725,7 +725,7 @@ BOOL CDecMSDKMVC::RemoveFrameFromGOP(MVCGOP *pGOP, mfxU64 timestamp)
         return FALSE;
     }
 
-    auto const e = std::find(pGOP->timestamps.begin(), pGOP->timestamps.end(), timestamp);
+    const auto e{ std::find(pGOP->timestamps.begin(), pGOP->timestamps.end(), timestamp) };
     if (e != pGOP->timestamps.end())
     {
         pGOP->timestamps.erase(e);
@@ -737,11 +737,11 @@ BOOL CDecMSDKMVC::RemoveFrameFromGOP(MVCGOP *pGOP, mfxU64 timestamp)
 
 void CDecMSDKMVC::GetOffsetSideData(LAVFrame *pFrame, mfxU64 timestamp)
 {
-    MediaSideData3DOffset offset = {255};
+    MediaSideData3DOffset offset{ 255 };
 
     // Go over all stored GOPs and find an entry for our timestamp
     // In general it should be found in the first GOP, unless we lost frames in between or something else went wrong.
-    for (auto it = m_GOPs.begin(); it != m_GOPs.end(); ++it)
+    for (auto it{ m_GOPs.begin() }; it != m_GOPs.end(); ++it)
     {
         if (RemoveFrameFromGOP(&(*it), timestamp))
         {
@@ -753,7 +753,7 @@ void CDecMSDKMVC::GetOffsetSideData(LAVFrame *pFrame, mfxU64 timestamp)
             {
 #ifdef DEBUG
                 // Check that all to-be-erased GOPs are empty
-                for (auto itd = m_GOPs.begin(); itd < it; ++itd)
+                for (auto itd{ m_GOPs.begin() }; itd < it; ++itd)
                 {
                     if (!itd->offsets.empty())
                     {
@@ -781,8 +781,8 @@ void CDecMSDKMVC::GetOffsetSideData(LAVFrame *pFrame, mfxU64 timestamp)
     // Only set the offset when data is present
     if (offset.offset_count > 0)
     {
-        MediaSideData3DOffset *FrameOffset = reinterpret_cast<MediaSideData3DOffset *>(AddLAVFrameSideData(
-            pFrame, IID_MediaSideData3DOffset, sizeof(MediaSideData3DOffset)));
+        MediaSideData3DOffset * FrameOffset{ reinterpret_cast<MediaSideData3DOffset *>(AddLAVFrameSideData(
+            pFrame, IID_MediaSideData3DOffset, sizeof(MediaSideData3DOffset))) };
         if (FrameOffset) {
             *FrameOffset = offset;
         }
@@ -791,7 +791,8 @@ void CDecMSDKMVC::GetOffsetSideData(LAVFrame *pFrame, mfxU64 timestamp)
 
 HRESULT CDecMSDKMVC::HandleOutput(MVCBuffer *pOutputBuffer)
 {
-    int nCur = m_nOutputQueuePosition, nNext = (m_nOutputQueuePosition + 1) % ASYNC_QUEUE_SIZE;
+    int nCur{ m_nOutputQueuePosition };
+    int nNext{ (m_nOutputQueuePosition + 1) % ASYNC_QUEUE_SIZE };
     if (m_pOutputQueue[nCur] && m_pOutputQueue[nNext])
     {
         DeliverOutput(m_pOutputQueue[nCur], m_pOutputQueue[nNext]);
@@ -816,7 +817,7 @@ HRESULT CDecMSDKMVC::HandleOutput(MVCBuffer *pOutputBuffer)
 
 HRESULT CDecMSDKMVC::DeliverOutput(MVCBuffer *pBaseView, MVCBuffer *pExtraView)
 {
-    mfxStatus sts = MFX_ERR_NONE;
+    mfxStatus sts{ MFX_ERR_NONE };
 
     ASSERT(((pBaseView->surface.Info.FrameId.ViewId == 0) && (pExtraView->surface.Info.FrameId.ViewId > 0)));
     ASSERT(pBaseView->surface.Data.FrameOrder == pExtraView->surface.Data.FrameOrder);
@@ -836,7 +837,7 @@ HRESULT CDecMSDKMVC::DeliverOutput(MVCBuffer *pBaseView, MVCBuffer *pExtraView)
     pExtraView->sync = nullptr;
 
     LAVFrame *pFrame{ nullptr };
-    HRESULT const hrFrame = AllocateFrame(&pFrame);
+    const HRESULT hrFrame{ AllocateFrame(&pFrame) };
     if (FAILED(hrFrame))
     {
         ReleaseBuffer(&pBaseView->surface);
@@ -863,9 +864,9 @@ HRESULT CDecMSDKMVC::DeliverOutput(MVCBuffer *pBaseView, MVCBuffer *pExtraView)
 
     // The SDK clears MFX_FRAMEDATA_ORIGINAL_TIMESTAMP when it replaces the time. A value we
     // submitted is still that picture's time, and discarding it makes the next frame run early.
-    mfxU64 const timestamp = pBaseView->surface.Data.TimeStamp;
-    bool const original = (pBaseView->surface.Data.DataFlag & MFX_FRAMEDATA_ORIGINAL_TIMESTAMP) != 0;
-    bool const submitted = TakeSubmittedTimestamp(timestamp);
+    const mfxU64 timestamp{ pBaseView->surface.Data.TimeStamp };
+    const bool original{ (pBaseView->surface.Data.DataFlag & MFX_FRAMEDATA_ORIGINAL_TIMESTAMP) != 0 };
+    const bool submitted{ TakeSubmittedTimestamp(timestamp) };
     if ((original || submitted) && (timestamp != static_cast<mfxU64>(MFX_TIMESTAMP_UNKNOWN)))
     {
         pFrame->rtStart = static_cast<REFERENCE_TIME>(timestamp) - TIMESTAMP_OFFSET;
@@ -875,8 +876,8 @@ HRESULT CDecMSDKMVC::DeliverOutput(MVCBuffer *pBaseView, MVCBuffer *pExtraView)
         pFrame->rtStart = AV_NOPTS_VALUE;
     }
 
-    std::int64_t const num = static_cast<std::int64_t>(pBaseView->surface.Info.AspectRatioW) * pFrame->width;
-    std::int64_t const den = static_cast<std::int64_t>(pBaseView->surface.Info.AspectRatioH) * pFrame->height;
+    const std::int64_t num{ static_cast<std::int64_t>(pBaseView->surface.Info.AspectRatioW) * pFrame->width };
+    const std::int64_t den{ static_cast<std::int64_t>(pBaseView->surface.Info.AspectRatioH) * pFrame->height };
     av_reduce(&pFrame->aspect_ratio.num, &pFrame->aspect_ratio.den, num, den, INT_MAX);
 
     pFrame->destruct = msdk_buffer_destruct;
@@ -889,11 +890,11 @@ HRESULT CDecMSDKMVC::DeliverOutput(MVCBuffer *pBaseView, MVCBuffer *pExtraView)
 
 void CDecMSDKMVC::msdk_buffer_destruct(LAVFrame *pFrame)
 {
-    CDecMSDKMVC *pDec = reinterpret_cast<CDecMSDKMVC *>(pFrame->priv_data);
-    CAutoLock const lock(&pDec->m_BufferCritSec);
+    CDecMSDKMVC * pDec{ reinterpret_cast<CDecMSDKMVC *>(pFrame->priv_data) };
+    const CAutoLock lock(&pDec->m_BufferCritSec);
 
-    MVCBuffer *pBaseBuffer = reinterpret_cast<MVCBuffer *>(pFrame->data[2U]);
-    MVCBuffer *pStoredBuffer = pDec->FindBuffer(&pBaseBuffer->surface);
+    MVCBuffer * pBaseBuffer{ reinterpret_cast<MVCBuffer *>(pFrame->data[2U]) };
+    MVCBuffer * pStoredBuffer{ pDec->FindBuffer(&pBaseBuffer->surface) };
     if (pStoredBuffer)
     {
         pDec->ReleaseBuffer(&pBaseBuffer->surface);
@@ -904,7 +905,7 @@ void CDecMSDKMVC::msdk_buffer_destruct(LAVFrame *pFrame)
         SAFE_DELETE(pBaseBuffer);
     }
 
-    MVCBuffer *pExtraBuffer = reinterpret_cast<MVCBuffer *>(pFrame->data[3U]);
+    MVCBuffer * pExtraBuffer{ reinterpret_cast<MVCBuffer *>(pFrame->data[3U]) };
     pStoredBuffer = pDec->FindBuffer(&pExtraBuffer->surface);
     if (pStoredBuffer)
     {
@@ -955,8 +956,8 @@ STDMETHODIMP CDecMSDKMVC::EndOfStream()
     // Process all remaining frames in the queue
     for (int i{ 0 }; i < ASYNC_QUEUE_SIZE; ++i)
     {
-        int nCur = (m_nOutputQueuePosition + i) % ASYNC_QUEUE_SIZE,
-            nNext = (m_nOutputQueuePosition + i + 1) % ASYNC_QUEUE_SIZE;
+        int nCur{ (m_nOutputQueuePosition + i) % ASYNC_QUEUE_SIZE };
+        int nNext{ (m_nOutputQueuePosition + i + 1) % ASYNC_QUEUE_SIZE };
         if (m_pOutputQueue[nCur] && m_pOutputQueue[nNext])
         {
             DeliverOutput(m_pOutputQueue[nCur], m_pOutputQueue[nNext]);

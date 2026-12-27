@@ -29,6 +29,12 @@
 #include "LAVFVideoHelper.h"
 #include "moreuuids.h"
 
+extern "C"
+{
+    enum AVCodecID ff_get_pcm_codec_id(int bps, int flt, int be, int sflags);
+#include <libavformat/isom.h>
+}
+
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
@@ -85,20 +91,19 @@ STDMETHODIMP CLAVFStreamInfo::CreateAudioMediaType(AVFormatContext *avctx, AVStr
     // use the variant bitrate for the stream if only one stream is available (applies to some radio streams)
     if ((avstream->codecpar->bit_rate == 0) && (avctx->nb_streams == 1))
     {
-        AVDictionaryEntry *dict = av_dict_get(avstream->metadata, "variant_bitrate", nullptr, 0);
+        AVDictionaryEntry * dict{ av_dict_get(avstream->metadata, "variant_bitrate", nullptr, 0) };
         if (dict && (dict->value)) {
             avstream->codecpar->bit_rate = std::atoi(dict->value);
         }
     }
 
-    CMediaType mtype =
-        g_AudioHelper.initAudioType(avstream->codecpar, avstream->codecpar->codec_tag, m_containerFormat);
+    CMediaType mtype{ g_AudioHelper.initAudioType(avstream->codecpar, avstream->codecpar->codec_tag, m_containerFormat) };
 
     // The Raw PCM type is used for PCM streams which do not already have their own Extensible header
     // If the codec_tag already equals extensible, it'll be used copied as-is and we assume a valid extensible header
     // exists in extradata
-    bool const bUseRawPCMType = ((mtype.subtype == MEDIASUBTYPE_PCM) || (mtype.subtype == MEDIASUBTYPE_IEEE_FLOAT)) &&
-                          (avstream->codecpar->codec_tag != WAVE_FORMAT_EXTENSIBLE || avstream->codecpar->extradata_size < 22);
+    const bool bUseRawPCMType{ ((mtype.subtype == MEDIASUBTYPE_PCM) || (mtype.subtype == MEDIASUBTYPE_IEEE_FLOAT)) &&
+                          ((avstream->codecpar->codec_tag != WAVE_FORMAT_EXTENSIBLE) || (avstream->codecpar->extradata_size < 22)) };
 
     if (mtype.formattype == FORMAT_WaveFormatEx)
     {
@@ -121,13 +126,13 @@ STDMETHODIMP CLAVFStreamInfo::CreateAudioMediaType(AVFormatContext *avctx, AVStr
         }
         else
         {
-            WAVEFORMATEX *wvfmt = g_AudioHelper.CreateWVFMTEX(avstream, &mtype.cbFormat);
+            WAVEFORMATEX * wvfmt{ g_AudioHelper.CreateWVFMTEX(avstream, &mtype.cbFormat) };
 
             if ((avstream->codecpar->codec_tag == WAVE_FORMAT_EXTENSIBLE) && (avstream->codecpar->extradata_size >= 22))
             {
                 // The WAVEFORMATEXTENSIBLE GUID is not recognized by the audio renderers
                 // Set the actual subtype as GUID
-                WAVEFORMATEXTENSIBLE *wvfmtex = reinterpret_cast<WAVEFORMATEXTENSIBLE *>(wvfmt);
+                WAVEFORMATEXTENSIBLE * wvfmtex{ reinterpret_cast<WAVEFORMATEXTENSIBLE *>(wvfmt) };
                 mtype.subtype = wvfmtex->SubFormat;
             }
             mtype.pbFormat = reinterpret_cast<BYTE *>(wvfmt);
@@ -166,7 +171,7 @@ STDMETHODIMP CLAVFStreamInfo::CreateAudioMediaType(AVFormatContext *avctx, AVStr
             {
                 wvfmt->wFormatTag = static_cast<WORD>(MEDIASUBTYPE_AAC_ADTS.Data1);
 
-                CMediaType adtsMtype = mtype;
+                CMediaType adtsMtype{ mtype };
                 adtsMtype.subtype = MEDIASUBTYPE_AAC_ADTS;
                 mtypes.push_back(adtsMtype);
 
@@ -202,7 +207,7 @@ STDMETHODIMP CLAVFStreamInfo::CreateAudioMediaType(AVFormatContext *avctx, AVStr
         // and put it into a VorbisFormat2
         if (((m_containerFormat == "matroska") || (m_containerFormat == "ogg")) && (avstream->codecpar->extradata_size > 0))
         {
-            BYTE *vorbis2 = reinterpret_cast<BYTE *>(g_AudioHelper.CreateVorbis2(avstream, &mtype.cbFormat));
+            BYTE * vorbis2{ reinterpret_cast<BYTE *>(g_AudioHelper.CreateVorbis2(avstream, &mtype.cbFormat)) };
             if (vorbis2)
             {
                 mtype.pbFormat = vorbis2;
@@ -241,8 +246,8 @@ static bool h264_is_annexb(std::string format, AVStream *avstream)
     if (avstream->codecpar->extradata[0U] == 1) { return false; }
     if (format == "avi")
     {
-        BYTE *src = avstream->codecpar->extradata;
-        unsigned const startcode = AV_RB32(src);
+        BYTE * src{ avstream->codecpar->extradata };
+        const unsigned startcode{ AV_RB32(src) };
         if ((startcode == 0x00000001) || ((startcode & 0xffffff00) == 0x00000100)) {
             return true;
         }
@@ -254,23 +259,26 @@ static bool h264_is_annexb(std::string format, AVStream *avstream)
     return true;
 }
 
-static bool hevc_is_annexb(std::string format, AVStream *avstream)
+static bool hevc_is_annexb([[maybe_unused]] std::string format, AVStream *avstream)
 {
     ASSERT(avstream->codecpar->codec_id == AV_CODEC_ID_HEVC);
     if (avstream->codecpar->extradata_size < 23) { return true; }
     if ((avstream->codecpar->extradata[0U]) || (avstream->codecpar->extradata[1U]) || (avstream->codecpar->extradata[2U] > 1)) { return false; }
     /*if (format == "avi") {
       BYTE *src = avstream->codec->extradata;
-      unsigned startcode = AV_RB32(src);
+      unsigned startcode{ AV_RB32(src) };
       if ((startcode == 0x00000001) || ((startcode & 0xffffff00) == 0x00000100))
-        return true;
+      {
+            return true;
+      }
     }*/
     return true;
 }
 
 static int get_vpcC_chroma(AVCodecParameters *codecpar)
 {
-    int chroma_w = 0, chroma_h = 0;
+    int chroma_w{ 0 };
+    int chroma_h{ 0 };
     if (av_pix_fmt_get_chroma_sub_sample(static_cast<AVPixelFormat>(codecpar->format), &chroma_w, &chroma_h) == 0)
     {
         if ((chroma_w == 1) && (chroma_h == 1))
@@ -291,7 +299,7 @@ static int get_vpcC_chroma(AVCodecParameters *codecpar)
 
 static int get_pixel_bitdepth(AVPixelFormat pix_fmt)
 {
-    const AVPixFmtDescriptor *desc = av_pix_fmt_desc_get(pix_fmt);
+    const AVPixFmtDescriptor * desc{ av_pix_fmt_desc_get(pix_fmt) };
     if (desc == nullptr)
     {
         DbgLog((LOG_TRACE, 10, "Unknown pixel format"));
@@ -302,7 +310,7 @@ static int get_pixel_bitdepth(AVPixelFormat pix_fmt)
 
 static bool is_monochrome(AVPixelFormat pix_fmt)
 {
-    const AVPixFmtDescriptor *desc = av_pix_fmt_desc_get(pix_fmt);
+    const AVPixFmtDescriptor * desc{ av_pix_fmt_desc_get(pix_fmt) };
     if (desc == nullptr)
     {
         DbgLog((LOG_TRACE, 10, "Unknown pixel format"));
@@ -313,7 +321,7 @@ static bool is_monochrome(AVPixelFormat pix_fmt)
 
 static int chroma_x(AVPixelFormat pix_fmt)
 {
-    const AVPixFmtDescriptor *desc = av_pix_fmt_desc_get(pix_fmt);
+    const AVPixFmtDescriptor * desc{ av_pix_fmt_desc_get(pix_fmt) };
     if (desc == nullptr)
     {
         DbgLog((LOG_TRACE, 10, "Unknown pixel format"));
@@ -324,7 +332,7 @@ static int chroma_x(AVPixelFormat pix_fmt)
 
 static int chroma_y(AVPixelFormat pix_fmt)
 {
-    const AVPixFmtDescriptor *desc = av_pix_fmt_desc_get(pix_fmt);
+    const AVPixFmtDescriptor * desc{ av_pix_fmt_desc_get(pix_fmt) };
     if (desc == nullptr)
     {
         DbgLog((LOG_TRACE, 10, "Unknown pixel format"));
@@ -348,8 +356,7 @@ STDMETHODIMP CLAVFStreamInfo::CreateVideoMediaType(AVFormatContext *avctx, AVStr
 
     if ((avstream->codecpar->width == 0) || (avstream->codecpar->height == 0)) { return E_FAIL; }
 
-    CMediaType mtype =
-        g_VideoHelper.initVideoType(avstream->codecpar->codec_id, avstream->codecpar->codec_tag, m_containerFormat);
+    CMediaType mtype{ g_VideoHelper.initVideoType(avstream->codecpar->codec_id, avstream->codecpar->codec_tag, m_containerFormat) };
 
     mtype.SetTemporalCompression(TRUE);
     mtype.SetVariableSize();
@@ -364,7 +371,7 @@ STDMETHODIMP CLAVFStreamInfo::CreateVideoMediaType(AVFormatContext *avctx, AVStr
     // Native MPEG4 in Matroska needs a special formattype
     if ((m_containerFormat == "matroska") && (avstream->codecpar->codec_id == AV_CODEC_ID_MPEG4))
     {
-        if (AVDictionaryEntry *mkvCodecId = av_dict_get(avstream->metadata, "mkv-codec-id", nullptr, 0))
+        if (AVDictionaryEntry *mkvCodecId{ av_dict_get(avstream->metadata, "mkv-codec-id", nullptr, 0) })
         {
             if (std::strcmp(mkvCodecId->value, "V_MS/VFW/FOURCC") != 0) {
                 mtype.formattype = FORMAT_MPEG2Video;
@@ -373,10 +380,10 @@ STDMETHODIMP CLAVFStreamInfo::CreateVideoMediaType(AVFormatContext *avctx, AVStr
     }
 
     // If we need aspect info, we switch to VIH2
-    AVRational const r = avstream->sample_aspect_ratio;
-    AVRational const rc = avstream->codecpar->sample_aspect_ratio;
-    if ((mtype.formattype == FORMAT_VideoInfo) && ((r.den > 0 && r.num > 0 && (r.den > 1 || r.num > 1)) ||
-                                                 (rc.den > 0 && rc.num > 0 && (rc.den > 1 || rc.num > 1))))
+    const AVRational r{ avstream->sample_aspect_ratio };
+    const AVRational rc{ avstream->codecpar->sample_aspect_ratio };
+    if ((mtype.formattype == FORMAT_VideoInfo) && (((r.den > 0) && (r.num > 0) && ((r.den > 1) || (r.num > 1))) ||
+                                                 ((rc.den > 0) && (rc.num > 0) && ((rc.den > 1) || (rc.num > 1)))))
     {
         mtype.formattype = FORMAT_VideoInfo2;
     }
@@ -398,7 +405,7 @@ STDMETHODIMP CLAVFStreamInfo::CreateVideoMediaType(AVFormatContext *avctx, AVStr
         if (mtype.subtype == MEDIASUBTYPE_WVC1)
         {
             // If we send the cyberlink subtype first, it'll work with it, and with ffdshow, dmo and mpc-hc internal
-            VIDEOINFOHEADER2 *vih2 = reinterpret_cast<VIDEOINFOHEADER2 *>(mtype.pbFormat);
+            VIDEOINFOHEADER2 * vih2{ reinterpret_cast<VIDEOINFOHEADER2 *>(mtype.pbFormat) };
             if (*(reinterpret_cast<BYTE *>(vih2) + sizeof(VIDEOINFOHEADER2)) == 0)
             {
                 mtype.subtype = MEDIASUBTYPE_WVC1_CYBERLINK;
@@ -413,17 +420,17 @@ STDMETHODIMP CLAVFStreamInfo::CreateVideoMediaType(AVFormatContext *avctx, AVStr
             mtypes.push_back(mtype);
 
             mtype.subtype = MEDIASUBTYPE_WVC1;
-            VIDEOINFOHEADER2 *vih2 = reinterpret_cast<VIDEOINFOHEADER2 *>(mtype.pbFormat);
+            VIDEOINFOHEADER2 * vih2{ reinterpret_cast<VIDEOINFOHEADER2 *>(mtype.pbFormat) };
             vih2->bmiHeader.biCompression = mtype.subtype.Data1;
         }
         else if (mtype.subtype == MEDIASUBTYPE_VP90)
         {
             // generate extradata for VP9 streams
             mtype.ReallocFormatBuffer(sizeof(VIDEOINFOHEADER2) + 16);
-            VIDEOINFOHEADER2 *vih2 = reinterpret_cast<VIDEOINFOHEADER2 *>(mtype.pbFormat);
+            VIDEOINFOHEADER2 * vih2{ reinterpret_cast<VIDEOINFOHEADER2 *>(mtype.pbFormat) };
             vih2->bmiHeader.biSize = sizeof(BITMAPINFOHEADER) + 16;
 
-            BYTE *extra = mtype.pbFormat + sizeof(VIDEOINFOHEADER2);
+            BYTE * extra{ mtype.pbFormat + sizeof(VIDEOINFOHEADER2) };
             AV_WB32(extra, MKBETAG('v', 'p', 'c', 'C'));
             AV_WB8(extra + 4, 1);  // version
             AV_WB24(extra + 5, 0); // flags
@@ -439,7 +446,7 @@ STDMETHODIMP CLAVFStreamInfo::CreateVideoMediaType(AVFormatContext *avctx, AVStr
         }
         else if (mtype.subtype == MEDIASUBTYPE_AV01)
         {
-            VIDEOINFOHEADER2 *vih2 = reinterpret_cast<VIDEOINFOHEADER2 *>(mtype.pbFormat);
+            VIDEOINFOHEADER2 * vih2{ reinterpret_cast<VIDEOINFOHEADER2 *>(mtype.pbFormat) };
 
             // check if extradata is missing, and we have some basic information to share
             if (((vih2->bmiHeader.biSize <= sizeof(BITMAPINFOHEADER) + 4) || ((mtype.pbFormat + sizeof(VIDEOINFOHEADER2))[0U] != 0x81)) && (avstream->codecpar->profile != AV_PROFILE_UNKNOWN))
@@ -449,12 +456,12 @@ STDMETHODIMP CLAVFStreamInfo::CreateVideoMediaType(AVFormatContext *avctx, AVStr
                 vih2 = reinterpret_cast<VIDEOINFOHEADER2 *>(mtype.pbFormat);
                 vih2->bmiHeader.biSize = sizeof(BITMAPINFOHEADER) + 4;
 
-                BYTE *extra = mtype.pbFormat + sizeof(VIDEOINFOHEADER2);
+                BYTE * extra{ mtype.pbFormat + sizeof(VIDEOINFOHEADER2) };
                 AV_WB8(extra, 0x81);  // version
                 AV_WB8(extra + 1, static_cast<std::uint8_t>((avstream->codecpar->profile == AV_PROFILE_UNKNOWN ? 0 : avstream->codecpar->profile) << 5 |
                                       (avstream->codecpar->level == AV_LEVEL_UNKNOWN ? 0 : avstream->codecpar->level)));
 
-                int const bpp = get_pixel_bitdepth(static_cast<AVPixelFormat>(avstream->codecpar->format));
+                const int bpp{ get_pixel_bitdepth(static_cast<AVPixelFormat>(avstream->codecpar->format)) };
                 AV_WB8(extra + 2, static_cast<std::uint8_t>((0 << 7) | // seq_tier
                                   ((bpp > 8) << 6) | // high_bitdepth
                                   ((bpp == 12) << 5) | // twelve bit
@@ -475,7 +482,7 @@ STDMETHODIMP CLAVFStreamInfo::CreateVideoMediaType(AVFormatContext *avctx, AVStr
     else if (mtype.formattype == FORMAT_MPEG2Video)
     {
         mtype.pbFormat = reinterpret_cast<BYTE *>(g_VideoHelper.CreateMPEG2VI(avstream, &mtype.cbFormat, m_containerFormat, FALSE));
-        MPEG2VIDEOINFO *mp2vi = reinterpret_cast<MPEG2VIDEOINFO *>(mtype.pbFormat);
+        MPEG2VIDEOINFO * mp2vi{ reinterpret_cast<MPEG2VIDEOINFO *>(mtype.pbFormat) };
         if (avstream->codecpar->codec_id == AV_CODEC_ID_H264)
         {
             if (h264_is_annexb(m_containerFormat, avstream))
@@ -500,7 +507,7 @@ STDMETHODIMP CLAVFStreamInfo::CreateVideoMediaType(AVFormatContext *avctx, AVStr
                 mtype.subtype = MEDIASUBTYPE_AVC1;
                 mtype.pbFormat =
                     reinterpret_cast<BYTE *>(g_VideoHelper.CreateMPEG2VI(avstream, &mtype.cbFormat, m_containerFormat, TRUE));
-                MPEG2VIDEOINFO *avc1vi = reinterpret_cast<MPEG2VIDEOINFO *>(mtype.pbFormat);
+                MPEG2VIDEOINFO * avc1vi{ reinterpret_cast<MPEG2VIDEOINFO *>(mtype.pbFormat) };
                 avc1vi->hdr.bmiHeader.biCompression = mtype.subtype.Data1;
             }
         }
@@ -525,15 +532,16 @@ STDMETHODIMP CLAVFStreamInfo::CreateVideoMediaType(AVFormatContext *avctx, AVStr
         {
             if (m_containerFormat == "mpegts")
             {
-                int nBaseStream = -1, nExtensionStream = -1;
+                int nBaseStream{ -1 };
+                int nExtensionStream{ -1 };
                 if (GetH264MVCStreamIndices(avctx, &nBaseStream, &nExtensionStream) && (nBaseStream == avstream->index))
                 {
-                    CMediaType mvcType = mtypes.front();
-                    AVStream *mvcStream = avctx->streams[nExtensionStream];
+                    CMediaType mvcType{ mtypes.front() };
+                    AVStream * mvcStream{ avctx->streams[nExtensionStream] };
 
-                    MPEG2VIDEOINFO *mp2vi = reinterpret_cast<MPEG2VIDEOINFO *>(mvcType.ReallocFormatBuffer(
+                    MPEG2VIDEOINFO * mp2vi{ reinterpret_cast<MPEG2VIDEOINFO *>(mvcType.ReallocFormatBuffer(
                         sizeof(MPEG2VIDEOINFO) + avstream->codecpar->extradata_size +
-                        mvcStream->codecpar->extradata_size));
+                        mvcStream->codecpar->extradata_size)) };
 
                     std::size_t ExtradataSize{ 0U };
 
@@ -570,7 +578,7 @@ STDMETHODIMP CLAVFStreamInfo::CreateVideoMediaType(AVFormatContext *avctx, AVStr
                         // extract profile info from the subset SPS
                         if (nalParser.GetType() == NALU_TYPE_SPS_SUB)
                         {
-                            const BYTE *pData = nalParser.GetDataBuffer();
+                            const BYTE * pData{ nalParser.GetDataBuffer() };
                             mp2vi->dwProfile = avstream->codecpar->profile = pData[1U];
                             mp2vi->dwLevel = avstream->codecpar->level = pData[3U];
                         }
@@ -612,12 +620,12 @@ STDMETHODIMP CLAVFStreamInfo::CreateVideoMediaType(AVFormatContext *avctx, AVStr
         }
         else
         {
-            CMediaType mvcType = mtype;
+            CMediaType mvcType{ mtype };
 
-            MPEG2VIDEOINFO *mp2vi = reinterpret_cast<MPEG2VIDEOINFO *>(mvcType.ReallocFormatBuffer(sizeof(MPEG2VIDEOINFO) +
-                                                                                  avstream->codecpar->extradata_size));
-            HRESULT const hr = g_VideoHelper.ProcessH264MVCExtradata(avstream->codecpar->extradata,
-                                                               avstream->codecpar->extradata_size, mp2vi);
+            MPEG2VIDEOINFO * mp2vi{ reinterpret_cast<MPEG2VIDEOINFO *>(mvcType.ReallocFormatBuffer(sizeof(MPEG2VIDEOINFO) +
+                                                                                  avstream->codecpar->extradata_size)) };
+            const HRESULT hr{ g_VideoHelper.ProcessH264MVCExtradata(avstream->codecpar->extradata,
+                                                               avstream->codecpar->extradata_size, mp2vi) };
             if (hr == S_OK)
             {
                 mvcType.cbFormat = SIZE_MPEG2VIDEOINFO(mp2vi);
@@ -672,7 +680,8 @@ STDMETHODIMP CLAVFStreamInfo::CreateVideoMediaType(AVFormatContext *avctx, AVStr
         }
         mtypes.push_back(mtype);
         mtype.subtype = MEDIASUBTYPE_LAV_RAWVIDEO;
-        std::size_t hdrsize = 0, extrasize = 0;
+        std::size_t hdrsize{ 0U };
+        std::size_t extrasize{ 0U };
         if (mtype.formattype == FORMAT_VideoInfo)
         {
             hdrsize = sizeof(VIDEOINFOHEADER);
@@ -702,7 +711,7 @@ STDMETHODIMP CLAVFStreamInfo::CreateVideoMediaType(AVFormatContext *avctx, AVStr
         BITMAPINFOHEADER *pBMI{ nullptr };
         videoFormatTypeHandler(mtype.pbFormat, &mtype.formattype, &pBMI, nullptr, nullptr, nullptr);
 
-        DWORD const fourCC = MKTAG('M', 'J', 'P', 'G');
+        const DWORD fourCC{ MKTAG('M', 'J', 'P', 'G') };
 
         // If the original fourcc is different to MJPG, add this one
         if (fourCC != pBMI->biCompression)
@@ -718,17 +727,14 @@ STDMETHODIMP CLAVFStreamInfo::CreateVideoMediaType(AVFormatContext *avctx, AVStr
     return S_OK;
 }
 
-enum AVCodecID ff_get_pcm_codec_id(int bps, int flt, int be, int sflags);
-#include "libavformat/isom.h"
-
 static std::string CreateVOBSubHeaderFromMP4(int vidW, int vidH, MOVStreamContext *context, const char *buffer,
                                              int buf_size)
 {
     std::ostringstream header;
     if (buffer && buf_size)
     {
-        int const w = context && context->width ? context->width : vidW;
-        int const h = context && context->height ? context->height : vidH;
+        const int w{ context && context->width ? context->width : vidW };
+        const int h{ context && context->height ? context->height : vidH };
 
         header << "# VobSub index file, v7 (do not modify this line!)\n";
         // ffmpeg might provide us with the size already
@@ -757,7 +763,7 @@ static std::string GetDefaultVOBSubHeader(int w, int h)
 
 // Map codec ids to media subtypes
 // clang-format off
-static FormatMapping subtitle_format_map[] = {
+static FormatMapping subtitle_format_map[]{ 
     { AV_CODEC_ID_TEXT,                 &MEDIASUBTYPE_UTF8 },
     { AV_CODEC_ID_SRT,                  &MEDIASUBTYPE_UTF8 },
     { AV_CODEC_ID_SUBRIP,               &MEDIASUBTYPE_UTF8 },
@@ -778,13 +784,13 @@ STDMETHODIMP CLAVFStreamInfo::CreateSubtitleMediaType(AVFormatContext *avctx, AV
     mtype.formattype = FORMAT_SubtitleInfo;
     mtype.subtype = MEDIASUBTYPE_NULL;
 
-    int extra = avstream->codecpar->extradata_size;
+    int extra{ avstream->codecpar->extradata_size };
 
     // parse flags from mov tx3g atom
     if ((avstream->codecpar->codec_id == AV_CODEC_ID_MOV_TEXT) &&
         (avstream->codecpar->codec_tag == MKTAG('t', 'x', '3', 'g')) && (extra >= 4))
     {
-        std::uint32_t const flags = AV_RB32(avstream->codecpar->extradata);
+        const std::uint32_t flags{ AV_RB32(avstream->codecpar->extradata) };
         if (flags & 0x80000000) {
             avstream->disposition |= AV_DISPOSITION_FORCED;
         }
@@ -797,12 +803,12 @@ STDMETHODIMP CLAVFStreamInfo::CreateSubtitleMediaType(AVFormatContext *avctx, AV
     }
 
     // create format info
-    SUBTITLEINFO *subInfo = reinterpret_cast<SUBTITLEINFO *>(mtype.AllocFormatBuffer(sizeof(SUBTITLEINFO) + extra));
+    SUBTITLEINFO * subInfo{ reinterpret_cast<SUBTITLEINFO *>(mtype.AllocFormatBuffer(sizeof(SUBTITLEINFO) + extra)) };
     std::memset(subInfo, 0, mtype.FormatLength());
 
-    if (AVDictionaryEntry *dictEntry = av_dict_get(avstream->metadata, "language", nullptr, 0))
+    if (AVDictionaryEntry *dictEntry{ av_dict_get(avstream->metadata, "language", nullptr, 0) })
     {
-        char *lang = dictEntry->value;
+        char * lang{ dictEntry->value };
         ::strncpy_s(subInfo->IsoLang.data(), 4, lang, _TRUNCATE);
     }
     else
@@ -810,10 +816,10 @@ STDMETHODIMP CLAVFStreamInfo::CreateSubtitleMediaType(AVFormatContext *avctx, AV
         ::strncpy_s(subInfo->IsoLang.data(), 4, "und", _TRUNCATE);
     }
 
-    if (AVDictionaryEntry *dictEntry = av_dict_get(avstream->metadata, "title", nullptr, 0))
+    if (AVDictionaryEntry *dictEntry{ av_dict_get(avstream->metadata, "title", nullptr, 0) })
     {
         // read metadata
-        char *title = dictEntry->value;
+        char * title{ dictEntry->value };
         // convert to wchar
         SafeMultiByteToWideChar(CP_UTF8, 0, title, -1, subInfo->TrackName.data(), 256);
     }
@@ -834,19 +840,19 @@ STDMETHODIMP CLAVFStreamInfo::CreateSubtitleMediaType(AVFormatContext *avctx, AV
     // Extradata
     if ((m_containerFormat == "mp4") && (avstream->codecpar->codec_id == AV_CODEC_ID_DVD_SUBTITLE))
     {
-        std::string const strVobSubHeader = CreateVOBSubHeaderFromMP4(
+        const std::string strVobSubHeader{ CreateVOBSubHeaderFromMP4(
             vidStream ? vidStream->codecpar->width : 720, vidStream ? vidStream->codecpar->height : 576,
-            reinterpret_cast<MOVStreamContext *>(avstream->priv_data), reinterpret_cast<char *>(avstream->codecpar->extradata), extra);
-        std::size_t const len = strVobSubHeader.length();
+            reinterpret_cast<MOVStreamContext *>(avstream->priv_data), reinterpret_cast<char *>(avstream->codecpar->extradata), extra) };
+        const std::size_t len{ strVobSubHeader.length() };
         mtype.ReallocFormatBuffer(static_cast<ULONG>((sizeof(SUBTITLEINFO) + len)));
         std::memcpy(mtype.pbFormat + sizeof(SUBTITLEINFO), strVobSubHeader.c_str(), len);
     }
     else if ((m_containerFormat == "mpeg") && (avstream->codecpar->codec_id == AV_CODEC_ID_DVD_SUBTITLE))
     {
         // And a VobSub type
-        std::string const strVobSubHeader = GetDefaultVOBSubHeader(vidStream ? vidStream->codecpar->width : 720,
-                                                             vidStream ? vidStream->codecpar->height : 576);
-        std::size_t const len = strVobSubHeader.length();
+        const std::string strVobSubHeader{ GetDefaultVOBSubHeader(vidStream ? vidStream->codecpar->width : 720,
+                                                             vidStream ? vidStream->codecpar->height : 576) };
+        const std::size_t len{ strVobSubHeader.length() };
         mtype.ReallocFormatBuffer(static_cast<ULONG>((sizeof(SUBTITLEINFO) + len)));
         std::memcpy(mtype.pbFormat + sizeof(SUBTITLEINFO), strVobSubHeader.c_str(), len);
         mtype.subtype = MEDIASUBTYPE_VOBSUB;
@@ -857,8 +863,8 @@ STDMETHODIMP CLAVFStreamInfo::CreateSubtitleMediaType(AVFormatContext *avctx, AV
         dvdmtype.majortype = MEDIATYPE_Video;
         dvdmtype.subtype = MEDIASUBTYPE_DVD_SUBPICTURE;
         dvdmtype.formattype = FORMAT_MPEG2_VIDEO;
-        MPEG2VIDEOINFO *mp2vi = reinterpret_cast<MPEG2VIDEOINFO *>(dvdmtype.AllocFormatBuffer(sizeof(MPEG2VIDEOINFO)));
-        ZeroMemory(mp2vi, sizeof(MPEG2VIDEOINFO));
+        MPEG2VIDEOINFO * mp2vi{ reinterpret_cast<MPEG2VIDEOINFO *>(dvdmtype.AllocFormatBuffer(sizeof(MPEG2VIDEOINFO))) };
+        std::memset(mp2vi, 0, sizeof(MPEG2VIDEOINFO));
         mp2vi->hdr.bmiHeader.biWidth = vidStream ? vidStream->codecpar->width : 720;
         mp2vi->hdr.bmiHeader.biHeight = vidStream ? vidStream->codecpar->height : 576;
         mtypes.push_back(dvdmtype);

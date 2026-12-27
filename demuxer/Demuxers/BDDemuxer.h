@@ -39,14 +39,19 @@ class CBDDemuxer
     STDMETHODIMP NonDelegatingQueryInterface(REFIID riid, void **ppv);
 
     // IDispatch
-    STDMETHODIMP GetTypeInfoCount(UINT *pctinfo) { return E_NOTIMPL; }
-    STDMETHODIMP GetTypeInfo(UINT itinfo, LCID lcid, ITypeInfo **pptinfo) { return E_NOTIMPL; }
-    STDMETHODIMP GetIDsOfNames(REFIID riid, OLECHAR **rgszNames, UINT cNames, LCID lcid, DISPID *rgdispid)
+    STDMETHODIMP GetTypeInfoCount([[maybe_unused]] UINT *pctinfo) { return E_NOTIMPL; }
+    STDMETHODIMP GetTypeInfo([[maybe_unused]] UINT itinfo, [[maybe_unused]] LCID lcid, [[maybe_unused]] ITypeInfo **pptinfo)
     {
         return E_NOTIMPL;
     }
-    STDMETHODIMP Invoke(DISPID dispidMember, REFIID riid, LCID lcid, WORD wFlags, DISPPARAMS *pdispparams,
-                        VARIANT *pvarResult, EXCEPINFO *pexcepinfo, UINT *puArgErr)
+    STDMETHODIMP GetIDsOfNames([[maybe_unused]] REFIID riid, [[maybe_unused]] OLECHAR **rgszNames, [[maybe_unused]] UINT cNames,
+                               [[maybe_unused]] LCID lcid, [[maybe_unused]] DISPID *rgdispid)
+    {
+        return E_NOTIMPL;
+    }
+    STDMETHODIMP Invoke([[maybe_unused]] DISPID dispidMember, [[maybe_unused]] REFIID riid, [[maybe_unused]] LCID lcid,
+                        [[maybe_unused]] WORD wFlags, [[maybe_unused]] DISPPARAMS *pdispparams, [[maybe_unused]] VARIANT *pvarResult,
+                        [[maybe_unused]] EXCEPINFO *pexcepinfo, [[maybe_unused]] UINT *puArgErr)
     {
         return E_NOTIMPL;
     }
@@ -102,17 +107,23 @@ class CBDDemuxer
     STDMETHODIMP_(DWORD) GetStreamFlags(DWORD dwStream)
     {
         if (m_lavfDemuxer) { return m_lavfDemuxer->GetStreamFlags(dwStream); }
-        return 0;
+        {
+            return 0;
+        }
     }
     STDMETHODIMP_(int) GetPixelFormat(DWORD dwStream)
     {
         if (m_lavfDemuxer) { return m_lavfDemuxer->GetPixelFormat(dwStream); }
-        return AV_PIX_FMT_NONE;
+        {
+            return AV_PIX_FMT_NONE;
+        }
     }
     STDMETHODIMP_(int) GetHasBFrames(DWORD dwStream)
     {
         if (m_lavfDemuxer) { return m_lavfDemuxer->GetHasBFrames(dwStream); }
-        return -1;
+        {
+            return -1;
+        }
     }
 
     [[nodiscard]] const stream *SelectVideoStream() { return m_lavfDemuxer->SelectVideoStream(); }
@@ -139,8 +150,8 @@ class CBDDemuxer
     STDMETHODIMP get_CurrentMarker(long *pCurrentMarker);
     STDMETHODIMP GetMarkerTime(long MarkerNum, double *pMarkerTime);
     STDMETHODIMP GetMarkerName(long MarkerNum, BSTR *pbstrMarkerName);
-    STDMETHODIMP put_PlaybackSpeed(double Speed) { return E_NOTIMPL; }
-    STDMETHODIMP get_PlaybackSpeed(double *pSpeed) { return E_NOTIMPL; }
+    STDMETHODIMP put_PlaybackSpeed([[maybe_unused]] double Speed) { return E_NOTIMPL; }
+    STDMETHODIMP get_PlaybackSpeed([[maybe_unused]] double *pSpeed) { return E_NOTIMPL; }
 
     void ProcessBluRayMetadata();
     STDMETHODIMP ProcessPacket(Packet *pPacket);

@@ -44,7 +44,7 @@ CLAVFVideoHelper g_VideoHelper;
 
 // Map codec ids to media subtypes
 // clang-format off
-static FormatMapping video_map[] = {
+static FormatMapping video_map[]{ 
   { AV_CODEC_ID_H263,       &MEDIASUBTYPE_H263,         0,                      nullptr },
   { AV_CODEC_ID_H263I,      &MEDIASUBTYPE_I263,         0,                      nullptr },
   { AV_CODEC_ID_H264,       &MEDIASUBTYPE_AVC1,         0,                      &FORMAT_MPEG2Video },
@@ -143,15 +143,15 @@ CMediaType CLAVFVideoHelper::initVideoType(AVCodecID codecId, unsigned int &code
 DWORD avc_quant(BYTE *src, BYTE *dst, int extralen)
 {
     DWORD cb{ 0U };
-    BYTE *src_end = reinterpret_cast<BYTE *>(src) + extralen;
-    BYTE *dst_end = reinterpret_cast<BYTE *>(dst) + extralen;
+    BYTE * src_end{ reinterpret_cast<BYTE *>(src) + extralen };
+    BYTE * dst_end{ reinterpret_cast<BYTE *>(dst) + extralen };
     src += 5;
     // Two runs, for sps and pps
     for (int i{ 0 }; i < 2; ++i)
     {
-        for (int n = *(src++) & 0x1f; n > 0; --n)
+        for (int n{ *(++src) & 0x1f }; n > 0; --n)
         {
-            unsigned const len = ((static_cast<unsigned>(src[0U]) << 8) | src[1U]) + 2;
+            const unsigned len{ ((static_cast<unsigned>(src[0U]) << 8) | src[1U]) + 2 };
             if ((src + len > src_end) || (dst + len > dst_end))
             {
                 ASSERT(0);
@@ -176,7 +176,7 @@ std::size_t avc_parse_annexb(BYTE *extra, int extrasize, BYTE *dst)
     {
         if ((Nalu.GetType() == NALU_TYPE_SPS) || (Nalu.GetType() == NALU_TYPE_PPS))
         {
-            std::size_t const len = Nalu.GetDataLength();
+            const std::size_t len{ Nalu.GetDataLength() };
             AV_WB16(dst + dstSize, static_cast<std::uint16_t>(len));
             dstSize += 2;
             std::memcpy(dst + dstSize, Nalu.GetDataBuffer(), Nalu.GetDataLength());
@@ -188,12 +188,13 @@ std::size_t avc_parse_annexb(BYTE *extra, int extrasize, BYTE *dst)
 
 VIDEOINFOHEADER *CLAVFVideoHelper::CreateVIH(const AVStream *avstream, ULONG *size, std::string container)
 {
-    VIDEOINFOHEADER *pvi =
-        reinterpret_cast<VIDEOINFOHEADER *>(CoTaskMemAlloc(ULONG(sizeof(VIDEOINFOHEADER) + avstream->codecpar->extradata_size)));
+    VIDEOINFOHEADER * pvi{ reinterpret_cast<VIDEOINFOHEADER *>(CoTaskMemAlloc(static_cast<ULONG>(sizeof(VIDEOINFOHEADER) + avstream->codecpar->extradata_size))) };
     if (!pvi) { return nullptr; }
     std::memset(pvi, 0, sizeof(VIDEOINFOHEADER));
 
-    REFERENCE_TIME r_avg = 0, avg_avg = 0, codec_avg = 0;
+    REFERENCE_TIME r_avg{ 0 };
+    REFERENCE_TIME avg_avg{ 0 };
+    REFERENCE_TIME codec_avg{ 0 };
     if ((avstream->r_frame_rate.den > 0) && (avstream->r_frame_rate.num > 0))
     {
         r_avg = av_rescale(DSHOW_TIME_BASE, avstream->r_frame_rate.den, avstream->r_frame_rate.num);
@@ -226,10 +227,10 @@ VIDEOINFOHEADER *CLAVFVideoHelper::CreateVIH(const AVStream *avstream, ULONG *si
     }
 
     if (((container == "matroska") || (container == "mp4")) && r_avg && codec_avg &&
-        (avstream->codecpar->codec_id == AV_CODEC_ID_H264 || avstream->codecpar->codec_id == AV_CODEC_ID_MPEG2VIDEO))
+        ((avstream->codecpar->codec_id == AV_CODEC_ID_H264) || (avstream->codecpar->codec_id == AV_CODEC_ID_MPEG2VIDEO)))
     {
-        float const factor = static_cast<float>(r_avg) / static_cast<float>(codec_avg);
-        if (((factor > 0.4) && (factor < 0.6)) || (factor > 1.9 && factor < 2.1))
+        const float factor{ static_cast<float>(r_avg) / static_cast<float>(codec_avg) };
+        if (((factor > 0.4) && (factor < 0.6)) || ((factor > 1.9) && (factor < 2.1)))
         {
             pvi->AvgTimePerFrame = codec_avg;
         }
@@ -237,7 +238,7 @@ VIDEOINFOHEADER *CLAVFVideoHelper::CreateVIH(const AVStream *avstream, ULONG *si
 
     pvi->dwBitErrorRate = 0;
     pvi->dwBitRate = static_cast<DWORD>(avstream->codecpar->bit_rate);
-    RECT const empty_tagrect = {0, 0, 0, 0};
+    const RECT empty_tagrect{ 0, 0, 0, 0 };
     pvi->rcSource = empty_tagrect; // Some codecs like wmv are setting that value to the video current value
     pvi->rcTarget = empty_tagrect;
     pvi->rcTarget.right = pvi->rcSource.right = avstream->codecpar->width;
@@ -245,7 +246,7 @@ VIDEOINFOHEADER *CLAVFVideoHelper::CreateVIH(const AVStream *avstream, ULONG *si
 
     std::memcpy(reinterpret_cast<BYTE *>(&pvi->bmiHeader) + sizeof(BITMAPINFOHEADER), avstream->codecpar->extradata,
            avstream->codecpar->extradata_size);
-    pvi->bmiHeader.biSize = ULONG(sizeof(BITMAPINFOHEADER) + avstream->codecpar->extradata_size);
+    pvi->bmiHeader.biSize = static_cast<ULONG>(sizeof(BITMAPINFOHEADER) + avstream->codecpar->extradata_size);
 
     pvi->bmiHeader.biWidth = avstream->codecpar->width;
     pvi->bmiHeader.biHeight = avstream->codecpar->height;
@@ -254,7 +255,7 @@ VIDEOINFOHEADER *CLAVFVideoHelper::CreateVIH(const AVStream *avstream, ULONG *si
     if (((pvi->bmiHeader.biBitCount == 0) || (avstream->codecpar->codec_id == AV_CODEC_ID_RAWVIDEO)) &&
         (avstream->codecpar->format != AV_PIX_FMT_NONE))
     {
-        const AVPixFmtDescriptor *pixdecs = av_pix_fmt_desc_get(static_cast<AVPixelFormat>(avstream->codecpar->format));
+        const AVPixFmtDescriptor * pixdecs{ av_pix_fmt_desc_get(static_cast<AVPixelFormat>(avstream->codecpar->format)) };
         if (pixdecs) {
             pvi->bmiHeader.biBitCount = static_cast<WORD>(av_get_bits_per_pixel(pixdecs));
         }
@@ -287,7 +288,7 @@ VIDEOINFOHEADER2 *CLAVFVideoHelper::CreateVIH2(const AVStream *avstream, ULONG *
         int i{ 0 };
         for (i = 0; i < (avstream->codecpar->extradata_size - 4); ++i)
         {
-            std::uint32_t const code = AV_RB32(avstream->codecpar->extradata + i);
+            const std::uint32_t code{ AV_RB32(avstream->codecpar->extradata + i) };
             if (IS_VC1_MARKER(code)) {
                 break;
             }
@@ -304,7 +305,7 @@ VIDEOINFOHEADER2 *CLAVFVideoHelper::CreateVIH2(const AVStream *avstream, ULONG *
     }
 
     // Create a VIH that we'll convert
-    VIDEOINFOHEADER *vih = CreateVIH(avstream, size, container);
+    VIDEOINFOHEADER * vih{ CreateVIH(avstream, size, container) };
     if (!vih) { return nullptr; }
 
     if (avstream->codecpar->extradata_size > 0)
@@ -319,7 +320,7 @@ VIDEOINFOHEADER2 *CLAVFVideoHelper::CreateVIH2(const AVStream *avstream, ULONG *
         extradata = avstream->codecpar->extradata;
     }
 
-    VIDEOINFOHEADER2 *vih2 = reinterpret_cast<VIDEOINFOHEADER2 *>(CoTaskMemAlloc(sizeof(VIDEOINFOHEADER2) + extra));
+    VIDEOINFOHEADER2 * vih2{ reinterpret_cast<VIDEOINFOHEADER2 *>(CoTaskMemAlloc(sizeof(VIDEOINFOHEADER2) + extra)) };
     if (!vih2) { return nullptr; }
     std::memset(vih2, 0, sizeof(VIDEOINFOHEADER2));
 
@@ -330,9 +331,10 @@ VIDEOINFOHEADER2 *CLAVFVideoHelper::CreateVIH2(const AVStream *avstream, ULONG *
     vih2->AvgTimePerFrame = vih->AvgTimePerFrame;
 
     // Calculate aspect ratio
-    AVRational const r = avstream->sample_aspect_ratio;
-    AVRational const rc = avstream->codecpar->sample_aspect_ratio;
-    int num = vih->bmiHeader.biWidth, den = vih->bmiHeader.biHeight;
+    const AVRational r{ avstream->sample_aspect_ratio };
+    const AVRational rc{ avstream->codecpar->sample_aspect_ratio };
+    int num{ vih->bmiHeader.biWidth };
+    int den{ vih->bmiHeader.biHeight };
     if ((r.den > 0) && (r.num > 0))
     {
         av_reduce(&num, &den, static_cast<std::int64_t>(r.num) * num, static_cast<std::int64_t>(r.den) * den, UINT16_MAX);
@@ -394,7 +396,7 @@ MPEG1VIDEOINFO *CLAVFVideoHelper::CreateMPEG1VI(const AVStream *avstream, ULONG 
     BYTE *extradata{ nullptr };
 
     // Create a VIH that we'll convert
-    VIDEOINFOHEADER *vih = CreateVIH(avstream, size, container);
+    VIDEOINFOHEADER * vih{ CreateVIH(avstream, size, container) };
     if (!vih) { return nullptr; }
 
     if (avstream->codecpar->extradata_size > 0)
@@ -403,7 +405,7 @@ MPEG1VIDEOINFO *CLAVFVideoHelper::CreateMPEG1VI(const AVStream *avstream, ULONG 
         extradata = avstream->codecpar->extradata;
     }
 
-    MPEG1VIDEOINFO *mp1vi = reinterpret_cast<MPEG1VIDEOINFO *>(CoTaskMemAlloc(sizeof(MPEG1VIDEOINFO) + extra));
+    MPEG1VIDEOINFO * mp1vi{ reinterpret_cast<MPEG1VIDEOINFO *>(CoTaskMemAlloc(sizeof(MPEG1VIDEOINFO) + extra)) };
     if (!mp1vi) { return nullptr; }
     std::memset(mp1vi, 0, sizeof(MPEG1VIDEOINFO));
 
@@ -436,7 +438,7 @@ MPEG2VIDEOINFO *CLAVFVideoHelper::CreateMPEG2VI(const AVStream *avstream, ULONG 
     BYTE *extradata{ nullptr };
 
     // Create a VIH that we'll convert
-    VIDEOINFOHEADER2 *vih2 = CreateVIH2(avstream, size, container);
+    VIDEOINFOHEADER2 * vih2{ CreateVIH2(avstream, size, container) };
     if (!vih2) { return nullptr; }
 
     if (avstream->codecpar->extradata_size > 0)
@@ -445,7 +447,7 @@ MPEG2VIDEOINFO *CLAVFVideoHelper::CreateMPEG2VI(const AVStream *avstream, ULONG 
         extradata = avstream->codecpar->extradata;
     }
 
-    MPEG2VIDEOINFO *mp2vi = reinterpret_cast<MPEG2VIDEOINFO *>(CoTaskMemAlloc(sizeof(MPEG2VIDEOINFO) + max(extra - 4, 0)));
+    MPEG2VIDEOINFO * mp2vi{ reinterpret_cast<MPEG2VIDEOINFO *>(CoTaskMemAlloc(sizeof(MPEG2VIDEOINFO) + max(extra - 4, 0))) };
     if (!mp2vi) { return nullptr; }
     std::memset(mp2vi, 0, sizeof(MPEG2VIDEOINFO));
     std::memcpy(&mp2vi->hdr, vih2, sizeof(VIDEOINFOHEADER2));
@@ -461,21 +463,21 @@ MPEG2VIDEOINFO *CLAVFVideoHelper::CreateMPEG2VI(const AVStream *avstream, ULONG 
         BOOL bCopyUntouched{ FALSE };
         if (avstream->codecpar->codec_id == AV_CODEC_ID_H264)
         {
-            int const ret = ProcessH264Extradata(extradata, extra, mp2vi, bConvertToAVC1);
+            const int ret{ ProcessH264Extradata(extradata, extra, mp2vi, bConvertToAVC1) };
             if (ret < 0) {
                 bCopyUntouched = TRUE;
             }
         }
         else if (avstream->codecpar->codec_id == AV_CODEC_ID_HEVC)
         {
-            int const ret = ProcessHEVCExtradata(extradata, extra, mp2vi);
+            const int ret{ ProcessHEVCExtradata(extradata, extra, mp2vi) };
             if (ret < 0) {
                 bCopyUntouched = TRUE;
             }
         }
         else if (avstream->codecpar->codec_id == AV_CODEC_ID_VVC)
         {
-            int const ret = ProcessVVCExtradata(extradata, extra, mp2vi);
+            const int ret{ ProcessVVCExtradata(extradata, extra, mp2vi) };
             if (ret < 0) {
                 bCopyUntouched = TRUE;
             }
@@ -540,7 +542,7 @@ HRESULT CLAVFVideoHelper::ProcessH264MVCExtradata(BYTE *extradata, int extradata
     if (*reinterpret_cast<char *>(extradata) == 1)
     {
         // Find "mvcC" atom
-        std::uint32_t state = static_cast<std::uint32_t>(-1);
+        std::uint32_t state{ static_cast<std::uint32_t>(-1) };
         int i{ 0 };
         for (; i < extradata_size; ++i)
         {
@@ -555,7 +557,7 @@ HRESULT CLAVFVideoHelper::ProcessH264MVCExtradata(BYTE *extradata, int extradata
         // Update pointers to the start of the mvcC atom
         extradata = extradata + i - 7;
         extradata_size = extradata_size - i + 7;
-        int const sizeAtom = AV_RB32(extradata);
+        const int sizeAtom{ static_cast<int>(AV_RB32(extradata)) };
 
         // verify size atom and actual size
         if (((sizeAtom + 4) > extradata_size) || (extradata_size < 14)) {

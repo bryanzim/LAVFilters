@@ -21,8 +21,12 @@
 
 #pragma once
 
-#include <Mfidl.h>
 #include "MediaSampleSideData.h"
+
+#ifdef _WIN32
+#include <Mfidl.h>
+#endif
+
 
 class CDecDXVA2;
 
@@ -60,8 +64,8 @@ class CDXVA2Sample
     // Sets the pointer to the Direct3D surface.
     void SetSurface(DWORD surfaceId, IDirect3DSurface9 *pSurf);
 
-    IDirect3DSurface9 *m_pSurface = nullptr;
-    DWORD m_dwSurfaceId = 0;
+    IDirect3DSurface9 * m_pSurface{ nullptr };
+    DWORD m_dwSurfaceId{ 0U };
 };
 
 interface __declspec(uuid("23F80BD8-2654-4F74-B7CC-621868D0A850")) ILAVDXVA2SurfaceAllocator : public IUnknown
@@ -96,8 +100,8 @@ class CDXVA2SurfaceAllocator
     STDMETHODIMP_(void) DecoderDestruct() { m_pDec = nullptr; }
 
   private:
-    CDecDXVA2 *m_pDec = nullptr;
+    CDecDXVA2 * m_pDec{ nullptr };
 
-    IDirect3DSurface9 **m_ppRTSurfaceArray = nullptr;
-    UINT m_nSurfaceArrayCount = 0;
+    IDirect3DSurface9 ** m_ppRTSurfaceArray{ nullptr };
+    UINT m_nSurfaceArrayCount{ 0U };
 };

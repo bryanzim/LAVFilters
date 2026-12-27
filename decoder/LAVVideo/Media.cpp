@@ -24,27 +24,26 @@
 #include "LAVVideo.h"
 #include "moreuuids.h"
 
+#ifdef _WIN32
+#include <Mfidl.h>
+#include <MMReg.h>
+#endif
+
 #include <array>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
 
 
-#ifdef _WIN32
-#include <Mfidl.h>
-#include <MMReg.h>
-#endif
-
-
-typedef struct
+struct FFMPEG_SUBTYPE_MAP
 {
     const CLSID *clsMinorType;
     const enum AVCodecID nFFCodec;
-} FFMPEG_SUBTYPE_MAP;
+};
 
 // clang-format off
 // Map Media Subtype <> FFMPEG Codec Id
-static const FFMPEG_SUBTYPE_MAP lavc_video_codecs[] = {
+static const FFMPEG_SUBTYPE_MAP lavc_video_codecs[]{ 
   // H264
   { &MEDIASUBTYPE_H264, AV_CODEC_ID_H264 },
   { &MEDIASUBTYPE_h264, AV_CODEC_ID_H264 },
@@ -363,7 +362,7 @@ static const FFMPEG_SUBTYPE_MAP lavc_video_codecs[] = {
 };
 
 // Define Input Media Types
-const AMOVIESETUP_MEDIATYPE CLAVVideo::sudPinTypesIn[] = {
+const AMOVIESETUP_MEDIATYPE CLAVVideo::sudPinTypesIn[]{ 
   // H264
   { &MEDIATYPE_Video, &MEDIASUBTYPE_H264 },
   { &MEDIATYPE_Video, &MEDIASUBTYPE_h264 },
@@ -687,7 +686,7 @@ const AMOVIESETUP_MEDIATYPE CLAVVideo::sudPinTypesIn[] = {
 const UINT CLAVVideo::sudPinTypesInCount = countof(CLAVVideo::sudPinTypesIn);
 
 // Define Output Media Types
-const AMOVIESETUP_MEDIATYPE CLAVVideo::sudPinTypesOut[] = {
+const AMOVIESETUP_MEDIATYPE CLAVVideo::sudPinTypesOut[]{ 
   { &MEDIATYPE_Video, &MEDIASUBTYPE_YV12 },
   { &MEDIATYPE_Video, &MEDIASUBTYPE_NV12 },
   { &MEDIATYPE_Video, &MEDIASUBTYPE_YUY2 },
@@ -714,7 +713,7 @@ AVCodecID FindCodecId(const CMediaType *mt)
 // AV_CODEC_ID_NONE means there is some special handling going on.
 // Order is Important, has to be the same as the CC Enum
 // Also, the order is used for storage in the Registry
-static codec_config_t m_codec_config[] = {
+static codec_config_t m_codec_config[]{ 
   { 1, { AV_CODEC_ID_H264 }},                                                // Codec_H264
   { 2, { AV_CODEC_ID_VC1, AV_CODEC_ID_VC1IMAGE }},                           // Codec_VC1
   { 1, { AV_CODEC_ID_MPEG1VIDEO }, "mpeg1"},                                 // Codec_MPEG1
@@ -787,9 +786,9 @@ static codec_config_t m_codec_config[] = {
 
 const codec_config_t *get_codec_config(LAVVideoCodec codec)
 {
-  codec_config_t *config = &m_codec_config[codec];
+  codec_config_t * config{ &m_codec_config[codec] };
 
-  const AVCodecDescriptor *desc = avcodec_descriptor_get(config->codecs[0U]);
+  const AVCodecDescriptor * desc{ avcodec_descriptor_get(config->codecs[0U]) };
   if (desc) {
     if (!config->name) {
       config->name = desc->name;
@@ -805,9 +804,9 @@ const codec_config_t *get_codec_config(LAVVideoCodec codec)
 
 int flip_plane(BYTE *buffer, int stride, int height)
 {
-  BYTE *line_buffer = reinterpret_cast<BYTE *>(av_malloc(stride));
-  BYTE *cur_front   = buffer;
-  BYTE *cur_back    = buffer + (stride * (height - 1));
+  BYTE * line_buffer{ reinterpret_cast<BYTE *>(av_malloc(stride)) };
+  BYTE * cur_front{ buffer };
+  BYTE * cur_back{ buffer + (stride * (height - 1)) };
   height /= 2;
   for (int i{ 0 }; i < height; ++i) {
     std::memcpy(line_buffer, cur_front, stride);
@@ -1047,11 +1046,11 @@ void processFFHDR10PlusData(MediaSideDataHDR10Plus *sd, AVDynamicHDRPlus *ff, in
   }
 }
 
-void processFFDOVIData(MediaSideDataDOVIMetadata* sd, const AVDOVIMetadata* ff)
+void processFFDOVIData(MediaSideDataDOVIMetadata* sd, const AVDOVIMetadata * ff)
 {
-    const AVDOVIRpuDataHeader *header = av_dovi_get_header(ff);
-    const AVDOVIDataMapping *mapping = av_dovi_get_mapping(ff);
-    const AVDOVIColorMetadata *color = av_dovi_get_color(ff);
+    const AVDOVIRpuDataHeader * header{ av_dovi_get_header(ff) };
+    const AVDOVIDataMapping * mapping{ av_dovi_get_mapping(ff) };
+    const AVDOVIColorMetadata * color{ av_dovi_get_color(ff) };
 
 #define RPU_HDR(name) sd->Header.name = header->name;
 #define RPU_MAP(name) sd->Mapping.name = mapping->name;
@@ -1149,8 +1148,8 @@ void processFFDOVIData(MediaSideDataDOVIMetadata* sd, const AVDOVIMetadata* ff)
     int LAVExtIdx{ 0 };
     for (int i{ 0 }; i < ff->num_ext_blocks; ++i)
     {
-        AVDOVIDmData *ext = av_dovi_get_ext(ff, i);
-        auto lavext = &sd->Extensions[LAVExtIdx];
+        AVDOVIDmData * ext{ av_dovi_get_ext(ff, i) };
+        auto lavext{ &sd->Extensions[LAVExtIdx] };
 
         lavext->level = ext->level;
         switch (ext->level)
@@ -1262,7 +1261,7 @@ int CheckForSequenceMarkers(AVCodecID codec, const std::uint8_t *buf, long len, 
 {
   int status{ 0 };
   if (buf && (len > 0)) {
-    const std::uint8_t *p = buf, *end = buf + len;
+    const std::uint8_t *p{ buf }, *end{ buf + len };
     if (codec == AV_CODEC_ID_MPEG2VIDEO) {
       while (p < end) {
         p = avpriv_find_start_code(p, end, state);

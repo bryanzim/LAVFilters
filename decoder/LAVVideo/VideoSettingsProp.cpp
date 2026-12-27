@@ -25,16 +25,15 @@
 #include "resource.h"
 #include "version.h"
 
-#include <array>
-#include <cstring>
-
-
 #ifdef _WIN32
 #include <Commctrl.h>
 #endif
 
+#include <array>
+#include <cstring>
 
-CLAVVideoSettingsProp::CLAVVideoSettingsProp(LPUNKNOWN pUnk, HRESULT *phr)
+
+CLAVVideoSettingsProp::CLAVVideoSettingsProp(LPUNKNOWN pUnk, [[maybe_unused]] HRESULT *phr)
     : CBaseDSPropPage(NAME("LAVVideoProp"), pUnk, IDD_PROPPAGE_VIDEO_SETTINGS, IDS_SETTINGS)
 {
 }
@@ -50,7 +49,7 @@ HRESULT CLAVVideoSettingsProp::OnConnect(IUnknown *pUnk)
         return E_POINTER;
     }
     ASSERT(m_pVideoSettings == nullptr);
-    HRESULT hr = pUnk->QueryInterface(&m_pVideoSettings);
+    HRESULT hr{ pUnk->QueryInterface(&m_pVideoSettings) };
     if (FAILED(hr)) {
         return hr;
     }
@@ -72,7 +71,7 @@ HRESULT CLAVVideoSettingsProp::OnApplyChanges()
 {
     ASSERT(m_pVideoSettings != nullptr);
     ASSERT(m_pVideoStatus != nullptr);
-    HRESULT const hr = S_OK;
+    const HRESULT hr{ S_OK };
     BOOL bFlag{ FALSE };
     DWORD dwVal{ 0U };
 
@@ -111,11 +110,11 @@ HRESULT CLAVVideoSettingsProp::OnApplyChanges()
         m_pVideoSettings->SetPixelFormat(static_cast<LAVOutPixFmts>(i), m_bPixFmts[i]);
     }
 
-    BOOL const bRGBAuto = static_cast<BOOL>(SendDlgItemMessage(m_Dlg, IDC_RGBOUT_AUTO, BM_GETCHECK, 0, 0));
-    BOOL const bRGBTV = static_cast<BOOL>(SendDlgItemMessage(m_Dlg, IDC_RGBOUT_TV, BM_GETCHECK, 0, 0));
+    const BOOL bRGBAuto{ static_cast<BOOL>(SendDlgItemMessage(m_Dlg, IDC_RGBOUT_AUTO, BM_GETCHECK, 0, 0)) };
+    const BOOL bRGBTV{ static_cast<BOOL>(SendDlgItemMessage(m_Dlg, IDC_RGBOUT_TV, BM_GETCHECK, 0, 0)) };
     m_pVideoSettings->SetRGBOutputRange(bRGBAuto ? 0 : bRGBTV ? 1 : 2);
 
-    LRESULT const retVal = SendDlgItemMessage(m_Dlg, IDC_HWACCEL, CB_GETCURSEL, 0, 0);
+    const LRESULT retVal{ SendDlgItemMessage(m_Dlg, IDC_HWACCEL, CB_GETCURSEL, 0, 0) };
     dwVal = static_cast<DWORD>(SendDlgItemMessage(m_Dlg, IDC_HWACCEL, CB_GETITEMDATA, retVal, 0));
     m_pVideoSettings->SetHWAccel(static_cast<LAVHWAccel>(dwVal));
 
@@ -169,13 +168,13 @@ HRESULT CLAVVideoSettingsProp::OnApplyChanges()
     }
     m_pVideoSettings->SetHWAccelDeviceIndex(m_pVideoSettings->GetHWAccel(), dwVal, 0);
 
-    BOOL const bHWAccelCUVIDDXVA = static_cast<BOOL>(SendDlgItemMessage(m_Dlg, IDC_HWACCEL_CUVID_DXVA, BM_GETCHECK, 0, 0));
+    const BOOL bHWAccelCUVIDDXVA{ static_cast<BOOL>(SendDlgItemMessage(m_Dlg, IDC_HWACCEL_CUVID_DXVA, BM_GETCHECK, 0, 0)) };
     m_pVideoSettings->SetHWAccelDeintHQ(bHWAccelCUVIDDXVA);
 
-    BOOL const bHWDeint = static_cast<BOOL>(SendDlgItemMessage(m_Dlg, IDC_HWDEINT_ENABLE, BM_GETCHECK, 0, 0));
+    const BOOL bHWDeint{ static_cast<BOOL>(SendDlgItemMessage(m_Dlg, IDC_HWDEINT_ENABLE, BM_GETCHECK, 0, 0)) };
     m_pVideoSettings->SetHWAccelDeintMode(bHWDeint ? HWDeintMode_Hardware : HWDeintMode_Weave);
 
-    BOOL const bFilm = static_cast<BOOL>(SendDlgItemMessage(m_Dlg, IDC_HWDEINT_OUT_FILM, BM_GETCHECK, 0, 0));
+    const BOOL bFilm{ static_cast<BOOL>(SendDlgItemMessage(m_Dlg, IDC_HWDEINT_OUT_FILM, BM_GETCHECK, 0, 0)) };
     // BOOL bVideo = (BOOL)SendDlgItemMessage(m_Dlg, IDC_HWDEINT_OUT_VIDEO, BM_GETCHECK, 0, 0);
     m_pVideoSettings->SetHWAccelDeintOutput(bFilm ? DeintOutput_FramePer2Field : DeintOutput_FramePerField);
 
@@ -186,7 +185,7 @@ HRESULT CLAVVideoSettingsProp::OnApplyChanges()
     // BOOL bVideo = (BOOL)SendDlgItemMessage(m_Dlg, IDC_SWDEINT_OUT_VIDEO, BM_GETCHECK, 0, 0);
     m_pVideoSettings->SetSWDeintOutput(bFlag ? DeintOutput_FramePer2Field : DeintOutput_FramePerField);
 
-    BOOL const bOrdered = static_cast<BOOL>(SendDlgItemMessage(m_Dlg, IDC_DITHER_ORDERED, BM_GETCHECK, 0, 0));
+    const BOOL bOrdered{ static_cast<BOOL>(SendDlgItemMessage(m_Dlg, IDC_DITHER_ORDERED, BM_GETCHECK, 0, 0)) };
     m_pVideoSettings->SetDitherMode(bOrdered ? LAVDither_Ordered : LAVDither_Random);
 
     bFlag = static_cast<BOOL>(SendDlgItemMessage(m_Dlg, IDC_TRAYICON, BM_GETCHECK, 0, 0));
@@ -200,7 +199,7 @@ HRESULT CLAVVideoSettingsProp::OnApplyChanges()
 static void AddComboBoxEntryWithData(HWND hwnd, int nIDDlgItem, WCHAR *pszText, UINT Data)
 {
     // add the entry
-    LRESULT const ret = SendDlgItemMessage(hwnd, nIDDlgItem, CB_ADDSTRING, 0, (LPARAM)pszText);
+    const LRESULT ret{ SendDlgItemMessage(hwnd, nIDDlgItem, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(pszText)) };
     if (ret < 0) {
         return;
     }
@@ -211,10 +210,10 @@ static void AddComboBoxEntryWithData(HWND hwnd, int nIDDlgItem, WCHAR *pszText, 
 
 static void SelectComboBoxItemByValue(HWND hwnd, int nIDDlgItem, UINT Data)
 {
-    LRESULT const count = SendDlgItemMessage(hwnd, nIDDlgItem, CB_GETCOUNT, 0, 0);
+    const LRESULT count{ SendDlgItemMessage(hwnd, nIDDlgItem, CB_GETCOUNT, 0, 0) };
     for (int i{ 0 }; i < count; ++i)
     {
-        LRESULT const ItemData = SendDlgItemMessage(hwnd, nIDDlgItem, CB_GETITEMDATA, i, 0);
+        const LRESULT ItemData{ SendDlgItemMessage(hwnd, nIDDlgItem, CB_GETITEMDATA, i, 0) };
         if (ItemData == Data)
         {
             SendDlgItemMessage(hwnd, nIDDlgItem, CB_SETCURSEL, i, 0);
@@ -235,19 +234,19 @@ HRESULT CLAVVideoSettingsProp::OnActivate()
     }
     ASSERT(m_pVideoSettings != nullptr);
 
-    const WCHAR *version = TEXT(LAV_VIDEO) L" " TEXT(LAV_VERSION_STR);
-    SendDlgItemMessage(m_Dlg, IDC_LAVVIDEO_FOOTER, WM_SETTEXT, 0, (LPARAM)version);
+    const WCHAR * version{ TEXT(LAV_VIDEO) L" " TEXT(LAV_VERSION_STR) };
+    SendDlgItemMessage(m_Dlg, IDC_LAVVIDEO_FOOTER, WM_SETTEXT, 0, reinterpret_cast<LPARAM>(version));
 
     std::array<WCHAR, 512U> stringBuffer{L"Auto"};
 
     // Init the Combo Box
     SendDlgItemMessage(m_Dlg, IDC_THREADS, CB_RESETCONTENT, 0, 0);
-    SendDlgItemMessage(m_Dlg, IDC_THREADS, CB_ADDSTRING, 0, (LPARAM)stringBuffer.data());
+    SendDlgItemMessage(m_Dlg, IDC_THREADS, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(stringBuffer.data()));
 
     for (unsigned i{ 1U }; i <= 32; ++i)
     {
         ::swprintf_s(stringBuffer.data(), stringBuffer.size(),  L"%d", i);
-        SendDlgItemMessage(m_Dlg, IDC_THREADS, CB_ADDSTRING, 0, (LPARAM)stringBuffer.data());
+        SendDlgItemMessage(m_Dlg, IDC_THREADS, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(stringBuffer.data()));
     }
 
     addHint(IDC_THREADS, L"Enable Multi-Threading for codecs that support it.\nAuto will automatically use the maximum "
@@ -257,12 +256,12 @@ HRESULT CLAVVideoSettingsProp::OnActivate()
     addHint(IDC_STREAMAR, L"Checked - Stream AR will be used.\nUnchecked - Frame AR will not be used.\nIndeterminate "
                           L"(Auto) - Stream AR will not be used on files with a container AR (recommended).");
 
-    WCHAR hwAccelNone[] = L"None";
-    WCHAR hwAccelCUDA[] = L"NVIDIA CUVID (old)";
-    WCHAR hwAccelQuickSync[] = L"Intel\xae QuickSync (old)";
-    WCHAR hwAccelDXVA2CB[] = L"DXVA2 (copy-back)";
-    WCHAR hwAccelDXVA2N[] = L"DXVA2 (native)";
-    WCHAR hwAccelD3D11[] = L"D3D11";
+    WCHAR hwAccelNone[]{ L"None" };
+    WCHAR hwAccelCUDA[]{ L"NVIDIA CUVID (old)" };
+    WCHAR hwAccelQuickSync[]{ L"Intel\xae QuickSync (old)" };
+    WCHAR hwAccelDXVA2CB[]{ L"DXVA2 (copy-back)" };
+    WCHAR hwAccelDXVA2N[]{ L"DXVA2 (native)" };
+    WCHAR hwAccelD3D11[]{ L"D3D11" };
     AddComboBoxEntryWithData(m_Dlg, IDC_HWACCEL, hwAccelNone, HWAccel_None);
     AddComboBoxEntryWithData(m_Dlg, IDC_HWACCEL, hwAccelDXVA2CB, HWAccel_DXVA2CopyBack);
     AddComboBoxEntryWithData(m_Dlg, IDC_HWACCEL, hwAccelDXVA2N, HWAccel_DXVA2Native);
@@ -273,34 +272,34 @@ HRESULT CLAVVideoSettingsProp::OnActivate()
     // Init the fieldorder Combo Box
     SendDlgItemMessage(m_Dlg, IDC_DEINT_FIELDORDER, CB_RESETCONTENT, 0, 0);
     WideStringFromResource(stringBuffer.data(), IDS_FIELDORDER_AUTO);
-    SendDlgItemMessage(m_Dlg, IDC_DEINT_FIELDORDER, CB_ADDSTRING, 0, (LPARAM)stringBuffer.data());
+    SendDlgItemMessage(m_Dlg, IDC_DEINT_FIELDORDER, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(stringBuffer.data()));
     WideStringFromResource(stringBuffer.data(), IDS_FIELDORDER_TOP);
-    SendDlgItemMessage(m_Dlg, IDC_DEINT_FIELDORDER, CB_ADDSTRING, 0, (LPARAM)stringBuffer.data());
+    SendDlgItemMessage(m_Dlg, IDC_DEINT_FIELDORDER, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(stringBuffer.data()));
     WideStringFromResource(stringBuffer.data(), IDS_FIELDORDER_BOTTOM);
-    SendDlgItemMessage(m_Dlg, IDC_DEINT_FIELDORDER, CB_ADDSTRING, 0, (LPARAM)stringBuffer.data());
+    SendDlgItemMessage(m_Dlg, IDC_DEINT_FIELDORDER, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(stringBuffer.data()));
 
     // Deint Mode combo box
     SendDlgItemMessage(m_Dlg, IDC_DEINT_MODE, CB_RESETCONTENT, 0, 0);
     WideStringFromResource(stringBuffer.data(), IDS_DEINTMODE_AUTO);
-    SendDlgItemMessage(m_Dlg, IDC_DEINT_MODE, CB_ADDSTRING, 0, (LPARAM)stringBuffer.data());
+    SendDlgItemMessage(m_Dlg, IDC_DEINT_MODE, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(stringBuffer.data()));
     WideStringFromResource(stringBuffer.data(), IDS_DEINTMODE_AGGRESSIVE);
-    SendDlgItemMessage(m_Dlg, IDC_DEINT_MODE, CB_ADDSTRING, 0, (LPARAM)stringBuffer.data());
+    SendDlgItemMessage(m_Dlg, IDC_DEINT_MODE, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(stringBuffer.data()));
     WideStringFromResource(stringBuffer.data(), IDS_DEINTMODE_FORCE);
-    SendDlgItemMessage(m_Dlg, IDC_DEINT_MODE, CB_ADDSTRING, 0, (LPARAM)stringBuffer.data());
+    SendDlgItemMessage(m_Dlg, IDC_DEINT_MODE, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(stringBuffer.data()));
     WideStringFromResource(stringBuffer.data(), IDS_DEINTMODE_DISABLE);
-    SendDlgItemMessage(m_Dlg, IDC_DEINT_MODE, CB_ADDSTRING, 0, (LPARAM)stringBuffer.data());
+    SendDlgItemMessage(m_Dlg, IDC_DEINT_MODE, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(stringBuffer.data()));
 
     // SW Deint Mode
-    WCHAR swdeintNone[] = L"No Software Deinterlacing";
-    WCHAR swdeintYADIF[] = L"YADIF";
-    WCHAR swdeintW3FDIFS[] = L"Weston Three Field (Simple)";
-    WCHAR swdeintW3FDIFC[] = L"Weston Three Field (Complex)";
-    WCHAR swdeintBWDIF[] = L"BobWeaver (bwdif)";
-    SendDlgItemMessage(m_Dlg, IDC_SWDEINT_MODE, CB_ADDSTRING, 0, (LPARAM)swdeintNone);
-    SendDlgItemMessage(m_Dlg, IDC_SWDEINT_MODE, CB_ADDSTRING, 0, (LPARAM)swdeintYADIF);
-    SendDlgItemMessage(m_Dlg, IDC_SWDEINT_MODE, CB_ADDSTRING, 0, (LPARAM)swdeintW3FDIFS);
-    SendDlgItemMessage(m_Dlg, IDC_SWDEINT_MODE, CB_ADDSTRING, 0, (LPARAM)swdeintW3FDIFC);
-    SendDlgItemMessage(m_Dlg, IDC_SWDEINT_MODE, CB_ADDSTRING, 0, (LPARAM)swdeintBWDIF);
+    WCHAR swdeintNone[]{ L"No Software Deinterlacing" };
+    WCHAR swdeintYADIF[]{ L"YADIF" };
+    WCHAR swdeintW3FDIFS[]{ L"Weston Three Field (Simple)" };
+    WCHAR swdeintW3FDIFC[]{ L"Weston Three Field (Complex)" };
+    WCHAR swdeintBWDIF[]{ L"BobWeaver (bwdif)" };
+    SendDlgItemMessage(m_Dlg, IDC_SWDEINT_MODE, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(swdeintNone));
+    SendDlgItemMessage(m_Dlg, IDC_SWDEINT_MODE, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(swdeintYADIF));
+    SendDlgItemMessage(m_Dlg, IDC_SWDEINT_MODE, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(swdeintW3FDIFS));
+    SendDlgItemMessage(m_Dlg, IDC_SWDEINT_MODE, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(swdeintW3FDIFC));
+    SendDlgItemMessage(m_Dlg, IDC_SWDEINT_MODE, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(swdeintBWDIF));
 
     addHint(IDC_HWACCEL_MPEG4, L"EXPERIMENTAL! The MPEG4-ASP decoder is known to be unstable! Use at your own peril!");
     addHint(IDC_HWACCEL_H264MVC, L"Intel GPU only.\nMVC acceleration is not supported on other graphics cards.");
@@ -403,18 +402,18 @@ HRESULT CLAVVideoSettingsProp::OnActivate()
         UpdateYADIFOptions();
     }
 
-    const WCHAR *decoder = m_pVideoStatus->GetActiveDecoderName();
-    SendDlgItemMessage(m_Dlg, IDC_ACTIVE_DECODER, WM_SETTEXT, 0, (LPARAM)(decoder ? decoder : L"<inactive>"));
+    const WCHAR * decoder{ m_pVideoStatus->GetActiveDecoderName() };
+    SendDlgItemMessage(m_Dlg, IDC_ACTIVE_DECODER, WM_SETTEXT, 0, reinterpret_cast<LPARAM>((decoder ? decoder : L"<inactive>")));
 
     BSTR bstrHWDevice{ nullptr };
     if (SUCCEEDED(m_pVideoStatus->GetHWAccelActiveDevice(&bstrHWDevice)))
     {
-        SendDlgItemMessage(m_Dlg, IDC_HWACCEL_DEVICE, WM_SETTEXT, 0, (LPARAM)bstrHWDevice);
+        SendDlgItemMessage(m_Dlg, IDC_HWACCEL_DEVICE, WM_SETTEXT, 0, reinterpret_cast<LPARAM>(bstrHWDevice));
         SysFreeString(bstrHWDevice);
     }
     else
     {
-        SendDlgItemMessage(m_Dlg, IDC_HWACCEL_DEVICE, WM_SETTEXT, 0, (LPARAM)L"<none>");
+        SendDlgItemMessage(m_Dlg, IDC_HWACCEL_DEVICE, WM_SETTEXT, 0, reinterpret_cast<LPARAM>(L"<none>"));
     }
 
     return hr;
@@ -422,17 +421,17 @@ HRESULT CLAVVideoSettingsProp::OnActivate()
 
 HRESULT CLAVVideoSettingsProp::UpdateHWOptions()
 {
-    LRESULT const lValue = SendDlgItemMessage(m_Dlg, IDC_HWACCEL, CB_GETCURSEL, 0, 0);
-    LAVHWAccel const hwAccel = static_cast<LAVHWAccel>(SendDlgItemMessage(m_Dlg, IDC_HWACCEL, CB_GETITEMDATA, lValue, 0));
+    const LRESULT lValue{ SendDlgItemMessage(m_Dlg, IDC_HWACCEL, CB_GETCURSEL, 0, 0) };
+    const LAVHWAccel hwAccel{ static_cast<LAVHWAccel>(SendDlgItemMessage(m_Dlg, IDC_HWACCEL, CB_GETITEMDATA, lValue, 0)) };
 
-    DWORD const dwSupport = m_pVideoSettings->CheckHWAccelSupport(hwAccel);
-    BOOL const bEnabled = (hwAccel != HWAccel_None) && dwSupport;
-    BOOL const bHWDeint = bEnabled && (hwAccel == HWAccel_CUDA || hwAccel == HWAccel_QuickSync);
-    BOOL const bHWDeintEnabled = bHWDeint && static_cast<BOOL>(SendDlgItemMessage(m_Dlg, IDC_HWDEINT_ENABLE, BM_GETCHECK, 0, 0));
-    BOOL const bCUDAOnly = bEnabled && (hwAccel == HWAccel_CUDA);
-    BOOL const bHEVC = bEnabled && (hwAccel != HWAccel_QuickSync);
-    BOOL const bVP9 = bEnabled && (hwAccel != HWAccel_QuickSync);
-    BOOL const bAV1 = bEnabled && (hwAccel != HWAccel_QuickSync) && (hwAccel != HWAccel_CUDA);
+    const DWORD dwSupport{ m_pVideoSettings->CheckHWAccelSupport(hwAccel) };
+    const BOOL bEnabled{ (hwAccel != HWAccel_None) && dwSupport };
+    const BOOL bHWDeint{ bEnabled && ((hwAccel == HWAccel_CUDA) || (hwAccel == HWAccel_QuickSync)) };
+    const BOOL bHWDeintEnabled{ bHWDeint && static_cast<BOOL>(SendDlgItemMessage(m_Dlg, IDC_HWDEINT_ENABLE, BM_GETCHECK, 0, 0)) };
+    const BOOL bCUDAOnly{ bEnabled && (hwAccel == HWAccel_CUDA) };
+    const BOOL bHEVC{ bEnabled && (hwAccel != HWAccel_QuickSync) };
+    const BOOL bVP9{ bEnabled && (hwAccel != HWAccel_QuickSync) };
+    const BOOL bAV1{ bEnabled && (hwAccel != HWAccel_QuickSync) && (hwAccel != HWAccel_CUDA) };
 
     ShowWindow(GetDlgItem(m_Dlg, IDC_HWACCEL_CUVID_DXVA),
                ((hwAccel == HWAccel_CUDA) && !IsWindows10OrNewer()) ? SW_SHOW : SW_HIDE);
@@ -455,33 +454,33 @@ HRESULT CLAVVideoSettingsProp::UpdateHWOptions()
     EnableWindow(GetDlgItem(m_Dlg, IDC_HWDEINT_OUT_FILM), bHWDeintEnabled);
     EnableWindow(GetDlgItem(m_Dlg, IDC_HWDEINT_OUT_VIDEO), bHWDeintEnabled);
 
-    WCHAR hwAccelEmpty[] = L"";
-    WCHAR hwAccelUnavailable[] = L"N/A";
-    WCHAR hwAccelAvailable[] = L"OK";
+    WCHAR hwAccelEmpty[]{ L"" };
+    WCHAR hwAccelUnavailable[]{ L"N/A" };
+    WCHAR hwAccelAvailable[]{ L"OK" };
 
     SendDlgItemMessage(
         m_Dlg, IDC_HWACCEL_AVAIL, WM_SETTEXT, 0,
-        (LPARAM)(hwAccel == HWAccel_None ? hwAccelEmpty : dwSupport == 0 ? hwAccelUnavailable : hwAccelAvailable));
+        reinterpret_cast<LPARAM>((hwAccel == HWAccel_None ? hwAccelEmpty : dwSupport == 0 ? hwAccelUnavailable : hwAccelAvailable)));
 
-    const WCHAR hwHintNoDeviceChoice[] = L"The selected Hardware Decoder does not support using a specific device.";
-    const WCHAR hwHintDXVA2Display[] = L"DXVA2 requires an active display for GPUs to be available.\nNote that GPUs "
-                                       L"are listed once for each connected display.";
-    const WCHAR hwHintD3D11NotSupported[] = L"D3D11 requires Windows 8 or newer, and is not supported on this OS.";
-    const WCHAR hwHintD3D11DeviceHint[] = L"Selecting a specific device for D3D11 disables Native mode and forces "
-                                          L"Copy-Back, use Automatic for the best performance.";
+    const WCHAR hwHintNoDeviceChoice[]{ L"The selected Hardware Decoder does not support using a specific device." };
+    const WCHAR hwHintDXVA2Display[]{ L"DXVA2 requires an active display for GPUs to be available.\nNote that GPUs "
+                                       L"are listed once for each connected display." };
+    const WCHAR hwHintD3D11NotSupported[]{ L"D3D11 requires Windows 8 or newer, and is not supported on this OS." };
+    const WCHAR hwHintD3D11DeviceHint[]{ L"Selecting a specific device for D3D11 disables Native mode and forces "
+                                          L"Copy-Back, use Automatic for the best performance." };
 
     SendDlgItemMessage(m_Dlg, IDC_HWACCEL_DEVICE_SELECT, CB_RESETCONTENT, 0, 0);
     SendDlgItemMessage(m_Dlg, IDC_HWACCEL_DEVICE_SELECT, CB_ADDSTRING, 0,
-                       (hwAccel == HWAccel_D3D11) ? (LPARAM)L"Automatic (Native)" : (LPARAM)L"Automatic");
+                       (hwAccel == HWAccel_D3D11) ? reinterpret_cast<LPARAM>(L"Automatic (Native)") : reinterpret_cast<LPARAM>(L"Automatic"));
 
-    DWORD dwnDevices = m_pVideoSettings->GetHWAccelNumDevices(hwAccel);
+    DWORD dwnDevices{ m_pVideoSettings->GetHWAccelNumDevices(hwAccel) };
     for (DWORD dwDevice{ 0U }; dwDevice < dwnDevices; ++dwDevice)
     {
         BSTR bstrDeviceName{ nullptr };
-        HRESULT const hr = m_pVideoSettings->GetHWAccelDeviceInfo(hwAccel, dwDevice, &bstrDeviceName, nullptr);
+        const HRESULT hr{ m_pVideoSettings->GetHWAccelDeviceInfo(hwAccel, dwDevice, &bstrDeviceName, nullptr) };
         if (SUCCEEDED(hr))
         {
-            SendDlgItemMessage(m_Dlg, IDC_HWACCEL_DEVICE_SELECT, CB_ADDSTRING, 0, (LPARAM)bstrDeviceName);
+            SendDlgItemMessage(m_Dlg, IDC_HWACCEL_DEVICE_SELECT, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(bstrDeviceName));
             SysFreeString(bstrDeviceName);
         }
     }
@@ -490,12 +489,12 @@ HRESULT CLAVVideoSettingsProp::UpdateHWOptions()
     {
         m_HWDeviceIndex = 0;
         dwnDevices = 0;
-        SendDlgItemMessage(m_Dlg, IDC_LBL_HWACCEL_DEVICE_HINT, WM_SETTEXT, 0, (LPARAM)hwHintD3D11NotSupported);
+        SendDlgItemMessage(m_Dlg, IDC_LBL_HWACCEL_DEVICE_HINT, WM_SETTEXT, 0, reinterpret_cast<LPARAM>(hwHintD3D11NotSupported));
     }
     else if (dwnDevices == 0)
     {
         m_HWDeviceIndex = 0;
-        SendDlgItemMessage(m_Dlg, IDC_LBL_HWACCEL_DEVICE_HINT, WM_SETTEXT, 0, (LPARAM)hwHintNoDeviceChoice);
+        SendDlgItemMessage(m_Dlg, IDC_LBL_HWACCEL_DEVICE_HINT, WM_SETTEXT, 0, reinterpret_cast<LPARAM>(hwHintNoDeviceChoice));
     }
     else
     {
@@ -508,11 +507,11 @@ HRESULT CLAVVideoSettingsProp::UpdateHWOptions()
         }
 
         if (hwAccel == HWAccel_DXVA2CopyBack) {
-            SendDlgItemMessage(m_Dlg, IDC_LBL_HWACCEL_DEVICE_HINT, WM_SETTEXT, 0, (LPARAM)hwHintDXVA2Display);
+            SendDlgItemMessage(m_Dlg, IDC_LBL_HWACCEL_DEVICE_HINT, WM_SETTEXT, 0, reinterpret_cast<LPARAM>(hwHintDXVA2Display));
         } else if (hwAccel == HWAccel_D3D11) {
-            SendDlgItemMessage(m_Dlg, IDC_LBL_HWACCEL_DEVICE_HINT, WM_SETTEXT, 0, (LPARAM)hwHintD3D11DeviceHint);
+            SendDlgItemMessage(m_Dlg, IDC_LBL_HWACCEL_DEVICE_HINT, WM_SETTEXT, 0, reinterpret_cast<LPARAM>(hwHintD3D11DeviceHint));
         } else {
-            SendDlgItemMessage(m_Dlg, IDC_LBL_HWACCEL_DEVICE_HINT, WM_SETTEXT, 0, (LPARAM)L"");
+            SendDlgItemMessage(m_Dlg, IDC_LBL_HWACCEL_DEVICE_HINT, WM_SETTEXT, 0, reinterpret_cast<LPARAM>(L""));
         }
     }
 
@@ -526,7 +525,7 @@ HRESULT CLAVVideoSettingsProp::UpdateHWOptions()
 
 HRESULT CLAVVideoSettingsProp::UpdateYADIFOptions()
 {
-    DWORD const dwVal = static_cast<DWORD>(SendDlgItemMessage(m_Dlg, IDC_SWDEINT_MODE, CB_GETCURSEL, 0, 0));
+    const DWORD dwVal{ static_cast<DWORD>(SendDlgItemMessage(m_Dlg, IDC_SWDEINT_MODE, CB_GETCURSEL, 0, 0)) };
 
     EnableWindow(GetDlgItem(m_Dlg, IDC_LBL_SWDEINT_MODE), (dwVal != SWDeintMode_None));
     EnableWindow(GetDlgItem(m_Dlg, IDC_SWDEINT_OUT_FILM), (dwVal != SWDeintMode_None));
@@ -537,7 +536,7 @@ HRESULT CLAVVideoSettingsProp::UpdateYADIFOptions()
 
 HRESULT CLAVVideoSettingsProp::LoadData()
 {
-    HRESULT const hr = S_OK;
+    const HRESULT hr{ S_OK };
 
     m_dwNumThreads = m_pVideoSettings->GetNumThreads();
     m_StreamAR = m_pVideoSettings->GetStreamAR();
@@ -969,7 +968,7 @@ INT_PTR CLAVVideoSettingsProp::OnReceiveMessage(HWND hwnd, UINT uMsg, WPARAM wPa
 /////////////////////////////////////////////////////////////////////////////////////////////////////////
 // Format Configurations
 
-CLAVVideoFormatsProp::CLAVVideoFormatsProp(LPUNKNOWN pUnk, HRESULT *phr)
+CLAVVideoFormatsProp::CLAVVideoFormatsProp(LPUNKNOWN pUnk, [[maybe_unused]] HRESULT *phr)
     : CBaseDSPropPage(NAME("LAVVideoFormats"), pUnk, IDD_PROPPAGE_FORMATS, IDS_FORMATS)
 {
 }
@@ -997,9 +996,9 @@ HRESULT CLAVVideoFormatsProp::OnDisconnect()
 HRESULT CLAVVideoFormatsProp::OnApplyChanges()
 {
     ASSERT(m_pVideoSettings != nullptr);
-    HRESULT const hr = S_OK;
+    const HRESULT hr{ S_OK };
 
-    HWND hlv = GetDlgItem(m_Dlg, IDC_CODECS);
+    HWND hlv{ GetDlgItem(m_Dlg, IDC_CODECS) };
 
     // Get checked state
     BOOL bFlag{ FALSE };
@@ -1035,11 +1034,11 @@ HRESULT CLAVVideoFormatsProp::OnActivate()
     // Setup ListView control for format configuration
     SendDlgItemMessage(m_Dlg, IDC_CODECS, CCM_DPISCALE, TRUE, 0);
 
-    HWND hlv = GetDlgItem(m_Dlg, IDC_CODECS);
+    HWND hlv{ GetDlgItem(m_Dlg, IDC_CODECS) };
     ListView_SetExtendedListViewStyle(hlv, LVS_EX_CHECKBOXES | LVS_EX_FULLROWSELECT | LVS_EX_GRIDLINES);
 
     int nCol{ 1 };
-    LVCOLUMN lvc = {LVCF_WIDTH, 0, 20, nullptr};
+    LVCOLUMN lvc{ LVCF_WIDTH, 0, 20, nullptr };
     ListView_InsertColumn(hlv, 0, &lvc);
     ListView_AddCol(hlv, nCol, 85, L"Codec", false);
     ListView_AddCol(hlv, nCol, 400, L"Description", false);
@@ -1055,18 +1054,18 @@ HRESULT CLAVVideoFormatsProp::OnActivate()
     int nItem{ 0 };
     for (nItem = 0; nItem < Codec_VideoNB; ++nItem)
     {
-        const codec_config_t *config = get_codec_config(static_cast<LAVVideoCodec>(nItem));
+        const codec_config_t * config{ get_codec_config(static_cast<LAVVideoCodec>(nItem)) };
 
         // Create main entry
         lvi.iItem = nItem + 1;
         ListView_InsertItem(hlv, &lvi);
 
         // Set sub item texts
-        ATL::CA2W const name(config->name);
-        ListView_SetItemText(hlv, nItem, 1, (LPWSTR)name);
+        const ATL::CA2W name(config->name);
+        ListView_SetItemText(hlv, nItem, 1, const_cast<LPWSTR>(static_cast<LPCWSTR>(name)));
 
-        ATL::CA2W const desc(config->description);
-        ListView_SetItemText(hlv, nItem, 2, (LPWSTR)desc);
+        const ATL::CA2W desc(config->description);
+        ListView_SetItemText(hlv, nItem, 2, const_cast<LPWSTR>(static_cast<LPCWSTR>(desc)));
     }
 
     hr = LoadData();
@@ -1087,7 +1086,7 @@ HRESULT CLAVVideoFormatsProp::OnActivate()
 
 HRESULT CLAVVideoFormatsProp::LoadData()
 {
-    HRESULT const hr = S_OK;
+    const HRESULT hr{ S_OK };
 
     for (unsigned i{ 0U }; i < Codec_VideoNB; ++i) {
         m_bFormats[i] = m_pVideoSettings->GetFormatConfiguration(static_cast<LAVVideoCodec>(i)) != 0;
@@ -1106,7 +1105,7 @@ INT_PTR CLAVVideoFormatsProp::OnReceiveMessage(HWND hwnd, UINT uMsg, WPARAM wPar
     case WM_COMMAND:
         if ((LOWORD(wParam) == IDC_CODECS_MSWMVDMO) && (HIWORD(wParam) == BN_CLICKED))
         {
-            BOOL const bValue = static_cast<BOOL>(SendDlgItemMessage(m_Dlg, LOWORD(wParam), BM_GETCHECK, 0, 0));
+            const BOOL bValue{ static_cast<BOOL>(SendDlgItemMessage(m_Dlg, LOWORD(wParam), BM_GETCHECK, 0, 0)) };
             if (bValue != m_bWMVDMO)
             {
                 SetDirty();
@@ -1114,7 +1113,7 @@ INT_PTR CLAVVideoFormatsProp::OnReceiveMessage(HWND hwnd, UINT uMsg, WPARAM wPar
         }
         else if ((LOWORD(wParam) == IDC_DVD_VIDEO) && (HIWORD(wParam) == BN_CLICKED))
         {
-            BOOL const bValue = static_cast<BOOL>(SendDlgItemMessage(m_Dlg, LOWORD(wParam), BM_GETCHECK, 0, 0));
+            const BOOL bValue{ static_cast<BOOL>(SendDlgItemMessage(m_Dlg, LOWORD(wParam), BM_GETCHECK, 0, 0)) };
             if (bValue != m_bDVD)
             {
                 SetDirty();
@@ -1122,14 +1121,14 @@ INT_PTR CLAVVideoFormatsProp::OnReceiveMessage(HWND hwnd, UINT uMsg, WPARAM wPar
         }
         break;
     case WM_NOTIFY:
-        NMHDR *hdr = (LPNMHDR)lParam;
+        NMHDR * hdr{ reinterpret_cast<LPNMHDR>(lParam) };
         if (hdr->idFrom == IDC_CODECS)
         {
             switch (hdr->code)
             {
             case LVN_ITEMCHANGED:
-                LPNMLISTVIEW nmlv = (LPNMLISTVIEW)lParam;
-                BOOL const check = ListView_GetCheckState(hdr->hwndFrom, nmlv->iItem);
+                LPNMLISTVIEW nmlv{ reinterpret_cast<LPNMLISTVIEW>(lParam) };
+                const BOOL check{ static_cast<BOOL>(ListView_GetCheckState(hdr->hwndFrom, nmlv->iItem)) };
                 if (check != m_bFormats[nmlv->iItem])
                 {
                     SetDirty();

@@ -21,17 +21,16 @@
 
 #include "MPEG2HeaderParser.h"
 
-#include <cstddef>
-#include <cstdint>
-#include <cstring>
-
-
 #pragma warning(push)
 #pragma warning(disable : 4101)
 #pragma warning(disable : 5033)
 #define AVCODEC_X86_MATHOPS_H
-#include "libavcodec/get_bits.h"
+#include <libavcodec/get_bits.h>
 #pragma warning(pop)
+
+#include <cstddef>
+#include <cstdint>
+#include <cstring>
 
 #define SEQ_START_CODE 0x000001b3
 #define EXT_START_CODE 0x000001b5
@@ -69,8 +68,8 @@ void CMPEG2HeaderParser::ParseMPEG2Header(const BYTE *pData, std::size_t length)
 
     GetBitContext gb;
 
-    const std::uint8_t *start = pData;
-    const std::uint8_t *end = start + length;
+    const std::uint8_t * start{ pData };
+    const std::uint8_t * end{ start + length };
     const std::uint8_t *next{ nullptr };
 
     int size{ 0 };
@@ -96,13 +95,13 @@ void CMPEG2HeaderParser::ParseMPEG2Header(const BYTE *pData, std::size_t length)
     }
 }
 
-void CMPEG2HeaderParser::MPEG2ParseSequenceHeader(GetBitContext *gb)
+void CMPEG2HeaderParser::MPEG2ParseSequenceHeader([[maybe_unused]] GetBitContext *gb)
 {
 }
 
 void CMPEG2HeaderParser::MPEG2ParseExtHeader(GetBitContext *gb)
 {
-    int const startcode = get_bits(gb, 4); // Start Code
+    const int startcode{ static_cast<int>(get_bits(gb, 4)) }; // Start Code
     if (startcode == 1)
     {
         hdr.valid = 1;

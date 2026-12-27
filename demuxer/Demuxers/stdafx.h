@@ -21,45 +21,42 @@
 
 #include "common_defines.h"
 #include "streams.h"
-
-#ifdef _WIN32
-#include <atlbase.h>
-#include <atlconv.h>
-#endif
-
+#include "DShowUtil.h"
 
 #pragma warning(push)
 #pragma warning(disable : 4244)
 extern "C"
 {
 #define __STDC_CONSTANT_MACROS
-#include "libavcodec/avcodec.h"
-#include "libavformat/avformat.h"
-#include "libavutil/channel_layout.h"
-#include "libavutil/display.h"
-#include "libavutil/intreadwrite.h"
-#include "libavutil/opt.h"
-#include "libavutil/pixdesc.h"
+#include <libavcodec/avcodec.h>
+#include <libavformat/avformat.h>
+#include <libavutil/channel_layout.h>
+#include <libavutil/display.h>
+#include <libavutil/intreadwrite.h>
+#include <libavutil/opt.h>
+#include <libavutil/pixdesc.h>
 
-#include "libbluray/bdnav/clpi_parse.h"
-#include "libbluray/bluray.h"
+#include <libbluray/bdnav/clpi_parse.h>
+#include <libbluray/bluray.h>
+#include <util/log_control.h>
 }
 #pragma warning(pop)
 
-#define AVFORMAT_INTERNAL_H
-
-#include "DShowUtil.h"
-#include "util/log_control.h"
-
 #ifdef _WIN32
+#include <atlbase.h>
+#include <atlconv.h>
 #include <MMReg.h>
 #include <Shlwapi.h>
 #endif
-typedef struct AVCodecTag
+
+#define AVFORMAT_INTERNAL_H
+
+
+struct AVCodecTag
 {
     enum AVCodecID id;
     unsigned int tag{ 0U };
-} AVCodecTag;
+};
 
 
 // TODO: reference additional headers your program requires here

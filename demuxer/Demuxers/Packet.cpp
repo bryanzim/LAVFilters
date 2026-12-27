@@ -64,7 +64,7 @@ int Packet::SetDataSize(int len)
 int Packet::SetData(const void *ptr, int len)
 {
     if (!ptr || (len < 0)) { return -1; }
-    int const ret = SetDataSize(len);
+    const int ret{ SetDataSize(len) };
     if (ret < 0) { return ret; }
 
     std::memcpy(m_Packet->data, ptr, len);
@@ -88,8 +88,8 @@ int Packet::Append(Packet *ptr)
 
 int Packet::AppendData(const void *ptr, int len)
 {
-    int const prevSize = GetDataSize();
-    int const ret = SetDataSize(prevSize + len);
+    const int prevSize{ GetDataSize() };
+    const int ret{ SetDataSize(prevSize + len) };
     if (ret < 0) { return ret; }
     std::memcpy(m_Packet->data + prevSize, ptr, len);
     return 0;

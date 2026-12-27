@@ -27,11 +27,25 @@
 #include "H264Nalu.h"
 #include "ILAVPinInfo.h"
 #include "IMediaSideDataFFmpeg.h"
+#include "lavf_log.h"
 #include "LAVFStreamInfo.h"
 #include "LAVFUtils.h"
 #include "LAVFVideoHelper.h"
 #include "LAVSplitterSettingsInternal.h"
 #include "moreuuids.h"
+
+extern "C"
+{
+    enum AVCodecID ff_get_pcm_codec_id(int bps, int flt, int be, int sflags);
+
+#include <libavcodec/bsf.h>
+#include <libavformat/demux.h>
+#include <libavformat/isom.h>
+#include <libavformat/matroska.h>
+#include <libavformat/mpegts.h>
+#include <libavutil/avstring.h>
+#include <libavutil/dovi_meta.h>
+}
 
 #include <array>
 #include <cstddef>
@@ -44,25 +58,12 @@
 
 extern "C"
 {
-    typedef struct CodecMime
+    struct CodecMime
     {
         std::array<char, 32U> str{};
         enum AVCodecID id;
-    } CodecMime;
-#include "libavformat/mpegts.h"
-#include "libavformat/matroska.h"
-#include "libavutil/avstring.h"
-
-    enum AVCodecID ff_get_pcm_codec_id(int bps, int flt, int be, int sflags);
-#include "libavformat/isom.h"
-#include "libavformat/demux.h"
-#include "libavutil/dovi_meta.h"
-#include "libavcodec/bsf.h"
+    };
 }
-
-#ifdef DEBUG
-#include "lavf_log.h"
-#endif
 
 
 #define AVFORMAT_OPEN_TIMEOUT 20
@@ -71,7 +72,7 @@ extern "C"
 
 extern void lavf_get_iformat_infos(const AVInputFormat *pFormat, const char **pszName, const char **pszDescription);
 
-static const AVRational AV_RATIONAL_TIMEBASE = {1, AV_TIME_BASE};
+static const AVRational AV_RATIONAL_TIMEBASE{ 1, AV_TIME_BASE };
 
 std::set<FormatInfo> CLAVFDemuxer::GetFormatList()
 {
@@ -106,27 +107,27 @@ CLAVFDemuxer::CLAVFDemuxer(CCritSec *pLock, ILAVFSettingsInternal *settings)
 
     std::array<WCHAR, 1024U> fileName{};
     GetModuleFileName(nullptr, fileName.data(), 1024);
-    const WCHAR *file = PathFindFileName(fileName.data());
+    const WCHAR * file{ PathFindFileName(fileName.data()) };
 
     if (::_wcsicmp(file, L"zplayer.exe") == 0)
     {
         m_bEnableTrackInfo = FALSE;
 
         // TrackInfo is only properly handled in ZoomPlayer 8.0.0.74 and above
-        DWORD const dwVersionSize = GetFileVersionInfoSize(fileName.data(), nullptr);
+        const DWORD dwVersionSize{ GetFileVersionInfoSize(fileName.data(), nullptr) };
         if (dwVersionSize > 0)
         {
-            void *versionInfo = CoTaskMemAlloc(dwVersionSize);
+            void * versionInfo{ CoTaskMemAlloc(dwVersionSize) };
             if (!versionInfo) {
                 return;
             }
             GetFileVersionInfo(fileName.data(), 0, dwVersionSize, versionInfo);
             VS_FIXEDFILEINFO *info;
-            unsigned cbInfo;
-            BOOL bInfoPresent = VerQueryValue(versionInfo, TEXT("\\"), reinterpret_cast<LPVOID *>(&info), &cbInfo);
+            unsigned cbInfo{};
+            BOOL bInfoPresent{ VerQueryValue(versionInfo, TEXT("\\"), reinterpret_cast<LPVOID *>(&info), &cbInfo) };
             if (bInfoPresent)
             {
-                std::uint64_t version = info->dwFileVersionMS;
+                std::uint64_t version{ info->dwFileVersionMS };
                 version <<= 32;
                 version += info->dwFileVersionLS;
                 if (version >= 0x000800000000004A) {
@@ -166,7 +167,7 @@ STDMETHODIMP CLAVFDemuxer::Start()
 {
     if (m_bH264MVCCombine)
     {
-        CMediaType *pmt = m_pSettings->GetOutputMediatype(m_nH264MVCBaseStream);
+        CMediaType * pmt{ m_pSettings->GetOutputMediatype(m_nH264MVCBaseStream) };
         if (pmt)
         {
             if ((pmt->subtype != MEDIASUBTYPE_AMVC) && (pmt->subtype != MEDIASUBTYPE_MVC1))
@@ -197,7 +198,7 @@ STDMETHODIMP CLAVFDemuxer::AbortOpening(int mode, int timeout)
 
 LONG CLAVFDemuxer::InterruptForSeek()
 {
-    LONG const serial = InterlockedIncrement(&m_SeekSerial);
+    const LONG serial{ static_cast<LONG>(InterlockedIncrement(&m_SeekSerial)) };
     // The demux thread is blocked in the current packet read. Fail that read
     // now. BeginSeek() arms the keyframe-scan deadline once this skip actually
     // starts, so the deadline is not spent waiting for the old read.
@@ -211,7 +212,7 @@ bool CLAVFDemuxer::BeginSeek(LONG serial)
         return false;
     }
 
-    LONGLONG const deadline = static_cast<LONGLONG>(std::time(nullptr)) + AVFORMAT_SEEK_TIMEOUT;
+    const LONGLONG deadline{ static_cast<LONGLONG>(std::time(nullptr)) + AVFORMAT_SEEK_TIMEOUT };
     InterlockedExchange64(&m_SeekDeadline, deadline);
     InterlockedExchange(&m_SeekLimitSerial, serial);
     InterlockedExchange(&m_ReadInterrupt, 0);
@@ -241,10 +242,10 @@ bool CLAVFDemuxer::IsAborting() const
 
 int CLAVFDemuxer::avio_interrupt_cb(void *opaque)
 {
-    CLAVFDemuxer *demux = reinterpret_cast<CLAVFDemuxer *>(opaque);
+    CLAVFDemuxer * demux{ reinterpret_cast<CLAVFDemuxer *>(opaque) };
 
     // Check for file opening timeout
-    std::time_t const now = std::time(nullptr);
+    const std::time_t now{ std::time(nullptr) };
     if ((demux->m_timeOpening) && (now > (demux->m_timeOpening + AVFORMAT_OPEN_TIMEOUT))) {
         return 1;
     }
@@ -257,10 +258,10 @@ int CLAVFDemuxer::avio_interrupt_cb(void *opaque)
         return 1;
     }
 
-    LONG const limitSerial = InterlockedCompareExchange(&demux->m_SeekLimitSerial, 0, 0);
+    const LONG limitSerial{ static_cast<LONG>(InterlockedCompareExchange(&demux->m_SeekLimitSerial, 0, 0)) };
     if ((limitSerial != 0) && (limitSerial == InterlockedCompareExchange(&demux->m_SeekSerial, 0, 0)))
     {
-        LONGLONG const deadline = InterlockedCompareExchange64(&demux->m_SeekDeadline, 0, 0);
+        const LONGLONG deadline{ InterlockedCompareExchange64(&demux->m_SeekDeadline, 0, 0) };
         if ((deadline != 0) && (static_cast<LONGLONG>(now) > deadline)) {
             return 1;
         }
@@ -269,7 +270,7 @@ int CLAVFDemuxer::avio_interrupt_cb(void *opaque)
     return 0;
 }
 
-static LPCWSTR wszImageExtensions[] = {
+static LPCWSTR wszImageExtensions[]{ 
     L".png",  L".mng",  L".pns", // PNG
     L".tif",  L".tiff",          // TIFF
     L".jpeg", L".jpg",  L".jps", // JPEG
@@ -278,9 +279,9 @@ static LPCWSTR wszImageExtensions[] = {
     L".j2c",                     // JPEG2000
 };
 
-static LPCWSTR wszBlockedExtensions[] = {L".ifo", L".bup"};
+static LPCWSTR wszBlockedExtensions[]{ L".ifo", L".bup"};
 
-static std::pair<const char *, const char *> rtmpParametersTranslate[] = {
+static std::pair<const char *, const char *> rtmpParametersTranslate[]{ 
     std::make_pair("app", "rtmp_app"),
     std::make_pair("buffer", "rtmp_buffer"),
     std::make_pair("conn", "rtmp_conn"),
@@ -300,7 +301,7 @@ STDMETHODIMP CLAVFDemuxer::OpenInputStream(AVIOContext *byteContext, LPCOLESTR p
                                            BOOL bForce, BOOL bFileSource, LPCOLESTR pszUserAgent,
                                            LPCOLESTR pszReferrer)
 {
-    CAutoLock const lock(m_pLock);
+    const CAutoLock lock(m_pLock);
     HRESULT hr{ S_OK };
 
     int ret; // return code from avformat functions
@@ -329,8 +330,8 @@ STDMETHODIMP CLAVFDemuxer::OpenInputStream(AVIOContext *byteContext, LPCOLESTR p
     if (::_strnicmp("mms:", fileName, 4) == 0)
     {
         // the string grows by one char, make room for it and the terminator
-        std::size_t const len = std::strlen(fileName);
-        char *newFileName = reinterpret_cast<char *>(CoTaskMemRealloc(fileName, len + 2));
+        const std::size_t len{ std::strlen(fileName) };
+        char * newFileName{ reinterpret_cast<char *>(CoTaskMemRealloc(fileName, len + 2)) };
         if (newFileName == nullptr)
         {
             SAFE_CO_FREE(fileName);
@@ -384,7 +385,7 @@ STDMETHODIMP CLAVFDemuxer::OpenInputStream(AVIOContext *byteContext, LPCOLESTR p
         }
     }
 
-    AVIOInterruptCB const cb = {avio_interrupt_cb, this};
+    const AVIOInterruptCB cb{ avio_interrupt_cb, this };
 
 trynoformat:
     // Create the avformat_context
@@ -403,7 +404,7 @@ trynoformat:
     }
     else if (pszFileName)
     {
-        LPWSTR extension = PathFindExtensionW(pszFileName);
+        LPWSTR extension{ PathFindExtensionW(pszFileName) };
         for (int i{ 0 }; i < countof(wszImageExtensions); ++i)
         {
             if (::_wcsicmp(extension, wszImageExtensions[i]) == 0)
@@ -441,8 +442,8 @@ trynoformat:
 
             // disable custom IO for HLS and DASH, if we have an URL to load from
             if (fileName && fileName[0U] && (
-                std::strcmp(inputFormat->name, "hls")  == 0 ||
-                std::strcmp(inputFormat->name, "dash") == 0
+                (std::strcmp(inputFormat->name, "hls")  == 0) ||
+                (std::strcmp(inputFormat->name, "dash") == 0)
                 ))
             {
                 m_avFormat->pb = nullptr;
@@ -472,7 +473,7 @@ trynoformat:
 
     if (pszUserAgent)
     {
-        char *strUserAgent = CoTaskGetMultiByteFromWideChar(CP_UTF8, 0, pszUserAgent, -1);
+        char * strUserAgent{ CoTaskGetMultiByteFromWideChar(CP_UTF8, 0, pszUserAgent, -1) };
         if (strUserAgent && *strUserAgent) { // if valid, and non-empty
             av_dict_set(&options, "user_agent", strUserAgent, 0);
         }
@@ -482,7 +483,7 @@ trynoformat:
 
     if (pszReferrer != nullptr)
     {
-        char *strReferrer = CoTaskGetMultiByteFromWideChar(CP_UTF8, 0, pszReferrer, -1);
+        char * strReferrer{ CoTaskGetMultiByteFromWideChar(CP_UTF8, 0, pszReferrer, -1) };
         if (strReferrer && *strReferrer) { // if valid, and non-empty
             av_dict_set(&options, "referer", strReferrer, 0);
         }
@@ -506,12 +507,12 @@ trynoformat:
         char *next_token{ nullptr };
         bool bSwfVerify{ false };
 
-        const char *token = ::strtok_s(buff.data(), " ", &next_token);
+        const char * token{ ::strtok_s(buff.data(), " ", &next_token) };
         while (token)
         {
             for (std::size_t i{ 0U }; i < _countof(rtmpParametersTranslate); ++i)
             {
-                const std::size_t len = std::strlen(rtmpParametersTranslate[i].first);
+                const std::size_t len{ std::strlen(rtmpParametersTranslate[i].first) };
                 if (::_strnicmp(token, rtmpParametersTranslate[i].first, len) == 0)
                 {
                     if ((std::strlen(token) > len + 1) && (token[len] == '='))
@@ -542,7 +543,7 @@ trynoformat:
 
         if (bSwfVerify)
         {
-            const AVDictionaryEntry *swfUrlEntry = av_dict_get(options, "rtmp_swfurl", nullptr, 0);
+            const AVDictionaryEntry * swfUrlEntry{ av_dict_get(options, "rtmp_swfurl", nullptr, 0) };
             if (swfUrlEntry)
             {
                 av_dict_set(&options, "rtmp_swfverify", swfUrlEntry->value, 0);
@@ -587,7 +588,7 @@ void CLAVFDemuxer::AddMPEGTSStream(int pid, std::uint32_t stream_type)
         int program{ -1 };
         if (m_avFormat->nb_programs > 0)
         {
-            unsigned const nb_streams{ 0U };
+            const unsigned nb_streams{ 0U };
             for (unsigned i{ 0U }; i < m_avFormat->nb_programs; ++i)
             {
                 if (m_avFormat->programs[i]->nb_stream_indexes > nb_streams) {
@@ -601,24 +602,24 @@ void CLAVFDemuxer::AddMPEGTSStream(int pid, std::uint32_t stream_type)
 
 HRESULT CLAVFDemuxer::CheckBDM2TSCPLI(LPCOLESTR pszFileName)
 {
-    std::size_t const len = std::wcslen(pszFileName);
+    const std::size_t len{ std::wcslen(pszFileName) };
 
-    if ((len <= 23) || (::_wcsnicmp(pszFileName + len - 23, L"\\BDMV\\STREAM\\", 13) != 0 &&
-                      (len <= 28 || ::_wcsnicmp(pszFileName + len - 28, L"\\BDMV\\STREAM\\SSIF\\", 18) != 0))) {
+    if ((len <= 23) || ((::_wcsnicmp(pszFileName + len - 23, L"\\BDMV\\STREAM\\", 13) != 0) &&
+                      ((len <= 28) || (::_wcsnicmp(pszFileName + len - 28, L"\\BDMV\\STREAM\\SSIF\\", 18) != 0)))) {
         return E_FAIL;
     }
 
     // Get the base file name (should be a number, like 00000)
-    const WCHAR *file = pszFileName + (len - 10);
+    const WCHAR * file{ pszFileName + (len - 10) };
     std::array<WCHAR, 6U> basename{};
     ::wcsncpy_s(basename.data(), basename.size(),  file, 5);
     basename[5U] = 0;
 
     // Convert to UTF-8 path
-    std::size_t a_len = WideCharToMultiByte(CP_UTF8, 0, pszFileName, -1, nullptr, 0, nullptr, nullptr);
+    std::size_t a_len{ static_cast<std::size_t>(WideCharToMultiByte(CP_UTF8, 0, pszFileName, -1, nullptr, 0, nullptr, nullptr)) };
     a_len += 2; // one extra char because CLIPINF is 7 chars and STREAM is 6, and one for the terminating-zero
 
-    char *path = reinterpret_cast<char *>(CoTaskMemAlloc(a_len * sizeof(char)));
+    char * path{ reinterpret_cast<char *>(CoTaskMemAlloc(a_len * sizeof(char))) };
     if (!path) { return E_OUTOFMEMORY; }
     WideCharToMultiByte(CP_UTF8, 0, pszFileName, -1, path, static_cast<int>(a_len), nullptr, nullptr);
 
@@ -639,7 +640,7 @@ HRESULT CLAVFDemuxer::CheckBDM2TSCPLI(LPCOLESTR pszFileName)
     // Write new path
     ::sprintf_s(path + std::strlen(path), a_len - std::strlen(path), "\\CLIPINF\\%S.clpi", basename.data());
 
-    CLPI_CL *cl = bd_read_clpi(path);
+    CLPI_CL * cl{ bd_read_clpi(path) };
     if (!cl)
     {
         CoTaskMemFree(path);
@@ -649,11 +650,11 @@ HRESULT CLAVFDemuxer::CheckBDM2TSCPLI(LPCOLESTR pszFileName)
     // Clip Info was found, add the language metadata to the AVStreams
     for (unsigned i{ 0U }; i < cl->program.num_prog; ++i)
     {
-        CLPI_PROG *p = &cl->program.progs[i];
+        CLPI_PROG * p{ &cl->program.progs[i] };
         for (unsigned k{ 0U }; k < p->num_streams; ++k)
         {
-            CLPI_PROG_STREAM *s = &p->streams[k];
-            AVStream *avstream = GetAVStreamByPID(s->pid);
+            CLPI_PROG_STREAM * s{ &p->streams[k] };
+            AVStream * avstream{ GetAVStreamByPID(s->pid) };
             if (avstream)
             {
                 if (s->lang[0U] != 0) {
@@ -668,7 +669,7 @@ HRESULT CLAVFDemuxer::CheckBDM2TSCPLI(LPCOLESTR pszFileName)
 
     if (bSSIF)
     {
-        std::uint32_t const clip_id = ::_wtoi(basename.data());
+        const std::uint32_t clip_id{ static_cast<std::uint32_t>(::_wtoi(basename.data())) };
 
         // Remove filename
         PathRemoveFileSpecA(path);
@@ -679,23 +680,23 @@ HRESULT CLAVFDemuxer::CheckBDM2TSCPLI(LPCOLESTR pszFileName)
         // Remove BDMV
         PathRemoveFileSpecA(path);
 
-        BLURAY *bd = bd_open(path, nullptr);
+        BLURAY * bd{ bd_open(path, nullptr) };
         if (!bd)
         {
             CoTaskMemFree(path);
             return S_FALSE;
         }
 
-        std::uint32_t const nTitles = bd_get_titles(bd, TITLES_RELEVANT, 0);
+        const std::uint32_t nTitles{ bd_get_titles(bd, TITLES_RELEVANT, 0) };
         BOOL found{ FALSE };
         for (std::uint32_t n{ 0U }; (n < nTitles) && !found; ++n)
         {
-            BLURAY_TITLE_INFO *TitleInfo = bd_get_title_info(bd, n, 0);
+            BLURAY_TITLE_INFO * TitleInfo{ bd_get_title_info(bd, n, 0) };
             if (TitleInfo)
             {
                 for (std::uint32_t i{ 0U }; i < TitleInfo->clip_count; ++i)
                 {
-                    BLURAY_CLIP_INFO *Clip = &TitleInfo->clips[i];
+                    BLURAY_CLIP_INFO * Clip{ &TitleInfo->clips[i] };
                     if (Clip->idx == clip_id)
                     {
                         AVStream *avstream{ nullptr };
@@ -738,7 +739,7 @@ inline static int init_parser(AVFormatContext *s, AVStream *st)
 
 void CLAVFDemuxer::UpdateParserFlags(AVStream *st)
 {
-    int flags = av_lav_stream_parser_get_flags(st);
+    int flags{ av_lav_stream_parser_get_flags(st) };
     if (((st->codecpar->codec_id == AV_CODEC_ID_MPEG2VIDEO) || (st->codecpar->codec_id == AV_CODEC_ID_MPEG1VIDEO)) &&
         (::_stricmp(m_pszInputFormat, "mpegvideo") != 0))
     {
@@ -767,7 +768,7 @@ static struct sCoverMimeTypes
     AVCodecID codec;
     LPCWSTR mime;
     LPCWSTR ext;
-} CoverMimeTypes[] = {
+} CoverMimeTypes[]{ 
     {AV_CODEC_ID_MJPEG, L"image/jpeg", L".jpg"}, {AV_CODEC_ID_PNG, L"image/png", L".png"},
     {AV_CODEC_ID_GIF, L"image/gif", L".gif"},    {AV_CODEC_ID_BMP, L"image/bmp", L".bmp"},
     {AV_CODEC_ID_TIFF, L"image/tiff", L".tiff"},
@@ -836,7 +837,7 @@ STDMETHODIMP CLAVFDemuxer::InitAVFormat(LPCOLESTR pszFileName, BOOL bForce)
     av_opt_set_int(m_avFormat, "correct_ts_overflow", !m_pBluRay, 0);
 
     m_timeOpening = std::time(nullptr);
-    int const ret = avformat_find_stream_info(m_avFormat, nullptr);
+    const int ret{ avformat_find_stream_info(m_avFormat, nullptr) };
     if (ret < 0)
     {
         DbgLog((LOG_ERROR, 0, TEXT("::InitAVFormat(): av_find_stream_info failed (%d)"), ret));
@@ -860,15 +861,15 @@ STDMETHODIMP CLAVFDemuxer::InitAVFormat(LPCOLESTR pszFileName, BOOL bForce)
     if ((av_opt_get(m_avFormat, "icy_metadata_headers", AV_OPT_SEARCH_CHILDREN, reinterpret_cast<std::uint8_t **>(&icy_headers)) >= 0) &&
         icy_headers && (std::strlen(icy_headers) > 0))
     {
-        std::string const icyHeaders(icy_headers);
+        const std::string icyHeaders(icy_headers);
         std::stringstream icyHeaderStream(icyHeaders);
 
         std::string line;
         while (std::getline(icyHeaderStream, line))
         {
-            std::size_t const seperatorIdx = line.find_first_of(":");
-            std::string const token = line.substr(0, seperatorIdx);
-            std::string const value = line.substr(seperatorIdx + 1);
+            const std::size_t seperatorIdx{ line.find_first_of(":") };
+            const std::string token{ line.substr(0, seperatorIdx) };
+            const std::string value{ line.substr(seperatorIdx + 1) };
             if (::_stricmp(token.c_str(), "icy-name") == 0)
             {
                 // not entirely correct, but this way it gets exported through IAMMediaContent
@@ -889,12 +890,12 @@ STDMETHODIMP CLAVFDemuxer::InitAVFormat(LPCOLESTR pszFileName, BOOL bForce)
     av_freep(&icy_headers);
 
     SAFE_CO_FREE(m_stOrigParser);
-    m_stOrigParser = (enum AVStreamParseType *)CoTaskMemAlloc(m_avFormat->nb_streams * sizeof(enum AVStreamParseType));
+    m_stOrigParser = static_cast<enum AVStreamParseType *>(CoTaskMemAlloc(m_avFormat->nb_streams * sizeof(enum AVStreamParseType)));
     if (!m_stOrigParser) { return E_OUTOFMEMORY; }
 
     for (unsigned int idx{ 0U }; idx < m_avFormat->nb_streams; ++idx)
     {
-        AVStream *st = m_avFormat->streams[idx];
+        AVStream * st{ m_avFormat->streams[idx] };
 
         // Disable full stream parsing for these formats
         if (av_lav_stream_parser_get_needed(st) == AVSTREAM_PARSE_FULL)
@@ -915,7 +916,7 @@ STDMETHODIMP CLAVFDemuxer::InitAVFormat(LPCOLESTR pszFileName, BOOL bForce)
         UpdateParserFlags(st);
 
 #ifdef DEBUG
-        AVProgram *streamProg = av_find_program_from_stream(m_avFormat, nullptr, idx);
+        AVProgram * streamProg{ av_find_program_from_stream(m_avFormat, nullptr, idx) };
         DbgLog((LOG_TRACE, 30, L"Stream %d (pid %d) - program: %d, codec: %S; parsing: %S;", idx, st->id,
                 streamProg ? streamProg->pmt_pid : -1, avcodec_get_name(st->codecpar->codec_id),
                 lavf_get_parsing_string(av_lav_stream_parser_get_needed(st))));
@@ -923,7 +924,7 @@ STDMETHODIMP CLAVFDemuxer::InitAVFormat(LPCOLESTR pszFileName, BOOL bForce)
         m_stOrigParser[idx] = av_lav_stream_parser_get_needed(st);
 
         if (((st->codecpar->codec_id == AV_CODEC_ID_DTS) && (st->codecpar->codec_tag == 0xA2)) ||
-            (st->codecpar->codec_id == AV_CODEC_ID_EAC3 && st->codecpar->codec_tag == 0xA1)) {
+            ((st->codecpar->codec_id == AV_CODEC_ID_EAC3) && (st->codecpar->codec_tag == 0xA1))) {
             st->disposition |= LAVF_DISPOSITION_SECONDARY_AUDIO;
         }
 
@@ -931,16 +932,14 @@ STDMETHODIMP CLAVFDemuxer::InitAVFormat(LPCOLESTR pszFileName, BOOL bForce)
 
         if (st->codecpar->codec_type == AVMEDIA_TYPE_ATTACHMENT)
         {
-            const AVDictionaryEntry *attachFilename = av_dict_get(st->metadata, "filename", nullptr, 0);
-            const AVDictionaryEntry *attachMimeType = av_dict_get(st->metadata, "mimetype", nullptr, 0);
-            const AVDictionaryEntry *attachDescription = av_dict_get(st->metadata, "comment", nullptr, 0);
+            const AVDictionaryEntry * attachFilename{ av_dict_get(st->metadata, "filename", nullptr, 0) };
+            const AVDictionaryEntry * attachMimeType{ av_dict_get(st->metadata, "mimetype", nullptr, 0) };
+            const AVDictionaryEntry * attachDescription{ av_dict_get(st->metadata, "comment", nullptr, 0) };
 
             if (attachFilename && attachMimeType)
             {
-                LPWSTR chFilename =
-                    CoTaskGetWideCharFromMultiByte(CP_UTF8, MB_ERR_INVALID_CHARS, attachFilename->value, -1);
-                LPWSTR chMimetype =
-                    CoTaskGetWideCharFromMultiByte(CP_UTF8, MB_ERR_INVALID_CHARS, attachMimeType->value, -1);
+                LPWSTR chFilename{ CoTaskGetWideCharFromMultiByte(CP_UTF8, MB_ERR_INVALID_CHARS, attachFilename->value, -1) };
+                LPWSTR chMimetype{ CoTaskGetWideCharFromMultiByte(CP_UTF8, MB_ERR_INVALID_CHARS, attachMimeType->value, -1) };
                 LPWSTR chDescription{ nullptr };
 
                 if (attachDescription) {
@@ -965,7 +964,7 @@ STDMETHODIMP CLAVFDemuxer::InitAVFormat(LPCOLESTR pszFileName, BOOL bForce)
             // Try to guess the codec id for fonts only listed by name
             if ((st->codecpar->codec_id == AV_CODEC_ID_NONE) && attachFilename)
             {
-                char *dot = std::strrchr(attachFilename->value, '.');
+                char * dot{ std::strrchr(attachFilename->value, '.') };
                 if (dot && !::_stricmp(dot, ".ttf")) {
                     st->codecpar->codec_id = AV_CODEC_ID_TTF;
                 } else if (dot && !::_stricmp(dot, ".otf")) {
@@ -991,19 +990,19 @@ STDMETHODIMP CLAVFDemuxer::InitAVFormat(LPCOLESTR pszFileName, BOOL bForce)
             LPWSTR chDescription{ nullptr };
 
             // gather a filename
-            const AVDictionaryEntry *attachFilename = av_dict_get(st->metadata, "filename", nullptr, 0);
+            const AVDictionaryEntry * attachFilename{ av_dict_get(st->metadata, "filename", nullptr, 0) };
             if (attachFilename) {
                 chFilename = CoTaskGetWideCharFromMultiByte(CP_UTF8, MB_ERR_INVALID_CHARS, attachFilename->value, -1);
             }
 
             // gather a mimetype
-            const AVDictionaryEntry *attachMimeType = av_dict_get(st->metadata, "mimetype", nullptr, 0);
+            const AVDictionaryEntry * attachMimeType{ av_dict_get(st->metadata, "mimetype", nullptr, 0) };
             if (attachMimeType) {
                 chMimeType = CoTaskGetWideCharFromMultiByte(CP_UTF8, MB_ERR_INVALID_CHARS, attachMimeType->value, -1);
             }
 
             // gather description
-            const AVDictionaryEntry *attachDescription = av_dict_get(st->metadata, "comment", nullptr, 0);
+            const AVDictionaryEntry * attachDescription{ av_dict_get(st->metadata, "comment", nullptr, 0) };
             if (attachDescription) {
                 chDescription =
                     CoTaskGetWideCharFromMultiByte(CP_UTF8, MB_ERR_INVALID_CHARS, attachDescription->value, -1);
@@ -1015,15 +1014,15 @@ STDMETHODIMP CLAVFDemuxer::InitAVFormat(LPCOLESTR pszFileName, BOOL bForce)
                 {
                     if (chFilename == nullptr)
                     {
-                        std::size_t const size = std::wcslen(CoverMimeTypes[c].ext) + 15;
-                        chFilename = (LPWSTR)CoTaskMemAlloc(size * sizeof(wchar_t));
+                        const std::size_t size{ std::wcslen(CoverMimeTypes[c].ext) + 15 };
+                        chFilename = static_cast<LPWSTR>(CoTaskMemAlloc(size * sizeof(wchar_t)));
                         ::wcscpy_s(chFilename, size, L"EmbeddedCover");
                         ::wcscat_s(chFilename, size, CoverMimeTypes[c].ext);
                     }
                     if (chMimeType == nullptr)
                     {
-                        std::size_t const size = std::wcslen(CoverMimeTypes[c].mime) + 1;
-                        chMimeType = (LPWSTR)CoTaskMemAlloc(size * sizeof(wchar_t));
+                        const std::size_t size{ std::wcslen(CoverMimeTypes[c].mime) + 1 };
+                        chMimeType = static_cast<LPWSTR>(CoTaskMemAlloc(size * sizeof(wchar_t)));
                         ::wcscpy_s(chMimeType, size, CoverMimeTypes[c].mime);
                     }
                     break;
@@ -1046,7 +1045,7 @@ STDMETHODIMP CLAVFDemuxer::InitAVFormat(LPCOLESTR pszFileName, BOOL bForce)
         }
     }
 
-    if (AVDictionaryEntry *cue = av_dict_get(m_avFormat->metadata, "CUESHEET", nullptr, 0))
+    if (AVDictionaryEntry *cue{ av_dict_get(m_avFormat->metadata, "CUESHEET", nullptr, 0) })
     {
         CCueSheet cueSheet;
         if (SUCCEEDED(cueSheet.Parse(cue->value)))
@@ -1137,7 +1136,7 @@ HRESULT CLAVFDemuxer::SetActiveStream(StreamType type, int pid)
         selector.dwFlagsNot = 0;
         selectors.push_back(selector);
 
-        const stream *subst = SelectSubtitleStream(selectors, "");
+        const stream * subst{ SelectSubtitleStream(selectors, "") };
         if (subst) {
             m_ForcedSubStream = subst->pid;
         }
@@ -1145,7 +1144,7 @@ HRESULT CLAVFDemuxer::SetActiveStream(StreamType type, int pid)
 
     for (unsigned int idx{ 0U }; idx < m_avFormat->nb_streams; ++idx)
     {
-        AVStream *st = m_avFormat->streams[idx];
+        AVStream * st{ m_avFormat->streams[idx] };
         if (st->codecpar->codec_type == AVMEDIA_TYPE_VIDEO)
         {
             st->discard = ((m_dActiveStreams[video] == static_cast<int>(idx)) || (m_dActiveStreams[video_el] == static_cast<int>(idx))) ? AVDISCARD_DEFAULT : AVDISCARD_ALL;
@@ -1168,7 +1167,7 @@ HRESULT CLAVFDemuxer::SetActiveStream(StreamType type, int pid)
             {
                 for (unsigned int idx2{ 0U }; idx2 < m_avFormat->nb_streams; ++idx2)
                 {
-                    AVStream *mst = m_avFormat->streams[idx2];
+                    AVStream * mst{ m_avFormat->streams[idx2] };
                     if (mst->id == st->id)
                     {
                         mst->discard = AVDISCARD_DEFAULT;
@@ -1180,7 +1179,7 @@ HRESULT CLAVFDemuxer::SetActiveStream(StreamType type, int pid)
         else if (st->codecpar->codec_type == AVMEDIA_TYPE_SUBTITLE)
         {
             st->discard = ((m_dActiveStreams[subpic] == static_cast<int>(idx)) ||
-                           (m_dActiveStreams[subpic] == FORCED_SUBTITLE_PID && m_ForcedSubStream == static_cast<int>(idx)))
+                           ((m_dActiveStreams[subpic] == FORCED_SUBTITLE_PID) && (m_ForcedSubStream == static_cast<int>(idx))))
                               ? AVDISCARD_DEFAULT
                               : AVDISCARD_ALL;
         }
@@ -1197,16 +1196,16 @@ void CLAVFDemuxer::UpdateSubStreams()
 {
     for (unsigned int idx{ 0U }; idx < m_avFormat->nb_streams; ++idx)
     {
-        AVStream *st = m_avFormat->streams[idx];
+        AVStream * st{ m_avFormat->streams[idx] };
         // Find and flag the AC-3 substream
         if (m_bMPEGTS && (st->codecpar->codec_id == AV_CODEC_ID_TRUEHD))
         {
-            int const id = st->id;
+            const int id{ st->id };
             AVStream *sub_st{ nullptr };
 
             for (unsigned int i{ 0U }; i < m_avFormat->nb_streams; ++i)
             {
-                AVStream *sst = m_avFormat->streams[i];
+                AVStream * sst{ m_avFormat->streams[i] };
                 if ((idx != i) && (sst->id == id))
                 {
                     sub_st = sst;
@@ -1248,7 +1247,7 @@ STDMETHODIMP CLAVFDemuxer::GetTitleInfo(int idx, REFERENCE_TIME *rtDuration, WCH
     AVEdition *editions{ nullptr };
     av_mkv_get_editions(m_avFormat, &editions);
 
-    AVEdition *current_edition = &editions[idx];
+    AVEdition * current_edition{ &editions[idx] };
 
     if (rtDuration) {
         *rtDuration = av_rescale(current_edition->duration, DSHOW_TIME_BASE, AV_TIME_BASE);
@@ -1256,10 +1255,10 @@ STDMETHODIMP CLAVFDemuxer::GetTitleInfo(int idx, REFERENCE_TIME *rtDuration, WCH
     if (ppszName)
     {
         char *title{ nullptr };
-        int const total_seconds = static_cast<int>((current_edition->duration / AV_TIME_BASE));
-        int const seconds = total_seconds % 60;
-        int const minutes = total_seconds / 60 % 60;
-        int const hours = total_seconds / 3600;
+        const int total_seconds{ static_cast<int>((current_edition->duration / AV_TIME_BASE)) };
+        const int seconds{ total_seconds % 60 };
+        const int minutes{ total_seconds / 60 % 60 };
+        const int hours{ total_seconds / 3600 };
         if (current_edition->title)
         {
             title = av_asprintf("E: %s [%02d:%02d:%02d]", current_edition->title, hours, minutes, seconds);
@@ -1284,14 +1283,14 @@ STDMETHODIMP_(int) CLAVFDemuxer::GetNumTitles()
 
 void CLAVFDemuxer::SettingsChanged(ILAVFSettingsInternal *pSettings)
 {
-    int const vc1Mode = pSettings->GetVC1TimestampMode();
+    const int vc1Mode{ pSettings->GetVC1TimestampMode() };
     if ((vc1Mode == 1) || (std::strcmp(m_pszInputFormat, "rawvideo") == 0))
     {
         m_bVC1Correction = true;
     }
     else if (vc1Mode == 2)
     {
-        BOOL const bReq = pSettings->IsVC1CorrectionRequired();
+        const BOOL bReq{ pSettings->IsVC1CorrectionRequired() };
         m_bVC1Correction = m_bMatroska ? !bReq : bReq;
     }
     else
@@ -1301,7 +1300,7 @@ void CLAVFDemuxer::SettingsChanged(ILAVFSettingsInternal *pSettings)
 
     for (unsigned int idx{ 0U }; idx < m_avFormat->nb_streams; ++idx)
     {
-        AVStream *st = m_avFormat->streams[idx];
+        AVStream * st{ m_avFormat->streams[idx] };
         if (st->codecpar->codec_id == AV_CODEC_ID_VC1)
         {
             UpdateParserFlags(st);
@@ -1340,18 +1339,17 @@ REFERENCE_TIME CLAVFDemuxer::GetDuration() const
 #define IS_VC1_MARKER(x) (((x) & ~0xFF) == VC1_CODE_RES0)
 
 STDMETHODIMP CLAVFDemuxer::CreatePacketMediaType(Packet *pPacket, enum AVCodecID codec_id, BYTE *extradata,
-                                                 int extradata_size, BYTE *paramchange, int paramchange_size)
+                                                 int extradata_size, BYTE *paramchange, [[maybe_unused]] int paramchange_size)
 {
-    CMediaType *pmt = m_pSettings->GetOutputMediatype(pPacket->StreamId);
+    CMediaType * pmt{ m_pSettings->GetOutputMediatype(pPacket->StreamId) };
     if (pmt)
     {
         if (extradata && extradata_size)
         {
             if (codec_id == AV_CODEC_ID_H264)
             {
-                MPEG2VIDEOINFO *mp2vi =
-                    reinterpret_cast<MPEG2VIDEOINFO *>(pmt->ReallocFormatBuffer(sizeof(MPEG2VIDEOINFO) + extradata_size));
-                int const ret = g_VideoHelper.ProcessH264Extradata(extradata, extradata_size, mp2vi, FALSE);
+                MPEG2VIDEOINFO * mp2vi{ reinterpret_cast<MPEG2VIDEOINFO *>(pmt->ReallocFormatBuffer(sizeof(MPEG2VIDEOINFO) + extradata_size)) };
+                const int ret{ g_VideoHelper.ProcessH264Extradata(extradata, extradata_size, mp2vi, FALSE) };
                 if (ret < 0)
                 {
                     mp2vi->cbSequenceHeader = extradata_size;
@@ -1359,25 +1357,23 @@ STDMETHODIMP CLAVFDemuxer::CreatePacketMediaType(Packet *pPacket, enum AVCodecID
                 }
                 else
                 {
-                    int const mp2visize = SIZE_MPEG2VIDEOINFO(mp2vi);
+                    const int mp2visize{ static_cast<int>(SIZE_MPEG2VIDEOINFO(mp2vi)) };
                     std::memset(reinterpret_cast<BYTE *>(mp2vi) + mp2visize, 0, pmt->cbFormat - mp2visize);
                 }
             }
             else if (codec_id == AV_CODEC_ID_MPEG2VIDEO)
             {
-                MPEG2VIDEOINFO *mp2vi =
-                    reinterpret_cast<MPEG2VIDEOINFO *>(pmt->ReallocFormatBuffer(sizeof(MPEG2VIDEOINFO) + extradata_size));
+                MPEG2VIDEOINFO * mp2vi{ reinterpret_cast<MPEG2VIDEOINFO *>(pmt->ReallocFormatBuffer(sizeof(MPEG2VIDEOINFO) + extradata_size)) };
                 CExtradataParser parser{ extradata, static_cast<std::size_t>(extradata_size) };
                 mp2vi->cbSequenceHeader = static_cast<DWORD>(parser.ParseMPEGSequenceHeader(reinterpret_cast<BYTE *>(&mp2vi->dwSequenceHeader[0U])));
             }
             else if (codec_id == AV_CODEC_ID_VC1)
             {
-                VIDEOINFOHEADER2 *vih2 =
-                    reinterpret_cast<VIDEOINFOHEADER2 *>(pmt->ReallocFormatBuffer(sizeof(VIDEOINFOHEADER2) + extradata_size + 1));
+                VIDEOINFOHEADER2 * vih2{ reinterpret_cast<VIDEOINFOHEADER2 *>(pmt->ReallocFormatBuffer(sizeof(VIDEOINFOHEADER2) + extradata_size + 1)) };
                 int i{ 0 };
                 for (i = 0; i < (extradata_size - 4); ++i)
                 {
-                    std::uint32_t const code = AV_RB32(extradata + i);
+                    const std::uint32_t code{ AV_RB32(extradata + i) };
                     if (IS_VC1_MARKER(code)) {
                         break;
                     }
@@ -1394,44 +1390,40 @@ STDMETHODIMP CLAVFDemuxer::CreatePacketMediaType(Packet *pPacket, enum AVCodecID
             }
             else if (codec_id == AV_CODEC_ID_ASS)
             {
-                SUBTITLEINFO *sif = reinterpret_cast<SUBTITLEINFO *>(pmt->ReallocFormatBuffer(sizeof(SUBTITLEINFO) + extradata_size));
+                SUBTITLEINFO * sif{ reinterpret_cast<SUBTITLEINFO *>(pmt->ReallocFormatBuffer(sizeof(SUBTITLEINFO) + extradata_size)) };
                 std::memcpy(reinterpret_cast<BYTE *>(sif) + sizeof(SUBTITLEINFO), extradata, extradata_size);
             }
             else
             {
                 if (pmt->formattype == FORMAT_VideoInfo)
                 {
-                    VIDEOINFOHEADER *vih =
-                        reinterpret_cast<VIDEOINFOHEADER *>(pmt->ReallocFormatBuffer(sizeof(VIDEOINFOHEADER) + extradata_size));
+                    VIDEOINFOHEADER * vih{ reinterpret_cast<VIDEOINFOHEADER *>(pmt->ReallocFormatBuffer(sizeof(VIDEOINFOHEADER) + extradata_size)) };
                     vih->bmiHeader.biSize = sizeof(BITMAPINFOHEADER) + extradata_size;
                     std::memcpy(reinterpret_cast<BYTE *>(vih) + sizeof(VIDEOINFOHEADER), extradata, extradata_size);
                 }
                 else if (pmt->formattype == FORMAT_VideoInfo2)
                 {
-                    VIDEOINFOHEADER2 *vih2 =
-                        reinterpret_cast<VIDEOINFOHEADER2 *>(pmt->ReallocFormatBuffer(sizeof(VIDEOINFOHEADER2) + extradata_size));
+                    VIDEOINFOHEADER2 * vih2{ reinterpret_cast<VIDEOINFOHEADER2 *>(pmt->ReallocFormatBuffer(sizeof(VIDEOINFOHEADER2) + extradata_size)) };
                     vih2->bmiHeader.biSize = sizeof(BITMAPINFOHEADER) + extradata_size;
                     std::memcpy(reinterpret_cast<BYTE *>(vih2) + sizeof(VIDEOINFOHEADER2), extradata, extradata_size);
                 }
                 else if (pmt->formattype == FORMAT_WaveFormatEx)
                 {
-                    WAVEFORMATEX *wfex =
-                        reinterpret_cast<WAVEFORMATEX *>(pmt->ReallocFormatBuffer(sizeof(WAVEFORMATEX) + extradata_size));
+                    WAVEFORMATEX * wfex{ reinterpret_cast<WAVEFORMATEX *>(pmt->ReallocFormatBuffer(sizeof(WAVEFORMATEX) + extradata_size)) };
                     wfex->cbSize = static_cast<WORD>(extradata_size);
                     std::memcpy(reinterpret_cast<BYTE *>(wfex) + sizeof(WAVEFORMATEX), extradata, extradata_size);
                 }
                 else if (pmt->formattype == FORMAT_WaveFormatExFFMPEG)
                 {
-                    WAVEFORMATEXFFMPEG *wfex =
-                        reinterpret_cast<WAVEFORMATEXFFMPEG *>(pmt->ReallocFormatBuffer(sizeof(WAVEFORMATEXFFMPEG) + extradata_size));
+                    WAVEFORMATEXFFMPEG * wfex{ reinterpret_cast<WAVEFORMATEXFFMPEG *>(pmt->ReallocFormatBuffer(sizeof(WAVEFORMATEXFFMPEG) + extradata_size)) };
                     wfex->wfex.cbSize = static_cast<WORD>(extradata_size);
                     std::memcpy(reinterpret_cast<BYTE *>(wfex) + sizeof(WAVEFORMATEXFFMPEG), extradata, extradata_size);
                 }
                 else if (pmt->formattype == FORMAT_VorbisFormat2)
                 {
-                    BYTE *p = extradata;
+                    BYTE * p{ extradata };
                     std::vector<int> sizes;
-                    for (BYTE n = *p++; n > 0; --n)
+                    for (BYTE n{ *++p }; n > 0; --n)
                     {
                         int size{ 0 };
                         // Xiph Lacing
@@ -1453,10 +1445,9 @@ STDMETHODIMP CLAVFDemuxer::CreatePacketMediaType(Packet *pPacket, enum AVCodecID
                     // 3 blocks is the currently valid Vorbis format
                     if (sizes.size() == 3)
                     {
-                        VORBISFORMAT2 *pvf2 =
-                            reinterpret_cast<VORBISFORMAT2 *>(pmt->ReallocFormatBuffer(sizeof(VORBISFORMAT2) + totalsize));
-                        BYTE *p2 = reinterpret_cast<BYTE *>(pvf2) + sizeof(VORBISFORMAT2);
-                        for (unsigned int i{ 0U }; i < sizes.size(); p += sizes[i], p2 += sizes[i], i++)
+                        VORBISFORMAT2 * pvf2{ reinterpret_cast<VORBISFORMAT2 *>(pmt->ReallocFormatBuffer(sizeof(VORBISFORMAT2) + totalsize)) };
+                        BYTE * p2{ reinterpret_cast<BYTE *>(pvf2) + sizeof(VORBISFORMAT2) };
+                        for (unsigned int i{ 0U }; i < sizes.size(); p += sizes[i], p2 += sizes[i], ++i)
                         {
                             std::memcpy(p2, p, pvf2->HeaderSize[i] = sizes[i]);
                         }
@@ -1471,8 +1462,13 @@ STDMETHODIMP CLAVFDemuxer::CreatePacketMediaType(Packet *pPacket, enum AVCodecID
         }
         if (paramchange)
         {
-            std::uint32_t const flags = AV_RL32(paramchange);
-            int channels = 0, sample_rate = 0, width = 0, height = 0, aspect_num = 0, aspect_den = 0;
+            const std::uint32_t flags{ AV_RL32(paramchange) };
+            int channels{ 0 };
+            int sample_rate{ 0 };
+            int width{ 0 };
+            int height{ 0 };
+            int aspect_num{ 0 };
+            int aspect_den{ 0 };
             paramchange += 4;
             if (flags & AV_SIDE_DATA_PARAM_CHANGE_CHANNEL_COUNT)
             {
@@ -1504,7 +1500,7 @@ STDMETHODIMP CLAVFDemuxer::CreatePacketMediaType(Packet *pPacket, enum AVCodecID
             {
                 if (((pmt->formattype == FORMAT_VideoInfo) || (pmt->formattype == FORMAT_MPEGVideo)) && width && height)
                 {
-                    VIDEOINFOHEADER *vih = reinterpret_cast<VIDEOINFOHEADER *>(pmt->pbFormat);
+                    VIDEOINFOHEADER * vih{ reinterpret_cast<VIDEOINFOHEADER *>(pmt->pbFormat) };
                     vih->bmiHeader.biWidth = width;
                     vih->bmiHeader.biHeight = height;
                     vih->rcTarget.right = vih->rcSource.right = width;
@@ -1513,7 +1509,7 @@ STDMETHODIMP CLAVFDemuxer::CreatePacketMediaType(Packet *pPacket, enum AVCodecID
                 else if (((pmt->formattype == FORMAT_VideoInfo2) || (pmt->formattype == FORMAT_MPEG2Video)) &&
                          ((width && height) || (aspect_num && aspect_den)))
                 {
-                    VIDEOINFOHEADER2 *vih2 = reinterpret_cast<VIDEOINFOHEADER2 *>(pmt->pbFormat);
+                    VIDEOINFOHEADER2 * vih2{ reinterpret_cast<VIDEOINFOHEADER2 *>(pmt->pbFormat) };
                     if (width && height)
                     {
                         vih2->bmiHeader.biWidth = width;
@@ -1523,7 +1519,8 @@ STDMETHODIMP CLAVFDemuxer::CreatePacketMediaType(Packet *pPacket, enum AVCodecID
                     }
                     if (aspect_num && aspect_den)
                     {
-                        int num = vih2->bmiHeader.biWidth, den = vih2->bmiHeader.biHeight;
+                        int num{ vih2->bmiHeader.biWidth };
+                        int den{ vih2->bmiHeader.biHeight };
                         av_reduce(&num, &den, static_cast<std::int64_t>(aspect_num) * num, static_cast<std::int64_t>(aspect_den) * den, INT_MAX);
                         vih2->dwPictAspectRatioX = num;
                         vih2->dwPictAspectRatioY = den;
@@ -1538,7 +1535,7 @@ STDMETHODIMP CLAVFDemuxer::CreatePacketMediaType(Packet *pPacket, enum AVCodecID
                     WAVEFORMATEX *wfex{ nullptr };
                     if (pmt->formattype == FORMAT_WaveFormatExFFMPEG)
                     {
-                        WAVEFORMATEXFFMPEG *wfexff = reinterpret_cast<WAVEFORMATEXFFMPEG *>(pmt->pbFormat);
+                        WAVEFORMATEXFFMPEG * wfexff{ reinterpret_cast<WAVEFORMATEXFFMPEG *>(pmt->pbFormat) };
                         wfex = &wfexff->wfex;
                     }
                     else
@@ -1570,12 +1567,12 @@ STDMETHODIMP CLAVFDemuxer::ParseICYMetadataPacket()
     if ((av_opt_get(m_avFormat, "icy_metadata_packet", AV_OPT_SEARCH_CHILDREN, reinterpret_cast<std::uint8_t **>(&icy_data)) >= 0) && icy_data &&
         (std::strlen(icy_data) > 0))
     {
-        std::string const icyData(icy_data);
-        std::size_t idx = icyData.find("StreamTitle");
+        const std::string icyData(icy_data);
+        std::size_t idx{ icyData.find("StreamTitle") };
         if (idx != std::string::npos)
         {
             // strip StreamTitle token and =
-            std::string value = icyData.substr(idx + 12);
+            std::string value{ icyData.substr(idx + 12) };
             idx = value.find_first_of(";");
             if (idx != std::string::npos) {
                 value = value.substr(0, idx);
@@ -1619,7 +1616,7 @@ STDMETHODIMP CLAVFDemuxer::GetNextPacket(Packet **ppPacket)
     // fetch any queued DOVI packets
     if (m_DOVI.bRPUMerge)
     {
-        HRESULT const hr = FetchDOVIPacket(&pPacket);
+        const HRESULT hr{ FetchDOVIPacket(&pPacket) };
         if ((hr == S_OK) && pPacket)
         {
             *ppPacket = pPacket;
@@ -1677,7 +1674,7 @@ STDMETHODIMP CLAVFDemuxer::GetNextPacket(Packet **ppPacket)
     else
     {
         // Check right here if the stream is active, we can drop the package otherwise.
-        AVStream *stream = m_avFormat->streams[pkt.stream_index];
+        AVStream * stream{ m_avFormat->streams[pkt.stream_index] };
         BOOL streamActive{ FALSE };
         BOOL forcedSubStream{ FALSE };
         for (int i{ 0 }; i < unknown; ++i)
@@ -1727,9 +1724,9 @@ STDMETHODIMP CLAVFDemuxer::GetNextPacket(Packet **ppPacket)
         if (!pPacket) { return E_OUTOFMEMORY; }
 
         // Convert timestamps to reference time and set them on the packet
-        REFERENCE_TIME pts = ConvertTimestampToRT(pkt.pts, stream->time_base.num, stream->time_base.den);
-        REFERENCE_TIME dts = ConvertTimestampToRT(pkt.dts, stream->time_base.num, stream->time_base.den);
-        REFERENCE_TIME const duration = ConvertTimestampToRT(pkt.duration, stream->time_base.num, stream->time_base.den, 0);
+        REFERENCE_TIME pts{ ConvertTimestampToRT(pkt.pts, stream->time_base.num, stream->time_base.den) };
+        REFERENCE_TIME dts{ ConvertTimestampToRT(pkt.dts, stream->time_base.num, stream->time_base.den) };
+        const REFERENCE_TIME duration{ ConvertTimestampToRT(pkt.duration, stream->time_base.num, stream->time_base.den, 0) };
 
         pPacket->rtPTS = pts;
         pPacket->rtDTS = dts;
@@ -1770,8 +1767,8 @@ STDMETHODIMP CLAVFDemuxer::GetNextPacket(Packet **ppPacket)
         }
 
         // Never use DTS for these formats
-        if (!m_bAVI && (stream->codecpar->codec_id == AV_CODEC_ID_MPEG2VIDEO ||
-                        stream->codecpar->codec_id == AV_CODEC_ID_MPEG1VIDEO)) {
+        if (!m_bAVI && ((stream->codecpar->codec_id == AV_CODEC_ID_MPEG2VIDEO) ||
+                        (stream->codecpar->codec_id == AV_CODEC_ID_MPEG1VIDEO))) {
             dts = Packet::INVALID_TIME;
         }
 
@@ -1786,7 +1783,7 @@ STDMETHODIMP CLAVFDemuxer::GetNextPacket(Packet **ppPacket)
         }
 
         // Select the appropriate timestamps
-        REFERENCE_TIME rt = Packet::INVALID_TIME;
+        REFERENCE_TIME rt{ Packet::INVALID_TIME };
         // Try the different times set, pts first, dts when pts is not valid
         if (pts != Packet::INVALID_TIME)
         {
@@ -1858,18 +1855,20 @@ STDMETHODIMP CLAVFDemuxer::GetNextPacket(Packet **ppPacket)
 
         if (stream->codecpar->codec_id == AV_CODEC_ID_WEBVTT)
         {
-            std::size_t id_size = 0, settings_size = 0;
-            std::uint8_t *id = nullptr, *settings = nullptr;
+            std::size_t id_size{ 0U };
+            std::size_t settings_size{ 0U };
+            std::uint8_t * id{ nullptr };
+            std::uint8_t * settings{ nullptr };
             id = av_packet_get_side_data(&pkt, AV_PKT_DATA_WEBVTT_IDENTIFIER, &id_size);
             settings = av_packet_get_side_data(&pkt, AV_PKT_DATA_WEBVTT_SETTINGS, &settings_size);
 
-            int const text_size = pPacket->GetDataSize();
+            const int text_size{ pPacket->GetDataSize() };
 
             // allocate size for id/settings
-            int const pkt_size = text_size + static_cast<int>(id_size) + 2 + static_cast<int>(settings_size) + 2;
+            const int pkt_size{ text_size + static_cast<int>(id_size) + 2 + static_cast<int>(settings_size) + 2 };
             pPacket->SetDataSize(pkt_size);
 
-            std::uint8_t *data = pPacket->GetData();
+            std::uint8_t * data{ pPacket->GetData() };
 
             // offset data
             std::memmove(data + id_size + 2 + settings_size + 2, data, text_size);
@@ -1893,9 +1892,9 @@ STDMETHODIMP CLAVFDemuxer::GetNextPacket(Packet **ppPacket)
 
         // Update extradata and send new mediatype, when required
         std::size_t sidedata_size{ 0U };
-        std::uint8_t *sidedata = av_packet_get_side_data(&pkt, AV_PKT_DATA_NEW_EXTRADATA, &sidedata_size);
+        std::uint8_t * sidedata{ av_packet_get_side_data(&pkt, AV_PKT_DATA_NEW_EXTRADATA, &sidedata_size) };
         std::size_t paramchange_size{ 0U };
-        std::uint8_t *paramchange = av_packet_get_side_data(&pkt, AV_PKT_DATA_PARAM_CHANGE, &paramchange_size);
+        std::uint8_t * paramchange{ av_packet_get_side_data(&pkt, AV_PKT_DATA_PARAM_CHANGE, &paramchange_size) };
         if ((sidedata && sidedata_size) || (paramchange && paramchange_size))
         {
             CreatePacketMediaType(pPacket, stream->codecpar->codec_id, sidedata, static_cast<int>(sidedata_size), paramchange,
@@ -1919,7 +1918,7 @@ STDMETHODIMP CLAVFDemuxer::GetNextPacket(Packet **ppPacket)
 
     if (m_pBluRay && pPacket)
     {
-        HRESULT const hr = m_pBluRay->ProcessPacket(pPacket);
+        const HRESULT hr{ m_pBluRay->ProcessPacket(pPacket) };
         if (hr != S_OK)
         {
             SAFE_DELETE(pPacket);
@@ -1940,7 +1939,7 @@ STDMETHODIMP CLAVFDemuxer::GetNextPacket(Packet **ppPacket)
 
     if (m_bH264MVCCombine && pPacket && (pPacket->StreamId == static_cast<DWORD>(m_nH264MVCBaseStream)))
     {
-        HRESULT const hr = CombineMVCBaseExtension(pPacket);
+        const HRESULT hr{ CombineMVCBaseExtension(pPacket) };
         if (hr != S_OK)
         {
             SAFE_DELETE(pPacket);
@@ -1952,9 +1951,9 @@ STDMETHODIMP CLAVFDemuxer::GetNextPacket(Packet **ppPacket)
         }
     }
 
-    if (m_DOVI.bRPUMerge && pPacket && (pPacket->StreamId == static_cast<DWORD>(m_DOVI.nBLStreamId) || pPacket->StreamId == static_cast<DWORD>(m_DOVI.nELStreamId)))
+    if (m_DOVI.bRPUMerge && pPacket && ((pPacket->StreamId == static_cast<DWORD>(m_DOVI.nBLStreamId)) || (pPacket->StreamId == static_cast<DWORD>(m_DOVI.nELStreamId))))
     {
-        HRESULT const hr = CombineDOVIRPU(pPacket);
+        const HRESULT hr{ CombineDOVIRPU(pPacket) };
 
         // can't return a packet now, as data is missing
         if (hr == S_FALSE)
@@ -1987,7 +1986,7 @@ STDMETHODIMP CLAVFDemuxer::QueueMVCExtension(Packet *pPacket)
 
 STDMETHODIMP CLAVFDemuxer::FlushMVCExtensionQueue()
 {
-    for (auto it = m_MVCExtensionQueue.begin(); it != m_MVCExtensionQueue.end(); ++it)
+    for (auto it{ m_MVCExtensionQueue.begin() }; it != m_MVCExtensionQueue.end(); ++it)
     {
         delete (*it);
     }
@@ -2000,7 +1999,7 @@ STDMETHODIMP CLAVFDemuxer::CombineMVCBaseExtension(Packet *pBasePacket)
 {
     while (!m_MVCExtensionQueue.empty())
     {
-        Packet *pExtensionPacket = m_MVCExtensionQueue.front();
+        Packet * pExtensionPacket{ m_MVCExtensionQueue.front() };
         if ((pExtensionPacket->rtDTS == pBasePacket->rtDTS) || (pBasePacket->rtDTS == Packet::INVALID_TIME) ||
             (pExtensionPacket->rtDTS == Packet::INVALID_TIME))
         {
@@ -2030,7 +2029,7 @@ STDMETHODIMP CLAVFDemuxer::CombineMVCBaseExtension(Packet *pBasePacket)
 
     if (m_pBluRay && m_MVCExtensionQueue.empty())
     {
-        HRESULT const hr = m_pBluRay->FillMVCExtensionQueue(pBasePacket->rtDTS);
+        const HRESULT hr{ m_pBluRay->FillMVCExtensionQueue(pBasePacket->rtDTS) };
         if (hr == S_OK) { return CombineMVCBaseExtension(pBasePacket); } else if (FAILED(hr))
         {
             DbgLog((LOG_TRACE, 10, L"CLAVFDemuxer::CombineMVCBaseExtension(): Filling MVC extension queue failed"));
@@ -2065,7 +2064,7 @@ STDMETHODIMP CLAVFDemuxer::CombineDOVIRPU(Packet *pPacket)
     {
         while (!m_DOVI.queueRPU.empty())
         {
-            Packet *pPacketRPU = m_DOVI.queueRPU.front();
+            Packet * pPacketRPU{ m_DOVI.queueRPU.front() };
             if ((pPacketRPU->rtDTS == pPacket->rtDTS) || (pPacket->rtDTS == Packet::INVALID_TIME) ||
                 (pPacketRPU->rtDTS == Packet::INVALID_TIME))
             {
@@ -2099,10 +2098,10 @@ STDMETHODIMP CLAVFDemuxer::CombineDOVIRPU(Packet *pPacket)
     }
     else if (pPacket->StreamId == static_cast<DWORD>(m_DOVI.nELStreamId))
     {
-        Packet *pPacketRPU = CreateRPUPacketFromEL(pPacket);
+        Packet * pPacketRPU{ CreateRPUPacketFromEL(pPacket) };
         while (!m_DOVI.queueBLPackets.empty())
         {
-            Packet *pPacketBL = m_DOVI.queueBLPackets.front();
+            Packet * pPacketBL{ m_DOVI.queueBLPackets.front() };
             if ((pPacket->rtDTS == pPacketBL->rtDTS) || (pPacketBL->rtDTS == Packet::INVALID_TIME) ||
                 (pPacket->rtDTS == Packet::INVALID_TIME))
             {
@@ -2152,7 +2151,7 @@ Packet* CLAVFDemuxer::CreateRPUPacketFromEL(Packet* pPacketEL)
 {
     if ((m_DOVI.nBLNALSize < 0) || (m_DOVI.nELNALSize < 0)) { return nullptr; }
 
-    int const nBLHeaderSize = m_DOVI.nBLNALSize > 0 ? m_DOVI.nBLNALSize : 4;
+    const int nBLHeaderSize{ m_DOVI.nBLNALSize > 0 ? m_DOVI.nBLNALSize : 4 };
 
     CH265Nalu Nalu;
     Nalu.SetBuffer(pPacketEL->GetData(), pPacketEL->GetDataSize(), m_DOVI.nELNALSize);
@@ -2160,12 +2159,12 @@ Packet* CLAVFDemuxer::CreateRPUPacketFromEL(Packet* pPacketEL)
     {
         if (Nalu.GetType() == HEVC_NAL_UNSPEC62) // RPU
         {
-            int const nDataSize = static_cast<int>(Nalu.GetDataLength());
+            const int nDataSize{ static_cast<int>(Nalu.GetDataLength()) };
 
-            Packet *pRPUPacket = new Packet();
+            Packet * pRPUPacket{ new Packet() };
 
             pRPUPacket->SetDataSize(nDataSize + nBLHeaderSize);
-            BYTE *dst = pRPUPacket->GetData();
+            BYTE * dst{ pRPUPacket->GetData() };
 
             switch (m_DOVI.nBLNALSize)
             {
@@ -2173,9 +2172,9 @@ Packet* CLAVFDemuxer::CreateRPUPacketFromEL(Packet* pPacketEL)
             case 1: AV_WB8(dst, static_cast<std::uint8_t>(nDataSize)); break;
             case 2: AV_WB16(dst, static_cast<std::uint16_t>(nDataSize)); break;
             case 3:
-                dst[0] = static_cast<BYTE>(nDataSize >> 16);
-                dst[1] = static_cast<BYTE>(nDataSize >> 8);
-                dst[2] = static_cast<BYTE>(nDataSize);
+                dst[0U] = static_cast<BYTE>(nDataSize >> 16);
+                dst[1U] = static_cast<BYTE>(nDataSize >> 8);
+                dst[2U] = static_cast<BYTE>(nDataSize);
                 break;
             case 4: AV_WB32(dst, nDataSize); break;
             }
@@ -2192,19 +2191,19 @@ Packet* CLAVFDemuxer::CreateRPUPacketFromEL(Packet* pPacketEL)
 
 STDMETHODIMP CLAVFDemuxer::FlushDOVIRPUMergeQueues()
 {
-    for (auto it = m_DOVI.queueBLPackets.begin(); it != m_DOVI.queueBLPackets.end(); ++it)
+    for (auto it{ m_DOVI.queueBLPackets.begin() }; it != m_DOVI.queueBLPackets.end(); ++it)
     {
         delete (*it);
     }
     m_DOVI.queueBLPackets.clear();
 
-    for (auto it = m_DOVI.queueRPU.begin(); it != m_DOVI.queueRPU.end(); ++it)
+    for (auto it{ m_DOVI.queueRPU.begin() }; it != m_DOVI.queueRPU.end(); ++it)
     {
         delete (*it);
     }
     m_DOVI.queueRPU.clear();
 
-    for (auto it = m_DOVI.queueMergedPackets.begin(); it != m_DOVI.queueMergedPackets.end(); ++it)
+    for (auto it{ m_DOVI.queueMergedPackets.begin() }; it != m_DOVI.queueMergedPackets.end(); ++it)
     {
         delete (*it);
     }
@@ -2215,7 +2214,7 @@ STDMETHODIMP CLAVFDemuxer::FlushDOVIRPUMergeQueues()
 
 STDMETHODIMP CLAVFDemuxer::Seek(REFERENCE_TIME rTime)
 {
-    int seekStreamId = m_dActiveStreams[video];
+    int seekStreamId{ m_dActiveStreams[video] };
     std::int64_t seek_pts{ 0 };
 retry:
     // If we have a video stream, seek on that one. If we don't, well, then don't!
@@ -2223,7 +2222,7 @@ retry:
     {
         if (seekStreamId != -1)
         {
-            AVStream *stream = m_avFormat->streams[seekStreamId];
+            AVStream * stream{ m_avFormat->streams[seekStreamId] };
             seek_pts = ConvertRTToTimestamp(rTime, stream->time_base.num, stream->time_base.den);
         }
         else
@@ -2240,9 +2239,9 @@ retry:
         return SeekByte(0, AVSEEK_FLAG_BACKWARD);
     }
 
-    int const flags = AVSEEK_FLAG_BACKWARD;
+    const int flags{ AVSEEK_FLAG_BACKWARD };
 
-    int ret = av_seek_frame(m_avFormat, seekStreamId, seek_pts, flags);
+    int ret{ av_seek_frame(m_avFormat, seekStreamId, seek_pts, flags) };
     if (ret < 0)
     {
         DbgLog((LOG_CUSTOM1, 1, L"::Seek() -- Key-Frame Seek failed"));
@@ -2271,7 +2270,7 @@ retry:
 
 STDMETHODIMP CLAVFDemuxer::SeekByte(std::int64_t pos, int flags)
 {
-    int const ret = av_seek_frame(m_avFormat, -1, pos, flags | AVSEEK_FLAG_BYTE);
+    const int ret{ av_seek_frame(m_avFormat, -1, pos, flags | AVSEEK_FLAG_BYTE) };
     if (ret < 0)
     {
         DbgLog((LOG_ERROR, 1, L"::SeekByte() -- Seek failed"));
@@ -2340,8 +2339,8 @@ STDMETHODIMP CLAVFDemuxer::get_CurrentMarker(long *pCurrentMarker)
 
     *pCurrentMarker = 0;
 
-    REFERENCE_TIME rtCurrent = m_rtCurrent;
-    IFilterGraph *pGraph = m_pSettings->GetFilterGraph();
+    REFERENCE_TIME rtCurrent{ m_rtCurrent };
+    IFilterGraph * pGraph{ m_pSettings->GetFilterGraph() };
     if (pGraph)
     {
         IMediaSeeking *pSeeking{ nullptr };
@@ -2361,8 +2360,8 @@ STDMETHODIMP CLAVFDemuxer::get_CurrentMarker(long *pCurrentMarker)
     // Anyhow, we do the calculation in the loop, just to be safe
     for (unsigned int i{ 0U }; i < m_avFormat->nb_chapters; ++i)
     {
-        std::int64_t const pts = ConvertRTToTimestamp(rtCurrent, m_avFormat->chapters[i]->time_base.num,
-                                           m_avFormat->chapters[i]->time_base.den);
+        const std::int64_t pts{ ConvertRTToTimestamp(rtCurrent, m_avFormat->chapters[i]->time_base.num,
+                                           m_avFormat->chapters[i]->time_base.den) };
         // Check if the pts is in between the bounds of the chapter
         if (pts >= m_avFormat->chapters[i]->start)
         {
@@ -2378,15 +2377,14 @@ STDMETHODIMP CLAVFDemuxer::GetMarkerTime(long MarkerNum, double *pMarkerTime)
 {
     CheckPointer(pMarkerTime, E_POINTER);
     // Chapters go by a 1-based index, doh
-    unsigned int const index = MarkerNum - 1;
+    const unsigned int index{ static_cast<unsigned int>(MarkerNum - 1) };
     if (index >= m_avFormat->nb_chapters)
     {
         return E_FAIL;
     }
 
-    REFERENCE_TIME const rt =
-        ConvertTimestampToRT(m_avFormat->chapters[index]->start, m_avFormat->chapters[index]->time_base.num,
-                             m_avFormat->chapters[index]->time_base.den);
+    const REFERENCE_TIME rt{ ConvertTimestampToRT(m_avFormat->chapters[index]->start, m_avFormat->chapters[index]->time_base.num,
+                             m_avFormat->chapters[index]->time_base.den) };
     *pMarkerTime = static_cast<double>(rt) / DSHOW_TIME_BASE;
 
     return S_OK;
@@ -2396,13 +2394,13 @@ STDMETHODIMP CLAVFDemuxer::GetMarkerName(long MarkerNum, BSTR *pbstrMarkerName)
 {
     CheckPointer(pbstrMarkerName, E_POINTER);
     // Chapters go by a 1-based index, doh
-    unsigned int const index = MarkerNum - 1;
+    const unsigned int index{ static_cast<unsigned int>(MarkerNum - 1) };
     if (index >= m_avFormat->nb_chapters)
     {
         return E_FAIL;
     }
     // Get the title, or generate one
-    if (AVDictionaryEntry *dictEntry = av_dict_get(m_avFormat->chapters[index]->metadata, "title", nullptr, 0))
+    if (AVDictionaryEntry *dictEntry{ av_dict_get(m_avFormat->chapters[index]->metadata, "title", nullptr, 0) })
     {
         *pbstrMarkerName = ConvertCharToBSTR(dictEntry->value);
     }
@@ -2433,17 +2431,17 @@ STDMETHODIMP CLAVFDemuxer::GetKeyFrameCount(UINT &nKFs)
     // No reliable info for fragmented mp4 files
     if (m_bMP4)
     {
-        MOVContext *mov = reinterpret_cast<MOVContext *>(m_avFormat->priv_data);
+        MOVContext * mov{ reinterpret_cast<MOVContext *>(m_avFormat->priv_data) };
         if (mov->frag_index.nb_items) { return S_FALSE; }
     }
 
     nKFs = 0;
 
-    AVStream *stream = m_avFormat->streams[m_dActiveStreams[video]];
-    int const nb_indexes = avformat_index_get_entries_count(stream);
+    AVStream * stream{ m_avFormat->streams[m_dActiveStreams[video]] };
+    const int nb_indexes{ avformat_index_get_entries_count(stream) };
     for (int i{ 0 }; i < nb_indexes; ++i)
     {
-        const AVIndexEntry *entry = avformat_index_get_entry(stream, i);
+        const AVIndexEntry * entry{ avformat_index_get_entry(stream, i) };
         if (entry && (entry->flags & AVINDEX_KEYFRAME)) {
             ++nKFs;
         }
@@ -2469,33 +2467,33 @@ STDMETHODIMP CLAVFDemuxer::GetKeyFrames(const GUID *pFormat, REFERENCE_TIME *pKF
     // No reliable info for fragmented mp4 files
     if (m_bMP4)
     {
-        MOVContext *mov = reinterpret_cast<MOVContext *>(m_avFormat->priv_data);
+        MOVContext * mov{ reinterpret_cast<MOVContext *>(m_avFormat->priv_data) };
         if (mov->frag_index.nb_items) { return S_FALSE; }
     }
 
     if (*pFormat != TIME_FORMAT_MEDIA_TIME) { return E_INVALIDARG; }
 
-    UINT const nKFsMax = nKFs;
+    const UINT nKFsMax{ nKFs };
     nKFs = 0;
 
     // CTTS counter for MP4
     int ctts_sample_counter{ 0 };
     std::uint32_t ctts_index{ 0U };
 
-    AVStream *stream = m_avFormat->streams[m_dActiveStreams[video]];
-    int const nb_indexes = avformat_index_get_entries_count(stream);
+    AVStream * stream{ m_avFormat->streams[m_dActiveStreams[video]] };
+    const int nb_indexes{ avformat_index_get_entries_count(stream) };
     for (int i{ 0 }; (i < nb_indexes) && (nKFs < nKFsMax); ++i)
     {
-        const AVIndexEntry *entry = avformat_index_get_entry(stream, i);
+        const AVIndexEntry * entry{ avformat_index_get_entry(stream, i) };
         if (entry && (entry->flags & AVINDEX_KEYFRAME))
         {
-            std::int64_t timestamp = entry->timestamp;
+            std::int64_t timestamp{ entry->timestamp };
 
             // MP4 index timestamps are DTS, seeking expects PTS however, so offset them accordingly to ensure seeking
             // works as expected
             if (m_bMP4)
             {
-                MOVStreamContext *sc = reinterpret_cast<MOVStreamContext *>(stream->priv_data);
+                MOVStreamContext * sc{ reinterpret_cast<MOVStreamContext *>(stream->priv_data) };
                 if (i < sc->sample_offsets_count) {
                     timestamp += (sc->sample_offsets[i] + sc->dts_shift);
                 } else if (sc->tts_count)
@@ -2527,18 +2525,18 @@ STDMETHODIMP CLAVFDemuxer::GetKeyFrames(const GUID *pFormat, REFERENCE_TIME *pKF
 
 int CLAVFDemuxer::GetStreamIdxFromTotalIdx(std::size_t index) const
 {
-    const stream *st = GetStreamFromTotalIdx(index);
+    const stream * st{ GetStreamFromTotalIdx(index) };
     if (st) { return st->pid; }
     return -1;
 }
 
 const CBaseDemuxer::stream *CLAVFDemuxer::GetStreamFromTotalIdx(std::size_t index) const
 {
-    int type = video;
-    std::size_t const count_v = m_streams[video].size();
-    std::size_t const count_a = m_streams[audio].size();
-    std::size_t const count_s = m_streams[subpic].size();
-    std::size_t const count_el = m_streams[video_el].size();
+    int type{ video };
+    const std::size_t count_v{ m_streams[video].size() };
+    const std::size_t count_a{ m_streams[audio].size() };
+    const std::size_t count_s{ m_streams[subpic].size() };
+    const std::size_t count_el{ m_streams[video_el].size() };
     if (index >= count_v)
     {
         index -= count_v;
@@ -2565,7 +2563,7 @@ STDMETHODIMP_(UINT) CLAVFDemuxer::GetTrackCount()
 {
     if (!m_avFormat) { return 0; }
 
-    std::size_t const count = m_streams[video].size() + m_streams[audio].size() + m_streams[subpic].size() + m_streams[video_el].size();
+    const std::size_t count{ m_streams[video].size() + m_streams[audio].size() + m_streams[subpic].size() + m_streams[video_el].size() };
 
     return static_cast<UINT>(count);
 }
@@ -2577,11 +2575,11 @@ STDMETHODIMP_(BOOL) CLAVFDemuxer::GetTrackInfo(UINT aTrackIdx, struct TrackEleme
 
     if (!m_avFormat || !pStructureToFill) { return FALSE; }
 
-    ZeroMemory(pStructureToFill, sizeof(*pStructureToFill));
+    std::memset(pStructureToFill, 0, sizeof(*pStructureToFill));
     pStructureToFill->Size = sizeof(*pStructureToFill);
 
-    const stream *st = GetStreamFromTotalIdx(aTrackIdx);
-    if (!st || (st->pid < 0) || (st->pid >= m_avFormat->nb_streams && !(st->pid == FORCED_SUBTITLE_PID))) {
+    const stream * st{ GetStreamFromTotalIdx(aTrackIdx) };
+    if (!st || (st->pid < 0) || ((st->pid >= m_avFormat->nb_streams) && !(st->pid == FORCED_SUBTITLE_PID))) {
         return FALSE;
     }
 
@@ -2594,7 +2592,7 @@ STDMETHODIMP_(BOOL) CLAVFDemuxer::GetTrackInfo(UINT aTrackIdx, struct TrackEleme
     }
     else
     {
-        const AVStream *avst = m_avFormat->streams[st->pid];
+        const AVStream * avst{ m_avFormat->streams[st->pid] };
 
         // Fill structure
         pStructureToFill->FlagDefault = (avst->disposition & AV_DISPOSITION_DEFAULT);
@@ -2622,18 +2620,18 @@ STDMETHODIMP_(BOOL) CLAVFDemuxer::GetTrackExtendedInfo(UINT aTrackIdx, void *pSt
 {
     if (!m_avFormat || !pStructureToFill) { return FALSE; }
 
-    int const id = GetStreamIdxFromTotalIdx(aTrackIdx);
+    const int id{ GetStreamIdxFromTotalIdx(aTrackIdx) };
     if ((id < 0) || (static_cast<unsigned>(id) >= m_avFormat->nb_streams)) {
         return FALSE;
     }
 
-    const AVStream *st = m_avFormat->streams[id];
+    const AVStream * st{ m_avFormat->streams[id] };
 
     if (st->codecpar->codec_type == AVMEDIA_TYPE_VIDEO)
     {
-        TrackExtendedInfoVideo *pTEIV = reinterpret_cast<TrackExtendedInfoVideo *>(pStructureToFill);
+        TrackExtendedInfoVideo * pTEIV{ reinterpret_cast<TrackExtendedInfoVideo *>(pStructureToFill) };
 
-        ZeroMemory(pTEIV, sizeof(*pTEIV));
+        std::memset(pTEIV, 0, sizeof(*pTEIV));
 
         pTEIV->Size = sizeof(*pTEIV);
         pTEIV->DisplayUnit = 0; // always pixels
@@ -2648,9 +2646,9 @@ STDMETHODIMP_(BOOL) CLAVFDemuxer::GetTrackExtendedInfo(UINT aTrackIdx, void *pSt
     }
     else if (st->codecpar->codec_type == AVMEDIA_TYPE_AUDIO)
     {
-        TrackExtendedInfoAudio *pTEIA = reinterpret_cast<TrackExtendedInfoAudio *>(pStructureToFill);
+        TrackExtendedInfoAudio * pTEIA{ reinterpret_cast<TrackExtendedInfoAudio *>(pStructureToFill) };
 
-        ZeroMemory(pTEIA, sizeof(*pTEIA));
+        std::memset(pTEIA, 0, sizeof(*pTEIA));
 
         pTEIA->Size = sizeof(*pTEIA);
         pTEIA->BitDepth = st->codecpar->bits_per_coded_sample;
@@ -2665,7 +2663,7 @@ STDMETHODIMP_(BOOL) CLAVFDemuxer::GetTrackExtendedInfo(UINT aTrackIdx, void *pSt
 STDMETHODIMP_(BSTR) CLAVFDemuxer::GetTrackName(UINT aTrackIdx)
 {
 
-    const stream *st = GetStreamFromTotalIdx(aTrackIdx);
+    const stream * st{ GetStreamFromTotalIdx(aTrackIdx) };
     if (!st) { return nullptr; }
 
     BSTR trackName{ nullptr };
@@ -2681,16 +2679,16 @@ STDMETHODIMP_(BSTR) CLAVFDemuxer::GetTrackCodecName(UINT aTrackIdx)
 {
     if (!m_avFormat) { return nullptr; }
 
-    int const id = GetStreamIdxFromTotalIdx(aTrackIdx);
+    const int id{ GetStreamIdxFromTotalIdx(aTrackIdx) };
     if ((id < 0) || (static_cast<unsigned>(id) >= m_avFormat->nb_streams)) {
         return FALSE;
     }
 
-    const AVStream *st = m_avFormat->streams[id];
+    const AVStream * st{ m_avFormat->streams[id] };
 
     BSTR codecName{ nullptr };
 
-    std::string const codec = get_codec_name(st->codecpar);
+    const std::string codec{ get_codec_name(st->codecpar) };
     if (!codec.empty())
     {
         codecName = ConvertCharToBSTR(codec.c_str());
@@ -2707,7 +2705,7 @@ static struct
     const char *original{ nullptr };
     const char *map{ nullptr };
     int stream; // 0 = none, 1 = video, 2 = audio, 3 = sub
-} mappedPropertys[] = {
+} mappedPropertys[]{ 
     {"rotation", "rotate", 1},
     {"rotate", nullptr, 1},
     {"stereoscopic3dmode", "stereo_mode", 1},
@@ -2717,7 +2715,7 @@ static struct
     {"stereo_interactive_offset_ids", "ig_offset_sequences", 0},
 };
 
-STDMETHODIMP CLAVFDemuxer::Read(LPCOLESTR pszPropName, VARIANT *pVar, IErrorLog *pErrorLog)
+STDMETHODIMP CLAVFDemuxer::Read(LPCOLESTR pszPropName, VARIANT *pVar, [[maybe_unused]] IErrorLog *pErrorLog)
 {
     CheckPointer(pszPropName, E_INVALIDARG);
     CheckPointer(pVar, E_INVALIDARG);
@@ -2726,8 +2724,8 @@ STDMETHODIMP CLAVFDemuxer::Read(LPCOLESTR pszPropName, VARIANT *pVar, IErrorLog 
     // Verify type
     if ((pVar->vt != VT_EMPTY) && (pVar->vt != VT_BSTR)) { return E_FAIL; }
 
-    ATL::CW2A const propNameConv(pszPropName);
-    const char *propName = propNameConv;
+    const ATL::CW2A propNameConv(pszPropName);
+    const char * propName{ propNameConv };
 
     // Map property names
     for (int i{ 0 }; i < countof(mappedPropertys); ++i)
@@ -2739,7 +2737,7 @@ STDMETHODIMP CLAVFDemuxer::Read(LPCOLESTR pszPropName, VARIANT *pVar, IErrorLog 
             }
             if (mappedPropertys[i].stream)
             {
-                int const nStreamType = mappedPropertys[i].stream - 1;
+                const int nStreamType{ mappedPropertys[i].stream - 1 };
                 stream = m_dActiveStreams[nStreamType];
                 if ((nStreamType == subpic) && (stream == FORCED_SUBTITLE_PID)) {
                     stream = m_ForcedSubStream;
@@ -2750,7 +2748,7 @@ STDMETHODIMP CLAVFDemuxer::Read(LPCOLESTR pszPropName, VARIANT *pVar, IErrorLog 
     }
 
     BSTR bstrValue{ nullptr };
-    HRESULT const hr = GetBSTRMetadata(propName, &bstrValue, stream);
+    const HRESULT hr{ GetBSTRMetadata(propName, &bstrValue, stream) };
     if (SUCCEEDED(hr))
     {
         VariantClear(pVar);
@@ -2760,14 +2758,14 @@ STDMETHODIMP CLAVFDemuxer::Read(LPCOLESTR pszPropName, VARIANT *pVar, IErrorLog 
     return hr;
 }
 
-STDMETHODIMP CLAVFDemuxer::Write(LPCOLESTR pszPropName, VARIANT *pVar)
+STDMETHODIMP CLAVFDemuxer::Write([[maybe_unused]] LPCOLESTR pszPropName, [[maybe_unused]] VARIANT *pVar)
 {
     return E_NOTIMPL;
 }
 
 static int s_GetHEVCNALSize(const BYTE *extradata, int extradata_size)
 {
-    if (extradata && (extradata_size >= 23) && (extradata[0U] || extradata[1U] || extradata[2U] > 1))
+    if (extradata && (extradata_size >= 23) && (extradata[0U] || extradata[1U] || (extradata[2U] > 1)))
     {
         return (extradata[21U] & 3) + 1;
     }
@@ -2780,10 +2778,10 @@ static int s_GetHEVCNALSize(const BYTE *extradata, int extradata_size)
 STDMETHODIMP CLAVFDemuxer::AddStream(int streamId, bool bIsVideoEnhancementLayer)
 {
     HRESULT hr{ S_OK };
-    AVStream *pStream = m_avFormat->streams[streamId];
+    AVStream * pStream{ m_avFormat->streams[streamId] };
 
     if ((pStream->codecpar->codec_type == AVMEDIA_TYPE_UNKNOWN) || (pStream->discard == AVDISCARD_ALL) ||
-        (pStream->codecpar->codec_id == AV_CODEC_ID_NONE && pStream->codecpar->codec_tag == 0) ||
+        ((pStream->codecpar->codec_id == AV_CODEC_ID_NONE) && (pStream->codecpar->codec_tag == 0)) ||
         (!m_bSubStreams && (pStream->disposition & LAVF_DISPOSITION_SUB_STREAM)) ||
         (pStream->disposition & AV_DISPOSITION_ATTACHED_PIC))
     {
@@ -2796,7 +2794,7 @@ STDMETHODIMP CLAVFDemuxer::AddStream(int streamId, bool bIsVideoEnhancementLayer
 
     // Extract language
     const char *lang{ nullptr };
-    if (AVDictionaryEntry *dictEntry = av_dict_get(pStream->metadata, "language", nullptr, 0))
+    if (AVDictionaryEntry *dictEntry{ av_dict_get(pStream->metadata, "language", nullptr, 0) })
     {
         lang = dictEntry->value;
     }
@@ -2810,7 +2808,7 @@ STDMETHODIMP CLAVFDemuxer::AddStream(int streamId, bool bIsVideoEnhancementLayer
         s.language = "und";
         s.lcid = 0;
     }
-    const char *title = lavf_get_stream_title(pStream);
+    const char * title{ lavf_get_stream_title(pStream) };
     if (title) {
         s.trackName = title;
     }
@@ -2821,13 +2819,13 @@ STDMETHODIMP CLAVFDemuxer::AddStream(int streamId, bool bIsVideoEnhancementLayer
         for (unsigned int i{ 0U }; i < m_avFormat->nb_stream_groups; ++i)
         {
             // A group entry can be a nested group, only a pair of plain streams forms a BL/EL pair.
-            AVStreamGroup const *const group = m_avFormat->stream_groups[i];
+            const AVStreamGroup *const group{ m_avFormat->stream_groups[i] };
             if ((group->type == AV_STREAM_GROUP_PARAMS_DOLBY_VISION) && (group->nb_entries == 2U) &&
                 (group->entries[0U]->type == AV_STREAM_GROUP_ENTRY_STREAM) &&
                 (group->entries[1U]->type == AV_STREAM_GROUP_ENTRY_STREAM))
             {
-                unsigned int const el_idx = group->params.layered_video->el_index;
-                unsigned int const bl_idx = !el_idx;
+                const unsigned int el_idx{ group->params.layered_video->el_index };
+                const unsigned int bl_idx{ !el_idx };
                 if ((el_idx < 2U) && (group->entries[el_idx]->stream->index == streamId))
                 {
                     bIsVideoEnhancementLayer = true;
@@ -2883,7 +2881,7 @@ STDMETHODIMP CLAVFDemuxer::AddStream(int streamId, bool bIsVideoEnhancementLayer
 STDMETHODIMP CLAVFDemuxer::CreateStreams()
 {
     DbgLog((LOG_TRACE, 10, L"CLAVFDemuxer::CreateStreams()"));
-    CAutoLock const lock(m_pLock);
+    const CAutoLock lock(m_pLock);
 
     for (int i{ 0 }; i < countof(m_streams); ++i)
     {
@@ -2909,7 +2907,7 @@ STDMETHODIMP CLAVFDemuxer::CreateStreams()
         DWORD dwProgramBitrate{ 0U };              // Total bitrate of the program
         for (unsigned int i{ 0U }; i < m_avFormat->nb_programs; ++i)
         {
-            AVProgram *program = m_avFormat->programs[i];
+            AVProgram * program{ m_avFormat->programs[i] };
             if (program->nb_stream_indexes > 0)
             {
                 DWORD dwVideoScore{ 0U };
@@ -2918,14 +2916,14 @@ STDMETHODIMP CLAVFDemuxer::CreateStreams()
                 DWORD dwBitrate{ 0U };
                 for (unsigned k{ 0U }; k < program->nb_stream_indexes; ++k)
                 {
-                    unsigned const streamIdx = program->stream_index[k];
-                    AVStream *st = m_avFormat->streams[streamIdx];
+                    const unsigned streamIdx{ program->stream_index[k] };
+                    AVStream * st{ m_avFormat->streams[streamIdx] };
                     if (st->codecpar->codec_type == AVMEDIA_TYPE_VIDEO)
                     {
                         if ((st->codecpar->width != 0) && (st->codecpar->height != 0))
                         {
                             dwVideoScore = 4;
-                            DWORD const dwResolutionScore = st->codecpar->width * st->codecpar->height;
+                            const DWORD dwResolutionScore{ static_cast<DWORD>(st->codecpar->width * st->codecpar->height) };
                             if (dwResolutionScore > dwVideoResolutionScore) {
                                 dwVideoResolutionScore = dwResolutionScore;
                             }
@@ -2944,7 +2942,7 @@ STDMETHODIMP CLAVFDemuxer::CreateStreams()
                     }
                 }
 
-                AVDictionaryEntry *dict = av_dict_get(program->metadata, "variant_bitrate", nullptr, 0);
+                AVDictionaryEntry * dict{ av_dict_get(program->metadata, "variant_bitrate", nullptr, 0) };
                 if (dict && (dict->value)) {
                     dwBitrate = std::atol(dict->value);
                 }
@@ -2954,12 +2952,12 @@ STDMETHODIMP CLAVFDemuxer::CreateStreams()
                 DbgLog((LOG_TRACE, 10,
                         L"  -> Program %d with score: %ld (video), %ld (video resolution), %ld (audio), %ld (bitrate)",
                         i, dwVideoScore, dwVideoResolutionScore, dwAudioScore, dwBitrate));
-                DWORD const dwVideoAndAudioScore = dwVideoScore + dwAudioScore;
+                const DWORD dwVideoAndAudioScore{ dwVideoScore + dwAudioScore };
                 if ((dwVideoScore != 1) &&
-                    (dwVideoAndAudioScore > dwScore ||
-                     (dwVideoAndAudioScore == dwScore && dwVideoResolutionScore > dwVideoResolutionProgramScore) ||
-                     (dwVideoAndAudioScore == dwScore && dwVideoResolutionScore == dwVideoResolutionProgramScore &&
-                      dwBitrate > dwProgramBitrate)))
+                    ((dwVideoAndAudioScore > dwScore) ||
+                     ((dwVideoAndAudioScore == dwScore) && (dwVideoResolutionScore > dwVideoResolutionProgramScore)) ||
+                     ((dwVideoAndAudioScore == dwScore) && (dwVideoResolutionScore == dwVideoResolutionProgramScore) &&
+                      (dwBitrate > dwProgramBitrate))))
                 {
                     dwScore = dwVideoAndAudioScore;
                     dwVideoResolutionProgramScore = dwVideoResolutionScore;
@@ -2972,7 +2970,7 @@ STDMETHODIMP CLAVFDemuxer::CreateStreams()
     }
 
     // File has programs
-    bool const bProgram = (m_program < m_avFormat->nb_programs);
+    const bool bProgram{ (m_program < m_avFormat->nb_programs) };
 
     // Discard unwanted programs
     if (bProgram)
@@ -2986,13 +2984,13 @@ STDMETHODIMP CLAVFDemuxer::CreateStreams()
     }
 
     // Re-compute the overall file duration based on video and audio durations
-    std::int64_t duration = INT64_MIN;
+    std::int64_t duration{ INT64_MIN };
     std::int64_t st_duration{ 0 };
-    std::int64_t start_time = INT64_MAX;
+    std::int64_t start_time{ INT64_MAX };
     std::int64_t st_start_time{ 0 };
 
     // Number of streams (either in file or in program)
-    unsigned int const nbIndex = bProgram ? m_avFormat->programs[m_program]->nb_stream_indexes : m_avFormat->nb_streams;
+    const unsigned int nbIndex{ bProgram ? m_avFormat->programs[m_program]->nb_stream_indexes : m_avFormat->nb_streams };
 
     // File has PGS streams
     bool bHasPGS{ false };
@@ -3000,12 +2998,12 @@ STDMETHODIMP CLAVFDemuxer::CreateStreams()
     // add streams from selected program, or all streams if no program was selected
     for (unsigned int i{ 0U }; i < nbIndex; ++i)
     {
-        int const streamIdx = bProgram ? m_avFormat->programs[m_program]->stream_index[i] : i;
+        const int streamIdx{ static_cast<int>(bProgram ? m_avFormat->programs[m_program]->stream_index[i] : i) };
         if (S_OK != AddStream(streamIdx)) {
             continue;
         }
 
-        AVStream *st = m_avFormat->streams[streamIdx];
+        AVStream * st{ m_avFormat->streams[streamIdx] };
         if ((st->codecpar->codec_type == AVMEDIA_TYPE_VIDEO) || (st->codecpar->codec_type == AVMEDIA_TYPE_AUDIO))
         {
             if (st->duration != AV_NOPTS_VALUE)
@@ -3070,8 +3068,7 @@ STDMETHODIMP CLAVFDemuxer::CreateStreams()
         {
             if (m_avFormat->streams[i]->codecpar->codec_type == AVMEDIA_TYPE_SUBTITLE)
             {
-                AVDictionaryEntry *e =
-                    av_dict_get(m_avFormat->streams[i]->metadata, "3d-plane", nullptr, AV_DICT_IGNORE_SUFFIX);
+                AVDictionaryEntry * e{ av_dict_get(m_avFormat->streams[i]->metadata, "3d-plane", nullptr, AV_DICT_IGNORE_SUFFIX) };
                 if (e && (e->value))
                 {
                     pg_sequences.push_back(std::string(e->value));
@@ -3088,7 +3085,7 @@ STDMETHODIMP CLAVFDemuxer::CreateStreams()
 
             // the values come from file metadata and can be of any length
             std::string offsets;
-            for (auto it = pg_sequences.begin(); it != pg_sequences.end(); ++it)
+            for (auto it{ pg_sequences.begin() }; it != pg_sequences.end(); ++it)
             {
                 if (!offsets.empty())
                 {
@@ -3101,20 +3098,20 @@ STDMETHODIMP CLAVFDemuxer::CreateStreams()
         }
     }
 
-    auto pLayerConfig = dynamic_cast<ILAVFSettingsEnhancementLayers *>(m_pSettings);
+    auto pLayerConfig{ dynamic_cast<ILAVFSettingsEnhancementLayers *>(m_pSettings) };
     if (pLayerConfig && (pLayerConfig->GetDemuxVideoEnhancementLayers()) && m_streams[video_el].empty())
     {
         for (unsigned int i{ 0U }; i < nbIndex; ++i)
         {
-            unsigned int const streamIdx = bProgram ? m_avFormat->programs[m_program]->stream_index[i] : i;
-            AVStream *st = m_avFormat->streams[streamIdx];
+            const unsigned int streamIdx{ bProgram ? m_avFormat->programs[m_program]->stream_index[i] : i };
+            AVStream * st{ m_avFormat->streams[streamIdx] };
 
             if (st->codecpar->codec_type == AVMEDIA_TYPE_VIDEO)
             {
-                const AVPacketSideData *data = av_packet_side_data_get(st->codecpar->coded_side_data, st->codecpar->nb_coded_side_data, AV_PKT_DATA_DOVI_CONF);
+                const AVPacketSideData * data{ av_packet_side_data_get(st->codecpar->coded_side_data, st->codecpar->nb_coded_side_data, AV_PKT_DATA_DOVI_CONF) };
                 if (data)
                 {
-                    AVDOVIDecoderConfigurationRecord *dovi = reinterpret_cast<AVDOVIDecoderConfigurationRecord *>(data->data);
+                    AVDOVIDecoderConfigurationRecord * dovi{ reinterpret_cast<AVDOVIDecoderConfigurationRecord *>(data->data) };
                     if ((dovi->dv_profile == 7) && (dovi->el_present_flag))
                     {
                         CreateDOVIEnhancementLayerSubStream(streamIdx);
@@ -3134,12 +3131,12 @@ STDMETHODIMP CLAVFDemuxer::CreateDOVIEnhancementLayerSubStream(DWORD dwParentStr
         return E_UNEXPECTED;
     }
 
-    const AVBitStreamFilter *dovi_bsf = av_bsf_get_by_name("dovi_split");
+    const AVBitStreamFilter * dovi_bsf{ av_bsf_get_by_name("dovi_split") };
     if (dovi_bsf == nullptr) { return E_UNEXPECTED; }
 
-    AVStream *bl_st = m_avFormat->streams[dwParentStream];
+    AVStream * bl_st{ m_avFormat->streams[dwParentStream] };
 
-    int ret = av_bsf_alloc(dovi_bsf, &m_DOVI.bsf);
+    int ret{ av_bsf_alloc(dovi_bsf, &m_DOVI.bsf) };
     if (ret < 0) { return E_FAIL; }
 
     // set mode for the EL stream, we want the EL and the RPU data
@@ -3157,7 +3154,7 @@ STDMETHODIMP CLAVFDemuxer::CreateDOVIEnhancementLayerSubStream(DWORD dwParentStr
     }
 
     // create fake stream for the Enhancement Layer
-    AVStream *el_st = avformat_new_stream(m_avFormat, nullptr);
+    AVStream * el_st{ avformat_new_stream(m_avFormat, nullptr) };
     avcodec_parameters_copy(el_st->codecpar, m_DOVI.bsf->par_out);
 
     // setup faux per-stream data for MP4/MOV
@@ -3216,7 +3213,7 @@ REFERENCE_TIME CLAVFDemuxer::ConvertTimestampToRT(std::int64_t pts, int num, int
     }
 
     // Let av_rescale do the work, its smart enough to not overflow
-    REFERENCE_TIME const timestamp = av_rescale(pts, static_cast<std::int64_t>(num) * DSHOW_TIME_BASE, den);
+    const REFERENCE_TIME timestamp{ av_rescale(pts, static_cast<std::int64_t>(num) * DSHOW_TIME_BASE, den) };
 
     return timestamp;
 }
@@ -3242,7 +3239,7 @@ std::int64_t CLAVFDemuxer::ConvertRTToTimestamp(REFERENCE_TIME timestamp, int nu
         }
     }
 
-    std::int64_t pts = av_rescale(timestamp, den, static_cast<std::int64_t>(num) * DSHOW_TIME_BASE);
+    std::int64_t pts{ av_rescale(timestamp, den, static_cast<std::int64_t>(num) * DSHOW_TIME_BASE) };
     if (starttime != 0)
     {
         pts += starttime;
@@ -3255,7 +3252,7 @@ HRESULT CLAVFDemuxer::UpdateForcedSubtitleStream(unsigned audio_pid)
 {
     if (!m_avFormat || (audio_pid >= m_avFormat->nb_streams)) { return E_UNEXPECTED; }
 
-    stream *audiost = GetStreams(audio)->FindStream(audio_pid);
+    stream * audiost{ GetStreams(audio)->FindStream(audio_pid) };
     if (!audiost) { return E_FAIL; }
 
     // Build CSubtitleSelector for this special case
@@ -3270,21 +3267,21 @@ HRESULT CLAVFDemuxer::UpdateForcedSubtitleStream(unsigned audio_pid)
     selector.subtitleLanguage = "*";
     selectors.push_back(selector);
 
-    const stream *subst = SelectSubtitleStream(selectors, audiost->language);
+    const stream * subst{ SelectSubtitleStream(selectors, audiost->language) };
     if (subst)
     {
         m_ForcedSubStream = subst->pid;
 
-        CStreamList *streams = GetStreams(subpic);
-        stream *forced = streams->FindStream(FORCED_SUBTITLE_PID);
+        CStreamList * streams{ GetStreams(subpic) };
+        stream * forced{ streams->FindStream(FORCED_SUBTITLE_PID) };
         if (forced)
         {
-            CMediaType const mtype = forced->streamInfo->mtypes.back();
+            const CMediaType mtype{ forced->streamInfo->mtypes.back() };
             forced->streamInfo->mtypes.pop_back();
             forced->language = audiost->language;
             forced->lcid = audiost->lcid;
 
-            SUBTITLEINFO *subInfo = reinterpret_cast<SUBTITLEINFO *>(mtype.Format());
+            SUBTITLEINFO * subInfo{ reinterpret_cast<SUBTITLEINFO *>(mtype.Format()) };
             ::strncpy_s(subInfo->IsoLang.data(), subInfo->IsoLang.size(), audiost->language.c_str(), 3);
             subInfo->IsoLang[3U] = 0;
 
@@ -3299,12 +3296,12 @@ HRESULT CLAVFDemuxer::UpdateForcedSubtitleStream(unsigned audio_pid)
 const CBaseDemuxer::stream *CLAVFDemuxer::SelectVideoStream()
 {
     const stream *best{ nullptr };
-    CStreamList *streams = GetStreams(video);
+    CStreamList * streams{ GetStreams(video) };
 
     std::deque<stream>::iterator it;
     for (it = streams->begin(); it != streams->end(); ++it)
     {
-        stream *check = &*it;
+        stream * check{ &*it };
 
         if (!best)
         {
@@ -3321,8 +3318,8 @@ const CBaseDemuxer::stream *CLAVFDemuxer::SelectVideoStream()
         }
 
         // prefer default streams
-        bool const checkDefault = m_avFormat->streams[check->pid]->disposition & AV_DISPOSITION_DEFAULT;
-        bool const bestDefault = m_avFormat->streams[best->pid]->disposition & AV_DISPOSITION_DEFAULT;
+        const bool checkDefault{ (m_avFormat->streams[check->pid]->disposition & AV_DISPOSITION_DEFAULT) != 0 };
+        const bool bestDefault{ (m_avFormat->streams[best->pid]->disposition & AV_DISPOSITION_DEFAULT) != 0 };
 
         if (checkDefault != bestDefault)
         {
@@ -3332,14 +3329,14 @@ const CBaseDemuxer::stream *CLAVFDemuxer::SelectVideoStream()
             continue;
         }
 
-        std::uint64_t const bestPixels = static_cast<std::uint64_t>(m_avFormat->streams[best->pid]->codecpar->width) *
-                              m_avFormat->streams[best->pid]->codecpar->height;
-        std::uint64_t const checkPixels = static_cast<std::uint64_t>(m_avFormat->streams[check->pid]->codecpar->width) *
-                               m_avFormat->streams[check->pid]->codecpar->height;
+        const std::uint64_t bestPixels{ static_cast<std::uint64_t>(m_avFormat->streams[best->pid]->codecpar->width) *
+                              m_avFormat->streams[best->pid]->codecpar->height };
+        const std::uint64_t checkPixels{ static_cast<std::uint64_t>(m_avFormat->streams[check->pid]->codecpar->width) *
+                               m_avFormat->streams[check->pid]->codecpar->height };
 
-        int const check_nb_f = av_lav_stream_codec_info_nb_frames(m_avFormat->streams[check->pid]);
-        int const best_nb_f = av_lav_stream_codec_info_nb_frames(m_avFormat->streams[best->pid]);
-        if (m_bRM && (check_nb_f > 0 && best_nb_f <= 0))
+        const int check_nb_f{ av_lav_stream_codec_info_nb_frames(m_avFormat->streams[check->pid]) };
+        const int best_nb_f{ av_lav_stream_codec_info_nb_frames(m_avFormat->streams[best->pid]) };
+        if (m_bRM && ((check_nb_f > 0) && (best_nb_f <= 0)))
         {
             best = check;
         }
@@ -3360,8 +3357,8 @@ const CBaseDemuxer::stream *CLAVFDemuxer::SelectVideoStream()
             }
             else if (checkPixels == bestPixels)
             {
-                std::int64_t const best_rate = m_avFormat->streams[best->pid]->codecpar->bit_rate;
-                std::int64_t const check_rate = m_avFormat->streams[check->pid]->codecpar->bit_rate;
+                const std::int64_t best_rate{ m_avFormat->streams[best->pid]->codecpar->bit_rate };
+                const std::int64_t check_rate{ m_avFormat->streams[check->pid]->codecpar->bit_rate };
                 if (best_rate && check_rate && (check_rate > best_rate)) {
                     best = check;
                 }
@@ -3372,9 +3369,9 @@ const CBaseDemuxer::stream *CLAVFDemuxer::SelectVideoStream()
     return best;
 }
 
-const CBaseDemuxer::stream* CLAVFDemuxer::SelectVideoELStream(DWORD dwVideoStreamPID)
+const CBaseDemuxer::stream * CLAVFDemuxer::SelectVideoELStream([[maybe_unused]] DWORD dwVideoStreamPID)
 {
-    CStreamList *streams = GetStreams(video_el);
+    CStreamList * streams{ GetStreams(video_el) };
     if (streams->empty() == false) {
         return &streams->front();
     }
@@ -3385,7 +3382,7 @@ const CBaseDemuxer::stream* CLAVFDemuxer::SelectVideoELStream(DWORD dwVideoStrea
 static int audio_codec_priority(const AVCodecParameters *par)
 {
     int priority{ 0 };
-    const AVCodecDescriptor *desc = avcodec_descriptor_get(par->codec_id);
+    const AVCodecDescriptor * desc{ avcodec_descriptor_get(par->codec_id) };
 
     // lossless codecs have highest priority
     if (desc && ((desc->props & (AV_CODEC_PROP_LOSSLESS | AV_CODEC_PROP_LOSSY)) == AV_CODEC_PROP_LOSSLESS))
@@ -3448,7 +3445,7 @@ static int audio_codec_priority(const AVCodecParameters *par)
 const CBaseDemuxer::stream *CLAVFDemuxer::SelectAudioStream(std::list<std::string> prefLanguages)
 {
     const stream *best{ nullptr };
-    CStreamList *streams = GetStreams(audio);
+    CStreamList * streams{ GetStreams(audio) };
 
     std::deque<stream *> checkedStreams;
 
@@ -3458,11 +3455,11 @@ const CBaseDemuxer::stream *CLAVFDemuxer::SelectAudioStream(std::list<std::strin
         std::list<std::string>::iterator it;
         for (it = prefLanguages.begin(); it != prefLanguages.end(); ++it)
         {
-            std::string const checkLanguage = ProbeForISO6392(it->c_str());
+            const std::string checkLanguage{ ProbeForISO6392(it->c_str()) };
             std::deque<stream>::iterator sit;
             for (sit = streams->begin(); sit != streams->end(); ++sit)
             {
-                std::string const language = sit->language;
+                const std::string language{ sit->language };
                 // check if the language matches
                 if (language == checkLanguage)
                 {
@@ -3500,8 +3497,8 @@ const CBaseDemuxer::stream *CLAVFDemuxer::SelectAudioStream(std::list<std::strin
         }
     }
 
-    BOOL const bCheckQuality = m_pSettings->GetPreferHighQualityAudioStreams();
-    BOOL const bImpaired = m_pSettings->GetUseAudioForHearingVisuallyImpaired();
+    const BOOL bCheckQuality{ m_pSettings->GetPreferHighQualityAudioStreams() };
+    const BOOL bImpaired{ m_pSettings->GetUseAudioForHearingVisuallyImpaired() };
 #define DISPO_IMPAIRED (AV_DISPOSITION_HEARING_IMPAIRED | AV_DISPOSITION_VISUAL_IMPAIRED)
 
     if (!best && !checkedStreams.empty())
@@ -3522,8 +3519,8 @@ const CBaseDemuxer::stream *CLAVFDemuxer::SelectAudioStream(std::list<std::strin
                     best = *qualityIt;
                     continue;
                 }
-                AVStream *old_stream = m_avFormat->streams[best->pid];
-                AVStream *new_stream = m_avFormat->streams[(*qualityIt)->pid];
+                AVStream * old_stream{ m_avFormat->streams[best->pid] };
+                AVStream * new_stream{ m_avFormat->streams[(*qualityIt)->pid] };
 
                 // ignore streams with an unknown codec or no decoder
                 if ((new_stream->codecpar->codec_id == AV_CODEC_ID_NONE) || (avcodec_find_decoder(new_stream->codecpar->codec_id) == nullptr)) {
@@ -3534,9 +3531,9 @@ const CBaseDemuxer::stream *CLAVFDemuxer::SelectAudioStream(std::list<std::strin
                     continue;
                 }
 
-                int const check_nb_f = av_lav_stream_codec_info_nb_frames(new_stream);
-                int const best_nb_f = av_lav_stream_codec_info_nb_frames(old_stream);
-                if (m_bRM && (check_nb_f > 0 && best_nb_f <= 0))
+                const int check_nb_f{ av_lav_stream_codec_info_nb_frames(new_stream) };
+                const int best_nb_f{ av_lav_stream_codec_info_nb_frames(old_stream) };
+                if (m_bRM && ((check_nb_f > 0) && (best_nb_f <= 0)))
                 {
                     best = *qualityIt;
                 }
@@ -3556,8 +3553,8 @@ const CBaseDemuxer::stream *CLAVFDemuxer::SelectAudioStream(std::list<std::strin
                     }
 
                     // First, check number of channels
-                    int const old_num_chans = old_stream->codecpar->ch_layout.nb_channels;
-                    int const new_num_chans = new_stream->codecpar->ch_layout.nb_channels;
+                    const int old_num_chans{ old_stream->codecpar->ch_layout.nb_channels };
+                    const int new_num_chans{ new_stream->codecpar->ch_layout.nb_channels };
                     if (new_num_chans > old_num_chans)
                     {
                         best = *qualityIt;
@@ -3565,8 +3562,8 @@ const CBaseDemuxer::stream *CLAVFDemuxer::SelectAudioStream(std::list<std::strin
                     else if (new_num_chans == old_num_chans)
                     {
                         // Same number of channels, check codec
-                        int const old_priority = audio_codec_priority(old_stream->codecpar);
-                        int const new_priority = audio_codec_priority(new_stream->codecpar);
+                        const int old_priority{ audio_codec_priority(old_stream->codecpar) };
+                        const int new_priority{ audio_codec_priority(new_stream->codecpar) };
                         if (new_priority > old_priority)
                         {
                             best = *qualityIt;
@@ -3589,7 +3586,9 @@ static inline bool does_language_match(std::string selector, std::string selecte
 static inline char asciitolower(char in)
 {
     if ((in <= 'Z') && (in >= 'A')) { return in - ('Z' - 'z'); }
-    return in;
+    {
+        return in;
+    }
 }
 
 // Select the best subtitle stream
@@ -3597,11 +3596,11 @@ const CBaseDemuxer::stream *CLAVFDemuxer::SelectSubtitleStream(std::list<CSubtit
                                                                std::string audioLanguage)
 {
     const stream *best{ nullptr };
-    CStreamList *streams = GetStreams(subpic);
+    CStreamList * streams{ GetStreams(subpic) };
 
     std::deque<stream *> checkedStreams;
 
-    std::list<CSubtitleSelector>::iterator it = subtitleSelectors.begin();
+    std::list<CSubtitleSelector>::iterator it{ subtitleSelectors.begin() };
     for (it = subtitleSelectors.begin(); (it != subtitleSelectors.end()) && checkedStreams.empty(); ++it)
     {
 
@@ -3614,7 +3613,7 @@ const CBaseDemuxer::stream *CLAVFDemuxer::SelectSubtitleStream(std::list<CSubtit
         }
 
         // lower-case version of the trackname query
-        std::string subtitleTrackNameQueryLower = it->subtitleTrackName;
+        std::string subtitleTrackNameQueryLower{ it->subtitleTrackName };
         if (subtitleTrackNameQueryLower.empty() == false) {
             std::transform(subtitleTrackNameQueryLower.begin(), subtitleTrackNameQueryLower.end(),
                            subtitleTrackNameQueryLower.begin(), asciitolower);
@@ -3631,7 +3630,7 @@ const CBaseDemuxer::stream *CLAVFDemuxer::SelectSubtitleStream(std::list<CSubtit
             if (!subtitleTrackNameQueryLower.empty())
             {
                 // create lowercase version of the track name
-                std::string trackNameLower = sit->trackName;
+                std::string trackNameLower{ sit->trackName };
                 std::transform(trackNameLower.begin(), trackNameLower.end(), trackNameLower.begin(), asciitolower);
 
                 if (trackNameLower.find(subtitleTrackNameQueryLower) == std::string::npos) {
@@ -3648,33 +3647,30 @@ const CBaseDemuxer::stream *CLAVFDemuxer::SelectSubtitleStream(std::list<CSubtit
                 continue;
             }
 
-            bool const streamIsDefault = m_avFormat->streams[sit->pid]->disposition & AV_DISPOSITION_DEFAULT;
-            bool const streamIsForced = m_avFormat->streams[sit->pid]->disposition & AV_DISPOSITION_FORCED;
-            bool const streamIsImpaired = m_avFormat->streams[sit->pid]->disposition &
-                                    (AV_DISPOSITION_HEARING_IMPAIRED | AV_DISPOSITION_VISUAL_IMPAIRED);
-            bool const streamIsNormal = !streamIsDefault && !streamIsForced && !streamIsImpaired;
-            bool const streamIsPgsFormat =
-                (m_avFormat->streams[sit->pid]->codecpar->codec_id == AV_CODEC_ID_HDMV_PGS_SUBTITLE);
+            const bool streamIsDefault{ (m_avFormat->streams[sit->pid]->disposition & AV_DISPOSITION_DEFAULT) != 0 };
+            const bool streamIsForced{ (m_avFormat->streams[sit->pid]->disposition & AV_DISPOSITION_FORCED) != 0 };
+            const bool streamIsImpaired{ (m_avFormat->streams[sit->pid]->disposition &
+                                    (AV_DISPOSITION_HEARING_IMPAIRED | AV_DISPOSITION_VISUAL_IMPAIRED)) != 0 };
+            const bool streamIsNormal{ !streamIsDefault && !streamIsForced && !streamIsImpaired };
+            const bool streamIsPgsFormat{ (m_avFormat->streams[sit->pid]->codecpar->codec_id == AV_CODEC_ID_HDMV_PGS_SUBTITLE) };
 
-            bool const flagsSetMatch =
-                ((it->dwFlagsSet == 0) ||
+            const bool flagsSetMatch{ ((it->dwFlagsSet == 0) ||
                  ((it->dwFlagsSet & SUBTITLE_FLAG_DEFAULT) && streamIsDefault) ||
                  ((it->dwFlagsSet & SUBTITLE_FLAG_FORCED) && streamIsForced) ||
                  ((it->dwFlagsSet & SUBTITLE_FLAG_IMPAIRED) && streamIsImpaired) ||
                  ((it->dwFlagsSet & SUBTITLE_FLAG_PGS) && streamIsPgsFormat) ||
                  ((it->dwFlagsSet & SUBTITLE_FLAG_NORMAL) && streamIsNormal)
-                );
+                ) };
 
-            bool const flagsNotMatch =
-                (!((it->dwFlagsNot & SUBTITLE_FLAG_DEFAULT) && streamIsDefault) &&
+            const bool flagsNotMatch{ (!((it->dwFlagsNot & SUBTITLE_FLAG_DEFAULT) && streamIsDefault) &&
                  !((it->dwFlagsNot & SUBTITLE_FLAG_FORCED) && streamIsForced) &&
                  !((it->dwFlagsNot & SUBTITLE_FLAG_IMPAIRED) && streamIsImpaired) &&
                  !((it->dwFlagsNot & SUBTITLE_FLAG_NORMAL) && streamIsNormal)
-                );
+                ) };
 
             if (flagsSetMatch && flagsNotMatch)
             {
-                std::string const streamLanguage = sit->language;
+                const std::string streamLanguage{ sit->language };
                 if (does_language_match(it->subtitleLanguage, streamLanguage)) {
                     checkedStreams.push_back(&*sit);
                 }
@@ -3691,7 +3687,6 @@ const CBaseDemuxer::stream *CLAVFDemuxer::SelectSubtitleStream(std::list<CSubtit
     return best;
 }
 
-#include "libavformat/isom.h"
 
 STDMETHODIMP_(DWORD) CLAVFDemuxer::GetStreamFlags(DWORD dwStream)
 {
@@ -3703,29 +3698,29 @@ STDMETHODIMP_(DWORD) CLAVFDemuxer::GetStreamFlags(DWORD dwStream)
     }
 
     DWORD dwFlags{ 0U };
-    AVStream *st = m_avFormat->streams[dwStream];
+    AVStream * st{ m_avFormat->streams[dwStream] };
 
     if (std::strcmp(m_pszInputFormat, "rawvideo") == 0) {
         dwFlags |= LAV_STREAM_FLAG_ONLY_DTS;
     }
 
     if ((st->codecpar->codec_id == AV_CODEC_ID_H264) &&
-        (m_bAVI || m_bPMP || (m_bMatroska && (!st->codecpar->extradata_size || st->codecpar->extradata[0U] != 1)) ||
-         (m_bMP4 && st->priv_data && (reinterpret_cast<MOVStreamContext *>(st->priv_data))->ctts_count == 0))) {
+        (m_bAVI || m_bPMP || (m_bMatroska && (!st->codecpar->extradata_size || (st->codecpar->extradata[0U] != 1))) ||
+         (m_bMP4 && st->priv_data && ((reinterpret_cast<MOVStreamContext *>(st->priv_data))->ctts_count == 0)))) {
         dwFlags |= LAV_STREAM_FLAG_ONLY_DTS;
     }
 
     if ((st->codecpar->codec_id == AV_CODEC_ID_HEVC) &&
-        (m_bAVI || (m_bMP4 && st->priv_data && (reinterpret_cast<MOVStreamContext *>(st->priv_data))->ctts_count == 0))) {
+        (m_bAVI || (m_bMP4 && st->priv_data && ((reinterpret_cast<MOVStreamContext *>(st->priv_data))->ctts_count == 0)))) {
         dwFlags |= LAV_STREAM_FLAG_ONLY_DTS;
     }
 
     if ((st->codecpar->codec_id == AV_CODEC_ID_VVC) &&
-        (m_bAVI || (m_bMP4 && st->priv_data && (reinterpret_cast<MOVStreamContext *>(st->priv_data))->ctts_count == 0))) {
+        (m_bAVI || (m_bMP4 && st->priv_data && ((reinterpret_cast<MOVStreamContext *>(st->priv_data))->ctts_count == 0)))) {
         dwFlags |= LAV_STREAM_FLAG_ONLY_DTS;
     }
 
-    if (m_bMatroska && (st->codecpar->codec_id == AV_CODEC_ID_RV30 || st->codecpar->codec_id == AV_CODEC_ID_RV40)) {
+    if (m_bMatroska && ((st->codecpar->codec_id == AV_CODEC_ID_RV30) || (st->codecpar->codec_id == AV_CODEC_ID_RV40))) {
         dwFlags |= LAV_STREAM_FLAG_RV34_MKV;
     }
 
@@ -3756,7 +3751,7 @@ STDMETHODIMP CLAVFDemuxer::GetSideData(DWORD dwStream, GUID guidType, const BYTE
 
     if (guidType == IID_MediaSideDataFFMpeg)
     {
-        CBaseDemuxer::stream *pStream = FindStream(dwStream);
+        CBaseDemuxer::stream * pStream{ FindStream(dwStream) };
         if (!pStream) { return E_FAIL; }
 
         pStream->SideData.side_data = m_avFormat->streams[dwStream]->codecpar->coded_side_data;
@@ -3780,14 +3775,14 @@ STDMETHODIMP CLAVFDemuxer::GetBSTRMetadata(const char *key, BSTR *pbstrValue, in
 
     if ((::_stricmp(key, "rotate") == 0) && (stream >= 0))
     {
-        const AVPacketSideData *sd = av_packet_side_data_get(
+        const AVPacketSideData * sd{ av_packet_side_data_get(
             m_avFormat->streams[stream]->codecpar->coded_side_data,
-            m_avFormat->streams[stream]->codecpar->nb_coded_side_data, AV_PKT_DATA_DISPLAYMATRIX);
+            m_avFormat->streams[stream]->codecpar->nb_coded_side_data, AV_PKT_DATA_DISPLAYMATRIX) };
 
         if (sd && (sd->size == (9*sizeof(std::int32_t))))
         {
-            double const dRotation = av_display_rotation_get(reinterpret_cast<const std::int32_t *>(sd->data));
-            int nRotation = -lrint(dRotation);
+            const double dRotation{ av_display_rotation_get(reinterpret_cast<const std::int32_t *>(sd->data)) };
+            int nRotation{ -lrint(dRotation) };
 
             // normalize rotation to 0-360
             while (nRotation < 0) {
@@ -3807,8 +3802,8 @@ STDMETHODIMP CLAVFDemuxer::GetBSTRMetadata(const char *key, BSTR *pbstrValue, in
         }
     }
 
-    AVDictionaryEntry *entry = av_dict_get(stream >= 0 ? m_avFormat->streams[stream]->metadata : m_avFormat->metadata,
-                                           key, nullptr, AV_DICT_IGNORE_SUFFIX);
+    AVDictionaryEntry * entry{ av_dict_get(stream >= 0 ? m_avFormat->streams[stream]->metadata : m_avFormat->metadata,
+                                           key, nullptr, AV_DICT_IGNORE_SUFFIX) };
     if (!entry || (!entry->value) || (entry->value[0U] == '\0')) { return VFW_E_NOT_FOUND; }
 
     *pbstrValue = ConvertCharToBSTR(entry->value);

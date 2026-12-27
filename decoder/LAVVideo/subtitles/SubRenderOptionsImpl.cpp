@@ -47,19 +47,23 @@ static const SubRenderOption *sropt_find_option(const SubRenderOption *options, 
 }
 
 #define GET_OPT_AND_VALIDATE(t)                                      \
-    const SubRenderOption *o = sropt_find_option(options, field, 0); \
+    const SubRenderOption *o{ sropt_find_option(options, field, 0) }; \
     CheckPointer(value, E_POINTER);                                  \
     CheckPointer(o, E_INVALIDARG);                                   \
     if (o->type != t)                                                \
-        return E_INVALIDARG;
+    {                                                                \
+        return E_INVALIDARG;                                         \
+    }
 
-#define GET_VALUE std::memcpy(value, (reinterpret_cast<uint8_t *>(context)) + o->offset, sizeof(*value));
+#define GET_VALUE std::memcpy(value, (reinterpret_cast<std::uint8_t *>(context)) + o->offset, sizeof(*value));
 
 #define SET_OPT_AND_VALIDATE(t)                                                        \
-    const SubRenderOption *o = sropt_find_option(options, field, SROPT_FLAG_READONLY); \
+    const SubRenderOption *o{ sropt_find_option(options, field, SROPT_FLAG_READONLY) }; \
     CheckPointer(o, E_INVALIDARG);                                                     \
     if (o->type != t)                                                                  \
-        return E_INVALIDARG;
+    {                                                                                  \
+        return E_INVALIDARG;                                                           \
+    }
 
 #define SET_VALUE                                                    \
     std::memcpy((reinterpret_cast<std::uint8_t *>(context)) + o->offset, &value, sizeof(value)); \
@@ -112,7 +116,7 @@ STDMETHODIMP CSubRenderOptionsImpl::GetString(LPCSTR field, LPWSTR *value, int *
     GET_OPT_AND_VALIDATE(SROPT_TYPE_STRING)
     CheckPointer(chars, E_POINTER);
 
-    const LPWSTR string = *reinterpret_cast<LPWSTR *>(((reinterpret_cast<std::uint8_t *>(context)) + o->offset));
+    const LPWSTR string{ *reinterpret_cast<LPWSTR *>(((reinterpret_cast<std::uint8_t *>(context)) + o->offset)) };
     if (!string)
     {
         *value = nullptr;
@@ -121,7 +125,7 @@ STDMETHODIMP CSubRenderOptionsImpl::GetString(LPCSTR field, LPWSTR *value, int *
     }
 
     *chars = static_cast<int>(std::wcslen(string));
-    *value = (LPWSTR)LocalAlloc(0, sizeof(WCHAR) * (*chars + 1));
+    *value = static_cast<LPWSTR>(LocalAlloc(0, sizeof(WCHAR) * (*chars + 1)));
     CheckPointer(*value, E_OUTOFMEMORY);
     ::wcscpy_s(*value, *chars + 1, string);
 

@@ -27,16 +27,15 @@
 #include "parsers/MPEG2HeaderParser.h"
 #include "parsers/VC1HeaderParser.h"
 
-#include <array>
-#include <cstddef>
-#include <cstdint>
-
-
 #ifdef _WIN32
 #include <dxva2api.h>
 #include <evr.h>
 #include <Shlwapi.h>
 #endif
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
 
 
 // Timestamp padding to avoid an issue with negative timestamps
@@ -56,17 +55,17 @@ ILAVDecoder *CreateDecoderQuickSync()
 // Codec FourCC map
 ////////////////////////////////////////////////////////////////////////////////
 
-static const FOURCC FourCC_MPG2 = mmioFOURCC('M', 'P', 'G', '2');
-static const FOURCC FourCC_VC1 = mmioFOURCC('W', 'V', 'C', '1');
-static const FOURCC FourCC_WMV3 = mmioFOURCC('W', 'M', 'V', '3');
-static const FOURCC FourCC_H264 = mmioFOURCC('H', '2', '6', '4');
-static const FOURCC FourCC_AVC1 = mmioFOURCC('A', 'V', 'C', '1');
+static const FOURCC FourCC_MPG2{ mmioFOURCC('M', 'P', 'G', '2') };
+static const FOURCC FourCC_VC1{ mmioFOURCC('W', 'V', 'C', '1') };
+static const FOURCC FourCC_WMV3{ mmioFOURCC('W', 'M', 'V', '3') };
+static const FOURCC FourCC_H264{ mmioFOURCC('H', '2', '6', '4') };
+static const FOURCC FourCC_AVC1{ mmioFOURCC('A', 'V', 'C', '1') };
 
 static struct
 {
     AVCodecID ffcodec;
     FOURCC fourCC;
-} quicksync_codecs[] = {
+} quicksync_codecs[]{ 
     {AV_CODEC_ID_MPEG2VIDEO, FourCC_MPG2},
     {AV_CODEC_ID_VC1, FourCC_VC1},
     {AV_CODEC_ID_WMV3, FourCC_WMV3},
@@ -108,19 +107,19 @@ class CQSMediaSample final : public IMediaSample
     }
     STDMETHODIMP_(ULONG) AddRef()
     {
-        LONG const lRef = InterlockedIncrement(&m_cRef);
-        return max(ULONG(lRef), 1ul);
+        const LONG lRef{ static_cast<LONG>(InterlockedIncrement(&m_cRef)) };
+        return max(static_cast<ULONG>(lRef), 1ul);
     }
     STDMETHODIMP_(ULONG) Release()
     {
-        LONG const lRef = InterlockedDecrement(&m_cRef);
+        const LONG lRef{ static_cast<LONG>(InterlockedDecrement(&m_cRef)) };
         if (lRef == 0)
         {
             ++m_cRef;
             delete this;
             return 0;
         }
-        return max(ULONG(lRef), 1ul);
+        return max(static_cast<ULONG>(lRef), 1ul);
     }
 
     // IMediaSample
@@ -175,30 +174,30 @@ class CQSMediaSample final : public IMediaSample
         return S_OK;
     }
     STDMETHODIMP IsPreroll(void) { return E_NOTIMPL; }
-    STDMETHODIMP SetPreroll(BOOL bIsPreroll) { return E_NOTIMPL; }
+    STDMETHODIMP SetPreroll([[maybe_unused]] BOOL bIsPreroll) { return E_NOTIMPL; }
     STDMETHODIMP_(long) GetActualDataLength(void) { return m_lActualLen; }
     STDMETHODIMP SetActualDataLength(long length)
     {
         m_lActualLen = length;
         return S_OK;
     }
-    STDMETHODIMP GetMediaType(AM_MEDIA_TYPE **ppMediaType) { return S_FALSE; }
-    STDMETHODIMP SetMediaType(AM_MEDIA_TYPE *pMediaType) { return E_NOTIMPL; }
+    STDMETHODIMP GetMediaType([[maybe_unused]] AM_MEDIA_TYPE **ppMediaType) { return S_FALSE; }
+    STDMETHODIMP SetMediaType([[maybe_unused]] AM_MEDIA_TYPE *pMediaType) { return E_NOTIMPL; }
     STDMETHODIMP IsDiscontinuity(void) { return m_bDiscontinuity ? S_OK : S_FALSE; }
     STDMETHODIMP SetDiscontinuity(BOOL bDiscontinuity)
     {
         m_bDiscontinuity = bDiscontinuity;
         return S_OK;
     }
-    STDMETHODIMP GetMediaTime(LONGLONG *pTimeStart, LONGLONG *pTimeEnd) { return E_NOTIMPL; }
-    STDMETHODIMP SetMediaTime(LONGLONG *pTimeStart, LONGLONG *pTimeEnd) { return E_NOTIMPL; }
+    STDMETHODIMP GetMediaTime([[maybe_unused]] LONGLONG *pTimeStart, [[maybe_unused]] LONGLONG *pTimeEnd) { return E_NOTIMPL; }
+    STDMETHODIMP SetMediaTime([[maybe_unused]] LONGLONG *pTimeStart, [[maybe_unused]] LONGLONG *pTimeEnd) { return E_NOTIMPL; }
 
   private:
     BYTE *m_pBuffer{ nullptr };
     long m_lLen{ 0 };
     long m_lActualLen{ 0 };
-    REFERENCE_TIME m_rtStart = AV_NOPTS_VALUE;
-    REFERENCE_TIME m_rtStop = AV_NOPTS_VALUE;
+    REFERENCE_TIME m_rtStart{ AV_NOPTS_VALUE };
+    REFERENCE_TIME m_rtStop{ AV_NOPTS_VALUE };
 
     BOOL m_bSyncPoint{ FALSE };
     BOOL m_bDiscontinuity{ FALSE };
@@ -219,7 +218,9 @@ class CIDirect3DDeviceManager9Proxy final : public IDirect3DDeviceManager9
     if (!m_D3DManager)                     \
     {                                      \
         if (FAILED(CreateDeviceManager())) \
+        {                                  \
             return E_FAIL;                 \
+        }                                  \
     }
 
     // IUnknown
@@ -230,19 +231,19 @@ class CIDirect3DDeviceManager9Proxy final : public IDirect3DDeviceManager9
     }
     ULONG STDMETHODCALLTYPE AddRef(void)
     {
-        ULONG const lRef = InterlockedIncrement(&m_cRef);
-        return max(ULONG(lRef), 1ul);
+        const ULONG lRef{ InterlockedIncrement(&m_cRef) };
+        return max(static_cast<ULONG>(lRef), 1ul);
     }
     ULONG STDMETHODCALLTYPE Release(void)
     {
-        ULONG const lRef = InterlockedDecrement(&m_cRef);
+        const ULONG lRef{ InterlockedDecrement(&m_cRef) };
         if (lRef == 0)
         {
             ++m_cRef;
             delete this;
             return 0;
         }
-        return max(ULONG(lRef), 1ul);
+        return max(static_cast<ULONG>(lRef), 1ul);
     }
 
     // IDirect3DDeviceManager9
@@ -324,8 +325,8 @@ class CIDirect3DDeviceManager9Proxy final : public IDirect3DDeviceManager9
 CDecQuickSync::CDecQuickSync(void)
     : CDecBase{}
 {
-    ZeroMemory(&qs, sizeof(qs));
-    ZeroMemory(&m_DXVAExtendedFormat, sizeof(m_DXVAExtendedFormat));
+    std::memset(&qs, 0, sizeof(qs));
+    std::memset(&m_DXVAExtendedFormat, 0, sizeof(m_DXVAExtendedFormat));
 }
 
 CDecQuickSync::~CDecQuickSync(void)
@@ -355,7 +356,7 @@ STDMETHODIMP CDecQuickSync::Init()
 {
     DbgLog((LOG_TRACE, 10, L"CDecQuickSync::Init(): Trying to open QuickSync decoder"));
 
-    int const flags = av_get_cpu_flags();
+    const int flags{ av_get_cpu_flags() };
     if (!(flags & AV_CPU_FLAG_SSE4))
     {
         DbgLog((LOG_TRACE, 10, L"-> CPU is not SSE 4.1 capable, this is not even worth a try...."));
@@ -376,19 +377,19 @@ STDMETHODIMP CDecQuickSync::Init()
             return E_FAIL;
         }
 
-        qs.create = reinterpret_cast<pcreateQuickSync *>(GetProcAddress(qs.quickSyncLib, "createQuickSync"));
+        qs.create = reinterpret_cast<pcreateQuickSync>(GetProcAddress(qs.quickSyncLib, "createQuickSync"));
         if (qs.create == nullptr)
         {
             DbgLog((LOG_ERROR, 10, L"-> Failed to load function \"createQuickSync\""));
             return E_FAIL;
         }
-        qs.destroy = reinterpret_cast<pdestroyQuickSync *>(GetProcAddress(qs.quickSyncLib, "destroyQuickSync"));
+        qs.destroy = reinterpret_cast<pdestroyQuickSync>(GetProcAddress(qs.quickSyncLib, "destroyQuickSync"));
         if (qs.destroy == nullptr)
         {
             DbgLog((LOG_ERROR, 10, L"-> Failed to load function \"destroyQuickSync\""));
             return E_FAIL;
         }
-        qs.check = reinterpret_cast<pcheck *>(GetProcAddress(qs.quickSyncLib, "check"));
+        qs.check = reinterpret_cast<pcheck>(GetProcAddress(qs.quickSyncLib, "check"));
         if (qs.check == nullptr)
         {
             DbgLog((LOG_ERROR, 10, L"-> Failed to load function \"check\""));
@@ -419,7 +420,7 @@ STDMETHODIMP CDecQuickSync::Check()
 {
     if (!qs.check) { return E_FAIL; }
 
-    DWORD const qsflags = qs.check();
+    const DWORD qsflags{ qs.check() };
     if (qsflags & QS_CAP_HW_ACCELERATION)
     {
         return S_OK;
@@ -466,14 +467,14 @@ STDMETHODIMP CDecQuickSync::CheckH264Sequence(const BYTE *buffer, std::size_t bu
     return S_FALSE;
 }
 
-STDMETHODIMP CDecQuickSync::InitDecoder(AVCodecID codec, const CMediaType *pmt, const MediaSideDataFFMpeg *pSideData)
+STDMETHODIMP CDecQuickSync::InitDecoder(AVCodecID codec, const CMediaType *pmt, [[maybe_unused]] const MediaSideDataFFMpeg *pSideData)
 {
     HRESULT hr{ S_OK };
     DbgLog((LOG_TRACE, 10, L"CDecQuickSync::InitDecoder(): Initializing QuickSync decoder"));
 
     DestroyDecoder(false);
 
-    FOURCC fourCC = (FOURCC)0;
+    FOURCC fourCC{ static_cast<FOURCC>(0) };
     for (int i{ 0 }; i < countof(quicksync_codecs); ++i)
     {
         if (quicksync_codecs[i].ffcodec == codec)
@@ -502,7 +503,7 @@ STDMETHODIMP CDecQuickSync::InitDecoder(AVCodecID codec, const CMediaType *pmt, 
     {
         if (pmt->formattype == FORMAT_MPEG2Video)
         {
-            MPEG2VIDEOINFO *mp2vi = reinterpret_cast<MPEG2VIDEOINFO *>(pmt->pbFormat);
+            MPEG2VIDEOINFO * mp2vi{ reinterpret_cast<MPEG2VIDEOINFO *>(pmt->pbFormat) };
             fourCC = FourCC_AVC1;
             m_bAVC1 = TRUE;
             m_nAVCNalSize = mp2vi->dwFlags;
@@ -549,7 +550,7 @@ STDMETHODIMP CDecQuickSync::InitDecoder(AVCodecID codec, const CMediaType *pmt, 
         else if (fourCC == FourCC_MPG2)
         {
             DbgLog((LOG_TRACE, 10, L"-> Scanning extradata for MPEG2 sequence header"));
-            CMPEG2HeaderParser const mpeg2parser(extradata, extralen);
+            const CMPEG2HeaderParser mpeg2parser(extradata, extralen);
             if (mpeg2parser.hdr.valid)
             {
                 if (mpeg2parser.hdr.chroma >= 2)
@@ -563,7 +564,7 @@ STDMETHODIMP CDecQuickSync::InitDecoder(AVCodecID codec, const CMediaType *pmt, 
         }
         else if (fourCC == FourCC_VC1)
         {
-            CVC1HeaderParser const vc1Parser(extradata, extralen);
+            const CVC1HeaderParser vc1Parser(extradata, extralen);
             m_bInterlaced = vc1Parser.hdr.interlaced;
         }
     }
@@ -616,23 +617,23 @@ STDMETHODIMP CDecQuickSync::InitDecoder(AVCodecID codec, const CMediaType *pmt, 
     qsConfig.bVppEnableFullRateDI = m_pSettings->GetHWAccelDeintOutput() == DeintOutput_FramePerField;
     qsConfig.bVppEnableDITimeStampsInterpolation = true;
     qsConfig.bVppEnableForcedDeinterlacing =
-        m_bDI && ((m_bInterlaced && m_pSettings->GetDeinterlacingMode() == DeintMode_Aggressive) ||
-                  m_pSettings->GetDeinterlacingMode() == DeintMode_Force);
+        m_bDI && ((m_bInterlaced && (m_pSettings->GetDeinterlacingMode() == DeintMode_Aggressive)) ||
+                  (m_pSettings->GetDeinterlacingMode() == DeintMode_Force));
 
     qsConfig.bForceFieldOrder = m_pSettings->GetDeintFieldOrder() != DeintFieldOrder_Auto;
-    qsConfig.eFieldOrder = (QsFieldOrder)m_pSettings->GetDeintFieldOrder();
+    qsConfig.eFieldOrder = static_cast<QsFieldOrder>(m_pSettings->GetDeintFieldOrder());
 
     // Save!
     m_pDecoder->SetConfig(&qsConfig);
 
-    CMediaType mt = *pmt;
+    CMediaType mt{ *pmt };
 
     // Fixup media type - the QuickSync decoder is a bit picky about this.
     // We usually do not trust the media type information and instead scan the bitstream.
     // This ensures that we only ever send valid and supported data to the decoder,
     // so with this we try to circumvent the checks in the QuickSync decoder
     mt.SetType(&MEDIATYPE_Video);
-    MPEG2VIDEOINFO *mp2vi = (*mt.FormatType() == FORMAT_MPEG2Video) ? reinterpret_cast<MPEG2VIDEOINFO *>(mt.Format()) : nullptr;
+    MPEG2VIDEOINFO * mp2vi{ (*mt.FormatType() == FORMAT_MPEG2Video) ? reinterpret_cast<MPEG2VIDEOINFO *>(mt.Format()) : nullptr };
     BITMAPINFOHEADER *bmi{ nullptr };
     videoFormatTypeHandler(mt.Format(), mt.FormatType(), &bmi);
     switch (fourCC)
@@ -686,11 +687,11 @@ STDMETHODIMP CDecQuickSync::InitDecoder(AVCodecID codec, const CMediaType *pmt, 
 }
 
 STDMETHODIMP CDecQuickSync::Decode(const BYTE *buffer, int buflen, REFERENCE_TIME rtStart, REFERENCE_TIME rtStop,
-                                   BOOL bSyncPoint, BOOL bDiscontinuity, IMediaSample *pMediaSample)
+                                   BOOL bSyncPoint, BOOL bDiscontinuity, [[maybe_unused]] IMediaSample *pMediaSample)
 {
     HRESULT hr{ S_OK };
 
-    if (m_bNeedSequenceCheck && (m_Codec == FourCC_H264 || m_Codec == FourCC_AVC1))
+    if (m_bNeedSequenceCheck && ((m_Codec == FourCC_H264) || (m_Codec == FourCC_AVC1)))
     {
         hr = CheckH264Sequence(buffer, buflen, m_nAVCNalSize);
         if (FAILED(hr))
@@ -706,8 +707,8 @@ STDMETHODIMP CDecQuickSync::Decode(const BYTE *buffer, int buflen, REFERENCE_TIM
     if (m_Codec == FourCC_MPG2)
     {
         const std::uint8_t *eosmarker{ nullptr };
-        const std::uint8_t *end = buffer + buflen;
-        int const status = CheckForSequenceMarkers(AV_CODEC_ID_MPEG2VIDEO, buffer, buflen, &m_MpegParserState, &eosmarker);
+        const std::uint8_t * end{ buffer + buflen };
+        const int status{ CheckForSequenceMarkers(AV_CODEC_ID_MPEG2VIDEO, buffer, buflen, &m_MpegParserState, &eosmarker) };
         // If we found a EOS marker, but its not at the end of the packet, then split the packet
         // to be able to individually decode the frame before the EOS, and then decode the remainder
         if (status & STATE_EOS_FOUND && eosmarker && (eosmarker != end))
@@ -744,7 +745,7 @@ STDMETHODIMP CDecQuickSync::Decode(const BYTE *buffer, int buflen, REFERENCE_TIM
         m_timestampQueue.push(rtStart);
     }
 
-    IMediaSample *pSample = new CQSMediaSample(const_cast<BYTE *>(buffer), buflen);
+    IMediaSample * pSample{ new CQSMediaSample(const_cast<BYTE *>(buffer), buflen) };
     pSample->SetTime(&rtStart, &rtStop);
     pSample->SetDiscontinuity(bDiscontinuity);
     pSample->SetSyncPoint(bSyncPoint);
@@ -757,12 +758,12 @@ STDMETHODIMP CDecQuickSync::Decode(const BYTE *buffer, int buflen, REFERENCE_TIM
     {
         m_bEndOfSequence = FALSE;
         EndOfStream();
-        LAVFrame *const pFlush = m_pCallback->GetFlushFrame();
+        LAVFrame *const pFlush{ m_pCallback->GetFlushFrame() };
         if (pFlush == nullptr)
         {
             return E_OUTOFMEMORY;
         }
-        HRESULT const hrFlush = Deliver(pFlush);
+        const HRESULT hrFlush{ Deliver(pFlush) };
         if (SUCCEEDED(hr) && FAILED(hrFlush))
         {
             hr = hrFlush;
@@ -774,7 +775,7 @@ STDMETHODIMP CDecQuickSync::Decode(const BYTE *buffer, int buflen, REFERENCE_TIM
 
 HRESULT CDecQuickSync::QS_DeliverSurfaceCallback(void *obj, QsFrameData *data)
 {
-    CDecQuickSync *filter = reinterpret_cast<CDecQuickSync *>(obj);
+    CDecQuickSync * filter{ reinterpret_cast<CDecQuickSync *>(obj) };
 
     if (filter->m_bUseTimestampQueue)
     {
@@ -810,7 +811,7 @@ STDMETHODIMP CDecQuickSync::HandleFrame(QsFrameData *data)
 {
     // Setup the LAVFrame
     LAVFrame *pFrame{ nullptr };
-    HRESULT const hrFrame = AllocateFrame(&pFrame);
+    const HRESULT hrFrame{ AllocateFrame(&pFrame) };
     if (FAILED(hrFrame))
     {
         return hrFrame;
@@ -829,7 +830,7 @@ STDMETHODIMP CDecQuickSync::HandleFrame(QsFrameData *data)
     pFrame->interlaced = !(data->dwInterlaceFlags & AM_VIDEO_FLAG_WEAVE);
     pFrame->avgFrameDuration = GetFrameDuration();
 
-    LAVDeintFieldOrder const fo = m_pSettings->GetDeintFieldOrder();
+    const LAVDeintFieldOrder fo{ m_pSettings->GetDeintFieldOrder() };
     pFrame->tff = (fo == DeintFieldOrder_Auto) ? !!(data->dwInterlaceFlags & AM_VIDEO_FLAG_FIELD1FIRST)
                                                : (fo == DeintFieldOrder_TopFieldFirst);
 
@@ -843,7 +844,7 @@ STDMETHODIMP CDecQuickSync::HandleFrame(QsFrameData *data)
     }
 
     pFrame->interlaced =
-        (pFrame->interlaced || (m_bInterlaced && m_pSettings->GetDeinterlacingMode() == DeintMode_Aggressive) ||
+        (pFrame->interlaced || (m_bInterlaced && (m_pSettings->GetDeinterlacingMode() == DeintMode_Aggressive)) ||
          (m_pSettings->GetDeinterlacingMode() == DeintMode_Force)) &&
         !(m_pSettings->GetDeinterlacingMode() == DeintMode_Disable) && !m_bDI;
 
@@ -892,7 +893,7 @@ STDMETHODIMP CDecQuickSync::GetPixelFormat(LAVPixelFormat *pPix, int *pBpp, LAVP
 
 STDMETHODIMP_(REFERENCE_TIME) CDecQuickSync::GetFrameDuration()
 {
-    CMediaType  const&mt = m_pCallback->GetInputMediaType();
+    const CMediaType &mt = m_pCallback->GetInputMediaType();
     REFERENCE_TIME rtDuration{ 0 };
     videoFormatTypeHandler(mt.Format(), mt.FormatType(), nullptr, &rtDuration, nullptr, nullptr);
     return (m_bInterlaced && m_bDI && (m_pSettings->GetHWAccelDeintOutput() == DeintOutput_FramePerField))
@@ -900,7 +901,7 @@ STDMETHODIMP_(REFERENCE_TIME) CDecQuickSync::GetFrameDuration()
                : rtDuration;
 }
 
-STDMETHODIMP_(BOOL) CDecQuickSync::IsInterlaced(BOOL bAllowGuess)
+STDMETHODIMP_(BOOL) CDecQuickSync::IsInterlaced([[maybe_unused]] BOOL bAllowGuess)
 {
     return (m_bInterlaced || (m_pSettings->GetDeinterlacingMode() == DeintMode_Force)) && !m_bDI;
 }

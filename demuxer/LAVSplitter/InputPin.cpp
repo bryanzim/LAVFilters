@@ -51,7 +51,7 @@ STDMETHODIMP CLAVInputPin::NonDelegatingQueryInterface(REFIID riid, void **ppv)
     return __super::NonDelegatingQueryInterface(riid, ppv);
 }
 
-HRESULT CLAVInputPin::CheckMediaType(const CMediaType *pmt)
+HRESULT CLAVInputPin::CheckMediaType([[maybe_unused]] const CMediaType *pmt)
 {
     // return pmt->majortype == MEDIATYPE_Stream ? S_OK : VFW_E_TYPE_NOT_ACCEPTED;
     return S_OK;
@@ -125,10 +125,10 @@ HRESULT CLAVInputPin::CompleteConnect(IPin *pPin)
         m_pStreamControl = nullptr;
     }
 
-    PIN_INFO pinInfo = {nullptr};
+    PIN_INFO pinInfo{ nullptr };
     if ((SUCCEEDED(pPin->QueryPinInfo(&pinInfo))) && pinInfo.pFilter)
     {
-        CLSID clsidFilter = GUID_NULL;
+        CLSID clsidFilter{ GUID_NULL };
         if (SUCCEEDED(pinInfo.pFilter->GetClassID(&clsidFilter)))
         {
             m_bURLSource = (clsidFilter == CLSID_URLReader);
@@ -166,7 +166,7 @@ void CLAVInputPin::CancelPendingRead()
         return;
     }
 
-    IPin *pConnected = GetConnected();
+    IPin * pConnected{ GetConnected() };
     if (pConnected == nullptr)
     {
         InterlockedExchange(&m_lSourceFlushing, 0);
@@ -185,7 +185,7 @@ void CLAVInputPin::ResumePendingRead()
         return;
     }
 
-    IPin *pConnected = GetConnected();
+    IPin * pConnected{ GetConnected() };
     if (pConnected == nullptr) {
         return;
     }
@@ -197,8 +197,8 @@ void CLAVInputPin::ResumePendingRead()
 
 int CLAVInputPin::Read(void *opaque, std::uint8_t *buf, int buf_size)
 {
-    CLAVInputPin *pin = static_cast<CLAVInputPin *>(opaque);
-    CAutoLock const lock(pin);
+    CLAVInputPin * pin{ static_cast<CLAVInputPin *>(opaque) };
+    const CAutoLock lock(pin);
 
     if (ReadWasCanceled(pin)) {
         return AVERROR_EXIT;
@@ -209,7 +209,7 @@ int CLAVInputPin::Read(void *opaque, std::uint8_t *buf, int buf_size)
         std::memset(buf, 0, buf_size);
     }
 
-    HRESULT hr = pin->m_pAsyncReader->SyncRead(pin->m_llPos, buf_size, buf);
+    HRESULT hr{ pin->m_pAsyncReader->SyncRead(pin->m_llPos, buf_size, buf) };
     if (ReadWasCanceled(pin)) {
         return AVERROR_EXIT;
     }
@@ -222,8 +222,9 @@ int CLAVInputPin::Read(void *opaque, std::uint8_t *buf, int buf_size)
     // The URL source can return S_OK even on incomplete reads, so run the length logic by it at all times
     if ((hr == S_OK) && (pin->m_bURLSource))
     {
-        LONGLONG total = 0, available = 0;
-        int read = buf_size;
+        LONGLONG total{ 0 };
+        LONGLONG available{ 0 };
+        int read{ buf_size };
         if ((S_OK == pin->m_pAsyncReader->Length(&total, &available)) && (total >= pin->m_llPos) &&
             (total <= (pin->m_llPos + buf_size)))
         {
@@ -236,7 +237,8 @@ int CLAVInputPin::Read(void *opaque, std::uint8_t *buf, int buf_size)
 
     if (hr == S_FALSE)
     {
-        LONGLONG total = 0, available = 0;
+        LONGLONG total{ 0 };
+        LONGLONG available{ 0 };
         int read{ 0 };
         if ((S_OK == pin->m_pAsyncReader->Length(&total, &available)) && (total >= pin->m_llPos) &&
             (total <= (pin->m_llPos + buf_size)))
@@ -266,8 +268,8 @@ int CLAVInputPin::Read(void *opaque, std::uint8_t *buf, int buf_size)
 
 std::int64_t CLAVInputPin::Seek(void *opaque, std::int64_t offset, int whence)
 {
-    CLAVInputPin *pin = static_cast<CLAVInputPin *>(opaque);
-    CAutoLock const lock(pin);
+    CLAVInputPin * pin{ static_cast<CLAVInputPin *>(opaque) };
+    const CAutoLock lock(pin);
 
     LONGLONG total{ 0 };
     LONGLONG available{ 0 };
@@ -309,12 +311,12 @@ HRESULT CLAVInputPin::GetAVIOContext(AVIOContext **ppContext)
 
     if (!m_pAVIOContext)
     {
-        std::uint8_t *buffer = reinterpret_cast<std::uint8_t *>(av_mallocz(READ_BUFFER_SIZE + AV_INPUT_BUFFER_PADDING_SIZE));
+        std::uint8_t * buffer{ reinterpret_cast<std::uint8_t *>(av_mallocz(READ_BUFFER_SIZE + AV_INPUT_BUFFER_PADDING_SIZE)) };
         m_pAVIOContext = avio_alloc_context(buffer, READ_BUFFER_SIZE, 0, this, Read, nullptr, Seek);
 
         LONGLONG total{ 0 };
         LONGLONG available{ 0 };
-        HRESULT const hr = m_pAsyncReader->Length(&total, &available);
+        const HRESULT hr{ m_pAsyncReader->Length(&total, &available) };
         if (FAILED(hr) || (total == 0))
         {
             DbgLog((LOG_TRACE, 10, L"CLAVInputPin::GetAVIOContext(): getting file length failed, disabling seeking"));
@@ -341,7 +343,7 @@ STDMETHODIMP CLAVInputPin::EndFlush()
 STDMETHODIMP CLAVInputPin::SeekStream(REFERENCE_TIME rtPosition)
 {
     CheckPointer(m_pStreamControl, E_NOTIMPL);
-    HRESULT const hr = m_pStreamControl->SeekStream(rtPosition);
+    const HRESULT hr{ m_pStreamControl->SeekStream(rtPosition) };
     if (SUCCEEDED(hr))
     {
         // flush the avio context to remove any buffered data

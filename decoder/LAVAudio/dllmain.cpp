@@ -30,29 +30,29 @@
 #ifdef _WIN32
 #include <InitGuid.h>
 #endif
-#include "moreuuids.h"
 
 #include "AudioSettingsProp.h"
 #include "IMediaSideDataFFmpeg.h"
 #include "LAVAudio.h"
+#include "moreuuids.h"
 #include "registry.h"
-
 
 #ifdef _WIN32
 #include <qnetwork.h>
 #endif
+
 
 // Initialize the GUIDs
 
 
 // --- COM factory table and registration code --------------
 
-const AMOVIESETUP_PIN sudpPinsAudioDec[] = {{L"Input", FALSE, FALSE, FALSE, FALSE, &CLSID_NULL, nullptr,
+const AMOVIESETUP_PIN sudpPinsAudioDec[]{ {L"Input", FALSE, FALSE, FALSE, FALSE, &CLSID_NULL, nullptr,
                                              CLAVAudio::sudPinTypesInCount, CLAVAudio::sudPinTypesIn},
                                             {L"Output", FALSE, TRUE, FALSE, FALSE, &CLSID_NULL, nullptr,
                                              CLAVAudio::sudPinTypesOutCount, CLAVAudio::sudPinTypesOut}};
 
-const AMOVIESETUP_FILTER sudFilterReg = {&__uuidof(CLAVAudio), // filter clsid
+const AMOVIESETUP_FILTER sudFilterReg{ &__uuidof(CLAVAudio), // filter clsid
                                          L"LAV Audio Decoder", // filter name
                                          MERIT_PREFERRED + 3,  // merit
                                          countof(sudpPinsAudioDec), sudpPinsAudioDec, CLSID_LegacyAmFilterCategory};
@@ -61,7 +61,7 @@ const AMOVIESETUP_FILTER sudFilterReg = {&__uuidof(CLAVAudio), // filter clsid
 
 // DirectShow base class COM factory requires this table,
 // declaring all the COM objects in this DLL
-CFactoryTemplate g_Templates[] = {
+CFactoryTemplate g_Templates[]{ 
     // one entry for each CoCreate-able object
     {sudFilterReg.strName, sudFilterReg.clsID, CreateInstance<CLAVAudio>, nullptr, &sudFilterReg},
     // This entry is for the property page.
@@ -69,7 +69,7 @@ CFactoryTemplate g_Templates[] = {
     {L"LAV Audio Mixer", &CLSID_LAVAudioMixingProp, CreateInstance<CLAVAudioMixingProp>, nullptr, nullptr},
     {L"LAV Audio Format Settings", &CLSID_LAVAudioFormatsProp, CreateInstance<CLAVAudioFormatsProp>, nullptr, nullptr},
     {L"LAV Audio Status", &CLSID_LAVAudioStatusProp, CreateInstance<CLAVAudioStatusProp>, nullptr, nullptr}};
-int g_cTemplates = sizeof(g_Templates) / sizeof(g_Templates[0U]);
+int g_cTemplates{ sizeof(g_Templates) / sizeof(g_Templates[0U]) };
 
 // self-registration entrypoint
 STDAPI DllRegisterServer()
@@ -93,10 +93,10 @@ BOOL WINAPI DllMain(HANDLE hDllHandle, DWORD dwReason, LPVOID lpReserved)
     return DllEntryPoint(reinterpret_cast<HINSTANCE>(hDllHandle), dwReason, lpReserved);
 }
 
-void CALLBACK OpenConfiguration(HWND hwnd, HINSTANCE hinst, LPSTR lpszCmdLine, int nCmdShow)
+void CALLBACK OpenConfiguration([[maybe_unused]] HWND hwnd, [[maybe_unused]] HINSTANCE hinst, [[maybe_unused]] LPSTR lpszCmdLine, [[maybe_unused]] int nCmdShow)
 {
     HRESULT hr{ S_OK };
-    CUnknown *pInstance = CreateInstance<CLAVAudio>(nullptr, &hr);
+    CUnknown * pInstance{ CreateInstance<CLAVAudio>(nullptr, &hr) };
     IBaseFilter *pFilter{ nullptr };
     pInstance->NonDelegatingQueryInterface(IID_IBaseFilter, reinterpret_cast<void **>(&pFilter));
     if (pFilter)

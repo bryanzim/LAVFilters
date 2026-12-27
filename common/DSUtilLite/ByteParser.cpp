@@ -23,9 +23,6 @@
 
 #include "ByteParser.h"
 
-#include <cstddef>
-
-
 #pragma warning(push)
 #pragma warning(disable : 4101)
 #pragma warning(disable : 4244)
@@ -33,9 +30,11 @@
 extern "C"
 {
 #define AVCODEC_X86_MATHOPS_H
-#include "libavcodec/get_bits.h"
+#include <libavcodec/get_bits.h>
 };
 #pragma warning(pop)
+
+#include <cstddef>
 
 CByteParser::CByteParser(const BYTE *pData, std::size_t length)
     : m_pData{pData}
@@ -70,7 +69,7 @@ void CByteParser::BitSkip(unsigned int numBits)
 
 std::size_t CByteParser::RemainingBits() const
 {
-    int const bits = get_bits_left(m_gbCtx);
+    const int bits{ get_bits_left(m_gbCtx) };
     if (bits < 0) { return 0; }
     return static_cast<std::size_t>(bits);
 }
@@ -99,7 +98,7 @@ unsigned CByteParser::UExpGolombRead()
 int CByteParser::SExpGolombRead()
 {
     // Keep the encoded value unsigned until its magnitude fits in an int.
-    unsigned int const k{ UExpGolombRead() + 1U };
+    const unsigned int k{ UExpGolombRead() + 1U };
     // Negative numbers are interleaved in the series
     // unsigned: 0, 1,  2, 3,  4, 5,  6, ...
     //   signed: 0, 1, -1, 2, -2, 3, -3, ....

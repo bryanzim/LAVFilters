@@ -32,7 +32,7 @@ enum SubRenderOptionType
     SROPT_TYPE_BIN
 };
 
-typedef struct SubRenderOption
+struct SubRenderOption
 {
     /**
      * Name of the field
@@ -54,7 +54,7 @@ typedef struct SubRenderOption
      */
     int flags{ 0 };
 #define SROPT_FLAG_READONLY 1
-} SubRenderOption;
+};
 
 class CSubRenderOptionsImpl : public ISubRenderOptions
 {
@@ -83,7 +83,7 @@ class CSubRenderOptionsImpl : public ISubRenderOptions
     STDMETHODIMP SetString(LPCSTR field, LPWSTR value, int chars);
     STDMETHODIMP SetBin(LPCSTR field, LPVOID value, int size);
 
-    virtual STDMETHODIMP OnSubOptionSet(LPCSTR field) { return E_NOTIMPL; }
+    virtual STDMETHODIMP OnSubOptionSet([[maybe_unused]] LPCSTR field) { return E_NOTIMPL; }
 
   private:
     const SubRenderOption *options{ nullptr };

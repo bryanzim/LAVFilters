@@ -190,7 +190,9 @@ class __declspec(uuid("171252A0-8820-4AFE-9DF8-5C92B2D66B04")) CLAVSplitter
     STDMETHODIMP_(LPCSTR) GetInputFormat()
     {
         if (m_pDemuxer) { return m_pDemuxer->GetContainerFormat(); }
-        return nullptr;
+        {
+            return nullptr;
+        }
     }
     STDMETHODIMP_(std::set<FormatInfo> &) GetInputFormats();
     STDMETHODIMP_(BOOL) IsVC1CorrectionRequired();
@@ -208,17 +210,23 @@ class __declspec(uuid("171252A0-8820-4AFE-9DF8-5C92B2D66B04")) CLAVSplitter
     STDMETHODIMP_(DWORD) GetStreamFlags(DWORD dwStream)
     {
         if (m_pDemuxer) { return m_pDemuxer->GetStreamFlags(dwStream); }
-        return 0;
+        {
+            return 0;
+        }
     }
     STDMETHODIMP_(int) GetPixelFormat(DWORD dwStream)
     {
         if (m_pDemuxer) { return m_pDemuxer->GetPixelFormat(dwStream); }
-        return AV_PIX_FMT_NONE;
+        {
+            return AV_PIX_FMT_NONE;
+        }
     }
     STDMETHODIMP_(int) GetHasBFrames(DWORD dwStream)
     {
         if (m_pDemuxer) { return m_pDemuxer->GetHasBFrames(dwStream); }
-        return -1;
+        {
+            return -1;
+        }
     }
     STDMETHODIMP GetSideData(DWORD dwStream, GUID guidType, const BYTE **pData, std::size_t *pSize)
     {
@@ -300,13 +308,13 @@ class __declspec(uuid("171252A0-8820-4AFE-9DF8-5C92B2D66B04")) CLAVSplitter
     REFERENCE_TIME m_rtCurrent{ 0 };
     REFERENCE_TIME m_rtNewStart{ 0 };
     REFERENCE_TIME m_rtNewStop{ 0 };
-    REFERENCE_TIME m_rtOffset = AV_NOPTS_VALUE;
-    double m_dRate = 1.0;
+    REFERENCE_TIME m_rtOffset{ AV_NOPTS_VALUE };
+    double m_dRate{ 1.0 };
     BOOL m_bStopValid{ FALSE };
 
     // Seeking
-    REFERENCE_TIME m_rtLastStart = _I64_MIN;
-    REFERENCE_TIME m_rtLastStop = _I64_MIN;
+    REFERENCE_TIME m_rtLastStart{ _I64_MIN };
+    REFERENCE_TIME m_rtLastStop{ _I64_MIN };
     std::set<void *> m_LastSeekers;
     LONG m_ActiveSeekSerial{ 0 };
 

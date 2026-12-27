@@ -1,5 +1,5 @@
 diff --git a/src/libbluray/bdj/bdj.c b/src/libbluray/bdj/bdj.c
-index e75a9e51..b6fb8edd 100644
+index a0e05970..93431594 100644
 --- a/src/libbluray/bdj/bdj.c
 +++ b/src/libbluray/bdj/bdj.c
 @@ -223,7 +223,7 @@ static inline char *_utf8_to_cp(const char *utf8)
@@ -12,10 +12,10 @@ index e75a9e51..b6fb8edd 100644
          }
      }
 diff --git a/src/libbluray/bluray.c b/src/libbluray/bluray.c
-index 3185a893..03e777a3 100644
+index d8538fb9..5e5f9eda 100644
 --- a/src/libbluray/bluray.c
 +++ b/src/libbluray/bluray.c
-@@ -1793,7 +1793,7 @@ int64_t bd_seek_time(BLURAY *bd, uint64_t tick)
+@@ -1798,7 +1798,7 @@ int64_t bd_seek_time(BLURAY *bd, uint64_t tick)
  int64_t bd_find_seek_point(BLURAY *bd, uint64_t tick)
  {
    uint32_t clip_pkt, out_pkt;
@@ -51,10 +51,10 @@ index 1319a554..ef236202 100644
  
      return 0;
 diff --git a/src/libbluray/decoders/pg_decode.c b/src/libbluray/decoders/pg_decode.c
-index 03b0b0d6..ef5f6c3e 100644
+index 37653b54..8777c429 100644
 --- a/src/libbluray/decoders/pg_decode.c
 +++ b/src/libbluray/decoders/pg_decode.c
-@@ -216,7 +216,7 @@ int pg_decode_object(BITBUFFER *bb, BD_PG_OBJECT *p)
+@@ -241,7 +241,7 @@ int pg_decode_object(BITBUFFER *bb, BD_PG_OBJECT *p)
      }
  
      uint32_t data_len = bb_read(bb, 24);
@@ -76,6 +76,32 @@ index cb4d0312..7173754e 100644
          int need = bytes_used + length + sizeof(BD_TEXTST_DATA);
          if (bytes_allocated < need) {
              bytes_allocated = need * 2;
+diff --git a/src/libbluray/disc/disc.c b/src/libbluray/disc/disc.c
+index 1cc736a7..08653522 100644
+--- a/src/libbluray/disc/disc.c
++++ b/src/libbluray/disc/disc.c
+@@ -500,7 +500,7 @@ size_t disc_read_file(BD_DISC *disc, const char *dir, const char *file,
+     if (size > 0 && size < BD_MAX_SSIZE) {
+         *data = malloc((size_t)size);
+         if (*data) {
+-            int64_t got = file_read(fp, *data, size);
++            int64_t got = file_read(fp, *data, (size_t)size);
+             if (got != size) {
+                 BD_DEBUG(DBG_FILE | DBG_CRIT, "Error reading file %s from %s\n", file, dir);
+                 X_FREE(*data);
+diff --git a/src/libbluray/disc/properties.c b/src/libbluray/disc/properties.c
+index 495c38c3..473c2cd4 100644
+--- a/src/libbluray/disc/properties.c
++++ b/src/libbluray/disc/properties.c
+@@ -76,7 +76,7 @@ static int _read_prop_file(const char *file, char **data)
+         return -1;
+     }
+ 
+-    if (file_read(fp, (uint8_t*)*data, size) != (size_t)size) {
++    if (file_read(fp, (uint8_t*)*data, (size_t)size) != (size_t)size) {
+         goto unlink;
+     }
+ 
 diff --git a/src/libbluray/disc/udf_fs.c b/src/libbluray/disc/udf_fs.c
 index ac9cb56d..39a443ed 100644
 --- a/src/libbluray/disc/udf_fs.c

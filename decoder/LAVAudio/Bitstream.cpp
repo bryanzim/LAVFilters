@@ -22,21 +22,21 @@
 #include "LAVAudio.h"
 #include "moreuuids.h"
 
+extern "C"
+{
+#include <libavformat/spdif.h>
+}
+
+#ifdef _WIN32
+#include <MMReg.h>
+#endif
+
 #include <array>
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
 #include <vector>
-
-#ifdef _WIN32
-#include <MMReg.h>
-#endif
-
-extern "C"
-{
-#include "libavformat/spdif.h"
-}
 
 
 #define LAV_BITSTREAM_BUFFER_SIZE 4096
@@ -133,7 +133,7 @@ static struct
 {
     AVCodecID codec;
     LAVBitstreamCodec config;
-} lavf_bitstream_config[] = {
+} lavf_bitstream_config[]{ 
     {AV_CODEC_ID_AC3, Bitstream_AC3},
     {AV_CODEC_ID_EAC3, Bitstream_EAC3},
     {AV_CODEC_ID_TRUEHD, Bitstream_TRUEHD},
@@ -158,7 +158,7 @@ BOOL CLAVAudio::IsBitstreaming(AVCodecID codec)
 HRESULT CLAVAudio::InitBitstreaming()
 {
     // Alloc buffer for the AVIO context
-    BYTE *buffer = reinterpret_cast<BYTE *>(CoTaskMemAlloc(LAV_BITSTREAM_BUFFER_SIZE + AV_INPUT_BUFFER_PADDING_SIZE));
+    BYTE * buffer{ reinterpret_cast<BYTE *>(CoTaskMemAlloc(LAV_BITSTREAM_BUFFER_SIZE + AV_INPUT_BUFFER_PADDING_SIZE)) };
     if (!buffer) { return E_OUTOFMEMORY; }
 
     // Create AVIO context
@@ -185,7 +185,7 @@ HRESULT CLAVAudio::ShutdownBitstreaming()
 // Static function for the AVIO context that writes the buffer into our own output buffer
 int CLAVAudio::BSWriteBuffer(void *opaque, const std::uint8_t *buf, int buf_size)
 {
-    CLAVAudio *filter = reinterpret_cast<CLAVAudio *>(opaque);
+    CLAVAudio * filter{ reinterpret_cast<CLAVAudio *>(opaque) };
     if (FAILED(filter->m_bsOutput.Append(buf, static_cast<DWORD>(buf_size))))
     {
         return -1;
@@ -231,7 +231,7 @@ HRESULT CLAVAudio::CreateBitstreamContext(AVCodecID codec, WAVEFORMATEX *wfe)
     // Strip one overflowing HD frame, then try HD again. -1 would keep sending core for the rest of the stream.
     av_opt_set_int(m_avBSContext->priv_data, "dtshd_fallback_time", 0, 0);
 
-    AVStream *st = avformat_new_stream(m_avBSContext, nullptr);
+    AVStream * st{ avformat_new_stream(m_avBSContext, nullptr) };
     if (!st)
     {
         DbgLog((LOG_ERROR, 10, L"::CreateBitstreamContext() -- alloc of output stream failed"));
@@ -262,19 +262,19 @@ HRESULT CLAVAudio::UpdateBitstreamContext()
         return E_UNEXPECTED;
     }
 
-    BOOL const bBitstream = IsBitstreaming(m_nCodecId);
+    const BOOL bBitstream{ IsBitstreaming(m_nCodecId) };
     if ((bBitstream && !m_avBSContext) || (!bBitstream && m_avBSContext))
     {
-        CMediaType const mt = m_pInput->CurrentMediaType();
+        const CMediaType mt{ m_pInput->CurrentMediaType() };
 
-        const void *format = mt.Format();
-        GUID format_type = mt.formattype;
-        DWORD formatlen = mt.cbFormat;
+        const void * format{ mt.Format() };
+        GUID format_type{ mt.formattype };
+        DWORD formatlen{ mt.cbFormat };
 
         // Override the format type
         if ((mt.subtype == MEDIASUBTYPE_FFMPEG_AUDIO) && (format_type == FORMAT_WaveFormatExFFMPEG))
         {
-            WAVEFORMATEXFFMPEG *wfexff = reinterpret_cast<WAVEFORMATEXFFMPEG *>(mt.Format());
+            WAVEFORMATEXFFMPEG * wfexff{ reinterpret_cast<WAVEFORMATEXFFMPEG *>(mt.Format()) };
             format = &wfexff->wfex;
             format_type = FORMAT_WaveFormatEx;
             formatlen -= sizeof(WAVEFORMATEXFFMPEG) - sizeof(WAVEFORMATEX);
@@ -350,16 +350,16 @@ void CLAVAudio::ResetBitstreamGap()
     std::int64_t fallback{ 0 };
     av_opt_get_int(m_avBSContext->priv_data, "dtshd_rate", 0, &rate);
     av_opt_get_int(m_avBSContext->priv_data, "dtshd_fallback_time", 0, &fallback);
-    DTSBitstreamMode const mode{ m_DTSBitstreamMode };
+    const DTSBitstreamMode mode{ m_DTSBitstreamMode };
 
     // CreateBitstreamContext resets the parser. Keep period sizing so silent holds
     // and resume primes stay on the same HDMI slot.
-    BOOL const bDTSHD{ m_bsParser.m_bDTSHD };
-    DWORD const dwSampleRate{ m_bsParser.m_dwSampleRate };
-    DWORD const dwSamples{ m_bsParser.m_dwSamples };
-    DWORD const dwBlocks{ m_bsParser.m_dwBlocks };
-    DWORD const dwFrameSize{ m_bsParser.m_dwFrameSize };
-    DTSHeader const dtsHeader{ m_bsParser.m_DTSHeader };
+    const BOOL bDTSHD{ m_bsParser.m_bDTSHD };
+    const DWORD dwSampleRate{ m_bsParser.m_dwSampleRate };
+    const DWORD dwSamples{ m_bsParser.m_dwSamples };
+    const DWORD dwBlocks{ m_bsParser.m_dwBlocks };
+    const DWORD dwFrameSize{ m_bsParser.m_dwFrameSize };
+    const DTSHeader dtsHeader{ m_bsParser.m_DTSHeader };
 
     WAVEFORMATEX wfe{};
     wfe.wFormatTag = WAVE_FORMAT_PCM;
@@ -399,12 +399,12 @@ CMediaType CLAVAudio::CreateBitstreamMediaType(AVCodecID codec, DWORD dwSampleRa
     WAVEFORMATEXTENSIBLE wfex;
     std::memset(&wfex, 0, sizeof(wfex));
 
-    WAVEFORMATEX *wfe = &wfex.Format;
+    WAVEFORMATEX * wfe{ &wfex.Format };
 
     wfe->nChannels = 2;
     wfe->wBitsPerSample = 16;
 
-    GUID subtype = GUID_NULL;
+    GUID subtype{ GUID_NULL };
 
     switch (codec)
     {
@@ -486,7 +486,7 @@ void CLAVAudio::ActivateDTSHDMuxing()
 
     // Check if downstream actually accepts it..
     const CMediaType &mt = CreateBitstreamMediaType(m_nCodecId, m_bsParser.m_dwSampleRate);
-    HRESULT const hr = m_pOutput->GetConnected()->QueryAccept(&mt);
+    const HRESULT hr{ m_pOutput->GetConnected()->QueryAccept(&mt) };
     if (hr != S_OK)
     {
         DbgLog((LOG_TRACE, 20, L"-> But downstream doesn't want DTS-HD, sticking to DTS core"));
@@ -510,11 +510,11 @@ void CLAVAudio::ActivateDTSHDMuxing()
 
     // fscod 0b11 is reserved and is sent as a single frame. Otherwise numblkscod
     // selects a repeat of 6, 3, 2, or 1 so the burst always covers 1536 samples.
-    int const bsid{ frame[5] >> 3 };
-    if ((bsid > 10) && ((frame[4] & 0xC0) != 0xC0))
+    const int bsid{ frame[5U] >> 3 };
+    if ((bsid > 10) && ((frame[4U] & 0xC0) != 0xC0))
     {
         static constexpr std::array<int, 4> kRepeat{ 6, 3, 2, 1 };
-        return kRepeat[static_cast<std::size_t>((frame[4] & 0x30) >> 4)];
+        return kRepeat[static_cast<std::size_t>((frame[4U] & 0x30) >> 4)];
     }
     return 1;
 }
@@ -530,7 +530,7 @@ void CLAVAudio::ClearEAC3Group()
 
 HRESULT CLAVAudio::BufferEAC3Frame(const BYTE *frame, int frameSize)
 {
-    int const repeat{ EAC3RepeatCount(frame, frameSize) };
+    const int repeat{ EAC3RepeatCount(frame, frameSize) };
     if (repeat < 0)
     {
         return E_FAIL;
@@ -555,17 +555,17 @@ HRESULT CLAVAudio::EmitEAC3Group()
         return S_OK;
     }
 
-    int const payload{ static_cast<int>(m_eac3Group.GetCount()) };
+    const int payload{ static_cast<int>(m_eac3Group.GetCount()) };
     constexpr int kEAC3PeriodBytes{ 24576 };
-    int const padding{ (kEAC3PeriodBytes - BURST_HEADER_SIZE - payload) & ~1 };
+    const int padding{ (kEAC3PeriodBytes - BURST_HEADER_SIZE - payload) & ~1 };
     if ((payload <= 0) || (padding < 0))
     {
         ClearEAC3Group();
         return S_OK;
     }
 
-    int const odd{ payload & 1 };
-    DWORD const total{ static_cast<DWORD>(BURST_HEADER_SIZE + (payload - odd) + ((odd != 0) ? 2 : 0) + padding) };
+    const int odd{ payload & 1 };
+    const DWORD total{ static_cast<DWORD>(BURST_HEADER_SIZE + (payload - odd) + ((odd != 0) ? 2 : 0) + padding) };
     if (FAILED(m_bsOutput.SetSize(total)))
     {
         return E_OUTOFMEMORY;
@@ -623,7 +623,7 @@ HRESULT CLAVAudio::EmitEAC3Group()
         {
             return S_FALSE;
         }
-        int const room{ static_cast<int>(kMatBufferLimit - m_bsOutput.GetCount()) };
+        const int room{ static_cast<int>(kMatBufferLimit - m_bsOutput.GetCount()) };
         if (room > 0)
         {
             // MATFillDataBuffer inserts the middle marker when padding crosses it.
@@ -632,7 +632,7 @@ HRESULT CLAVAudio::EmitEAC3Group()
         if ((m_bsOutput.GetCount() > 0U) && (m_bsOutput.GetCount() < kMatBufferSize) &&
             (m_bsOutput.GetCount() <= kMatBufferLimit))
         {
-            int const tail{ static_cast<int>(kMatBufferLimit - m_bsOutput.GetCount()) };
+            const int tail{ static_cast<int>(kMatBufferLimit - m_bsOutput.GetCount()) };
             if (tail > 0)
             {
                 MATAppendData(nullptr, tail);
@@ -748,7 +748,7 @@ HRESULT CLAVAudio::EmitEAC3Group()
 
     while (m_nBitstreamPrimeRemaining > 0)
     {
-        HRESULT const hrPrime{ EmitSilentBitstreamPeriod() };
+        const HRESULT hrPrime{ EmitSilentBitstreamPeriod() };
         if (FAILED(hrPrime))
         {
             m_nBitstreamPrimeRemaining = 0;
@@ -766,7 +766,7 @@ HRESULT CLAVAudio::EmitEAC3Group()
             m_rtBitstreamCache = (m_rtStartInputCache != AV_NOPTS_VALUE) ? m_rtStartInputCache : m_rtStart;
         }
 
-        BOOL const bSwap{ m_nCodecId == AV_CODEC_ID_TRUEHD };
+        const BOOL bSwap{ m_nCodecId == AV_CODEC_ID_TRUEHD };
         *hrDeliver = DeliverBitstream(m_nCodecId, m_bsOutput.Ptr(), m_bsOutput.GetCount(), m_rtStartInputCache,
                                       m_rtStopInputCache, bSwap);
         if (FAILED(m_bsOutput.SetSize(0)))
@@ -801,7 +801,7 @@ HRESULT CLAVAudio::Bitstream(const BYTE *pDataBuffer, int buffsize, int &consume
 {
     HRESULT hr{ S_OK };
     int ret{ 0 };
-    BOOL const bFlush = (pDataBuffer == nullptr);
+    const BOOL bFlush{ (pDataBuffer == nullptr) };
 
     if (m_pBitstreamPacket == nullptr) {
         m_pBitstreamPacket = av_packet_alloc();
@@ -821,8 +821,8 @@ HRESULT CLAVAudio::Bitstream(const BYTE *pDataBuffer, int buffsize, int &consume
 
         BYTE *pOut{ nullptr };
         int pOut_size{ 0 };
-        int const used_bytes = av_parser_parse2(m_pParser, m_pAVCtx, &pOut, &pOut_size, pDataBuffer, buffsize, AV_NOPTS_VALUE,
-                                          AV_NOPTS_VALUE, 0);
+        const int used_bytes{ av_parser_parse2(m_pParser, m_pAVCtx, &pOut, &pOut_size, pDataBuffer, buffsize, AV_NOPTS_VALUE,
+                                          AV_NOPTS_VALUE, 0) };
         if (used_bytes < 0)
         {
             DbgLog((LOG_TRACE, 50, L"::Bitstream() - audio parsing failed (ret: %d)", -used_bytes));
@@ -863,7 +863,7 @@ HRESULT CLAVAudio::Bitstream(const BYTE *pDataBuffer, int buffsize, int &consume
                 (AV_RB32(pOut) == kDTSSyncCoreLE))
             {
                 dtsBe.assign(static_cast<std::size_t>(pOut_size) + static_cast<std::size_t>(AV_INPUT_BUFFER_PADDING_SIZE),
-                             BYTE{ 0 });
+                             BYTE{ 0U });
                 for (int i{ 0 }; (i + 1) < pOut_size; i += 2)
                 {
                     dtsBe[static_cast<std::size_t>(i)] = pOut[i + 1];
@@ -883,7 +883,7 @@ HRESULT CLAVAudio::Bitstream(const BYTE *pDataBuffer, int buffsize, int &consume
             // real payload so the Altitude can re-lock without treating encoded data as PCM.
             if (m_nBitstreamPrimeRemaining > 0)
             {
-                HRESULT const hrPrime{ DeliverBitstreamPrimes(hrDeliver) };
+                const HRESULT hrPrime{ DeliverBitstreamPrimes(hrDeliver) };
                 if (FAILED(hrPrime))
                 {
                     return hrPrime;
@@ -935,7 +935,7 @@ HRESULT CLAVAudio::Bitstream(const BYTE *pDataBuffer, int buffsize, int &consume
             {
                 if (m_nCodecId == AV_CODEC_ID_DTS)
                 {
-                    DTSBitstreamMode const mode = GetDTSHDBitstreamMode();
+                    const DTSBitstreamMode mode{ GetDTSHDBitstreamMode() };
                     if ((mode != DTS_Core) && (mode != m_DTSBitstreamMode)) {
                         ActivateDTSHDMuxing();
                     }
@@ -1048,13 +1048,13 @@ HRESULT CLAVAudio::Bitstream(const BYTE *pDataBuffer, int buffsize, int &consume
 }
 
 HRESULT CLAVAudio::DeliverBitstream(AVCodecID codec, const BYTE *buffer, DWORD dwSize, REFERENCE_TIME rtStartInput,
-                                    REFERENCE_TIME rtStopInput, BOOL bSwap, int nSamplesOffset)
+                                    [[maybe_unused]] REFERENCE_TIME rtStopInput, BOOL bSwap, int nSamplesOffset)
 {
     HRESULT hr{ S_OK };
 
     if (m_bFlushing) { return S_FALSE; }
 
-    CMediaType mt = CreateBitstreamMediaType(codec, m_bsParser.m_dwSampleRate);
+    CMediaType mt{ CreateBitstreamMediaType(codec, m_bsParser.m_dwSampleRate) };
 
     // Decide DTS-HD acceptance before touching timestamps or flushing the allocator. A reject after
     // those updates used to advance one period here and again in the caller's core hold.
@@ -1082,20 +1082,20 @@ HRESULT CLAVAudio::DeliverBitstream(AVCodecID codec, const BYTE *buffer, DWORD d
     }
 
     // Snapshot timing state so a rejected burst can unwind without a double advance.
-    REFERENCE_TIME const rtStartBefore{ m_rtStart };
-    double const dStartOffsetBefore{ m_dStartOffset };
-    BOOL const bDiscontinuityBefore{ m_bDiscontinuity };
-    BOOL const bResyncBefore{ m_bResyncTimestamp };
-    REFERENCE_TIME const rtBitstreamCacheBefore{ m_rtBitstreamCache };
-    auto const restoreTiming = [&]() {
+    const REFERENCE_TIME rtStartBefore{ m_rtStart };
+    const double dStartOffsetBefore{ m_dStartOffset };
+    const BOOL bDiscontinuityBefore{ m_bDiscontinuity };
+    const BOOL bResyncBefore{ m_bResyncTimestamp };
+    const REFERENCE_TIME rtBitstreamCacheBefore{ m_rtBitstreamCache };
+    const auto restoreTiming{ [&]() {
         m_rtStart = rtStartBefore;
         m_dStartOffset = dStartOffsetBefore;
         m_bDiscontinuity = bDiscontinuityBefore;
         m_bResyncTimestamp = bResyncBefore;
         m_rtBitstreamCache = rtBitstreamCacheBefore;
-    };
+    } };
 
-    if (m_bResyncTimestamp && (rtStartInput != AV_NOPTS_VALUE || m_rtBitstreamCache != AV_NOPTS_VALUE))
+    if (m_bResyncTimestamp && ((rtStartInput != AV_NOPTS_VALUE) || (m_rtBitstreamCache != AV_NOPTS_VALUE)))
     {
         if (m_rtBitstreamCache != AV_NOPTS_VALUE) {
             m_rtStart = m_rtBitstreamCache;
@@ -1105,9 +1105,10 @@ HRESULT CLAVAudio::DeliverBitstream(AVCodecID codec, const BYTE *buffer, DWORD d
         m_bResyncTimestamp = FALSE;
     }
 
-    REFERENCE_TIME rtStart = m_rtStart, rtStop = AV_NOPTS_VALUE;
-    REFERENCE_TIME const rtOffset = static_cast<REFERENCE_TIME>(std::round(DBL_SECOND_MULT * static_cast<double>(nSamplesOffset) / m_bsParser.m_dwSampleRate / m_dRate));
-    double const dDuration = DBL_SECOND_MULT * static_cast<double>(m_bsParser.m_dwSamples) / m_bsParser.m_dwSampleRate / m_dRate;
+    REFERENCE_TIME rtStart{ m_rtStart };
+    REFERENCE_TIME rtStop{ AV_NOPTS_VALUE };
+    const REFERENCE_TIME rtOffset{ static_cast<REFERENCE_TIME>(std::round(DBL_SECOND_MULT * static_cast<double>(nSamplesOffset) / m_bsParser.m_dwSampleRate / m_dRate)) };
+    const double dDuration{ DBL_SECOND_MULT * static_cast<double>(m_bsParser.m_dwSamples) / m_bsParser.m_dwSampleRate / m_dRate };
     m_dStartOffset += std::fmod(dDuration, 1.0);
 
     // Add rounded duration to rtStop
@@ -1127,7 +1128,7 @@ HRESULT CLAVAudio::DeliverBitstream(AVCodecID codec, const BYTE *buffer, DWORD d
     }
     m_faJitter.Sample(rtJitter);
 
-    REFERENCE_TIME const rtJitterMin = m_faJitter.AbsMinimum();
+    const REFERENCE_TIME rtJitterMin{ m_faJitter.AbsMinimum() };
     if (m_settings.AutoAVSync && ((std::abs)(rtJitterMin) > m_JitterLimit))
     {
         DbgLog((LOG_TRACE, 10, L"::Deliver(): corrected A/V sync by %I64d", rtJitterMin));
@@ -1152,7 +1153,7 @@ HRESULT CLAVAudio::DeliverBitstream(AVCodecID codec, const BYTE *buffer, DWORD d
 
     if (m_settings.AudioDelayEnabled)
     {
-        REFERENCE_TIME const rtDelay = static_cast<REFERENCE_TIME>(((m_settings.AudioDelay * 10000i64) / m_dRate));
+        const REFERENCE_TIME rtDelay{ static_cast<REFERENCE_TIME>(((m_settings.AudioDelay * 10000i64) / m_dRate)) };
         rtStart += rtDelay;
         rtStop += rtDelay;
     }

@@ -74,7 +74,7 @@ static string GetCueParam(string line, bool firstWord = false)
     // Find beginning of param
     idx = line.find_first_not_of(delims, idx);
     if (idx == string::npos) { return string(); }
-    string param = line.substr(idx);
+    string param{ line.substr(idx) };
     // trim spaces off the end
     param = param.substr(0, param.find_last_not_of(delims) + 1);
     // replace escaped quotes
@@ -93,9 +93,8 @@ static string GetCueParam(string line, bool firstWord = false)
 static REFERENCE_TIME ParseCueIndex(string line, int &index)
 {
     int m{ 0 }, s{ 0 }, f{ 0 };
-    int const ret = ::sscanf_s(GetCueParam(line).c_str(), "%d %d:%d:%d", &index, &m, &s, &f);
+    const int ret{ ::sscanf_s(GetCueParam(line).c_str(), "%d %d:%d:%d", &index, &m, &s, &f) };
     if (ret == 4) { return (m * 60i64 + s) * 10000000i64 + (f * 10000000i64 / 75); }
-
     index = -1;
     return 0;
 }
@@ -150,8 +149,8 @@ HRESULT CCueSheet::Parse(string cueSheet)
                 ++trackCount;
                 bTrackHasIndex1 = false;
 
-                string const id = GetCueParam(line, true);
-                Track const track{trackCount - 1, id, "Title " + id, 0, ""};
+                const string id{ GetCueParam(line, true) };
+                const Track track{trackCount - 1, id, "Title " + id, 0, ""};
                 m_Tracks.push_back(track);
             }
             else if (state == ParserState::TRACK)
@@ -165,7 +164,7 @@ HRESULT CCueSheet::Parse(string cueSheet)
                     // INDEX 01 marks the start of the track, other indices (pregap, sub-indices) are only used
                     // if no INDEX 01 is present
                     int index{ -1 };
-                    REFERENCE_TIME const rtIndex = ParseCueIndex(line, index);
+                    const REFERENCE_TIME rtIndex{ ParseCueIndex(line, index) };
                     if ((index == 1) || ((index >= 0) && !bTrackHasIndex1))
                     {
                         m_Tracks.back().Time = rtIndex;
@@ -186,7 +185,7 @@ HRESULT CCueSheet::Parse(string cueSheet)
 
 std::string CCueSheet::FormatTrack(Track &track)
 {
-    string trackFormat = track.Id + ". ";
+    string trackFormat{ track.Id + ". " };
     if (!track.Performer.empty()) {
         trackFormat += track.Performer + " - ";
     }

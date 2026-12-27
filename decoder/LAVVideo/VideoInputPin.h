@@ -49,7 +49,7 @@ class CVideoInputPin
 
     AM_SimpleRateChange GetDVDRateChange()
     {
-        CAutoLock const cAutoLock(&m_csRateLock);
+        const CAutoLock cAutoLock(&m_csRateLock);
         return m_ratechange;
     }
 
@@ -60,7 +60,7 @@ class CVideoInputPin
     CCritSec m_csRateLock;
 
     int m_CorrectTS{ 0 };
-    AM_SimpleRateChange m_ratechange = AM_SimpleRateChange{AV_NOPTS_VALUE, 10000};
+    AM_SimpleRateChange m_ratechange{ AM_SimpleRateChange{AV_NOPTS_VALUE, 10000} };
 
     BOOL m_bDynamicAllocator{ FALSE };
 };

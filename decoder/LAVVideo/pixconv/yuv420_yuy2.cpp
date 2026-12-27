@@ -24,13 +24,12 @@
 
 #include <emmintrin.h>
 
-#include <cstddef>
-#include <cstdint>
-
-
 #ifdef _WIN32
 #include <ppl.h>
 #endif
+
+#include <cstddef>
+#include <cstdint>
 
 
 #define DITHER_STEPS 2
@@ -135,7 +134,7 @@ __forceinline static int yuv420yuy2_convert_pixels(const std::uint8_t *&srcY, co
     if (dithertype == LAVDither_Random)
     {
         /* Load random dithering coeffs from the dithers buffer */
-        int const offset = (pos % (DITHER_STEPS * 8 * 2)) * 2;
+        const int offset{ static_cast<int>((pos % (DITHER_STEPS * 8 * 2)) * 2) };
         xmm6 = _mm_load_si128(reinterpret_cast<const __m128i *>((dithers + 0 + offset)));
         xmm7 = _mm_load_si128(reinterpret_cast<const __m128i *>((dithers + 8 + offset)));
     }
@@ -195,16 +194,16 @@ static int __stdcall yuv420yuy2_process_lines(const std::uint8_t *srcY, const st
                                               std::uint8_t *dst, int width, int height, std::ptrdiff_t srcStrideY,
                                               std::ptrdiff_t srcStrideUV, std::ptrdiff_t dstStride, const std::uint16_t *dithers)
 {
-    const std::uint8_t *y = srcY;
-    const std::uint8_t *u = srcU;
-    const std::uint8_t *v = srcV;
-    std::uint8_t *yuy2 = dst;
+    const std::uint8_t * y{ srcY };
+    const std::uint8_t * u{ srcU };
+    const std::uint8_t * v{ srcV };
+    std::uint8_t * yuy2{ dst };
 
     // Processing starts at line 1, and ends at height - 1. The first and last line have special handling
     std::ptrdiff_t line{ 1 };
-    const std::ptrdiff_t lastLine = height - 1;
+    const std::ptrdiff_t lastLine{ height - 1 };
 
-    const std::uint16_t *lineDither = dithers;
+    const std::uint16_t * lineDither{ dithers };
 
     _mm_sfence();
 
@@ -294,9 +293,8 @@ static int __stdcall yuv420yuy2_dispatch(LAVPixelFormat inputFormat, int bpp, co
 
 template <int uyvy> DECLARE_CONV_FUNC_IMPL(convert_yuv420_yuy2)
 {
-    LAVDitherMode const ditherMode = m_pSettings->GetDitherMode();
-    const std::uint16_t *dithers =
-        (ditherMode == LAVDither_Random) ? GetRandomDitherCoeffs(height, DITHER_STEPS * 2, bpp - 8 + 2, 0) : nullptr;
+    const LAVDitherMode ditherMode{ m_pSettings->GetDitherMode() };
+    const std::uint16_t * dithers{ (ditherMode == LAVDither_Random) ? GetRandomDitherCoeffs(height, DITHER_STEPS * 2, bpp - 8 + 2, 0) : nullptr };
     if ((ditherMode == LAVDither_Random) && (dithers != nullptr))
     {
         yuv420yuy2_dispatch<uyvy, 1>(inputFormat, bpp, src[0U], src[1U], src[2U], dst[0U], width, height, srcStride[0U],

@@ -32,6 +32,10 @@
 #include "OutputPin.h"
 #include "registry.h"
 
+#ifdef _WIN32
+#include <Shlwapi.h>
+#endif
+
 #include <algorithm>
 #include <array>
 #include <cstddef>
@@ -39,11 +43,6 @@
 #include <cwchar>
 #include <regex>
 #include <string>
-
-
-#ifdef _WIN32
-#include <Shlwapi.h>
-#endif
 
 
 CLAVSplitter::CLAVSplitter(LPUNKNOWN pUnk, HRESULT *phr)
@@ -55,7 +54,7 @@ CLAVSplitter::CLAVSplitter(LPUNKNOWN pUnk, HRESULT *phr)
 
     m_InputFormats.clear();
 
-    std::set<FormatInfo> lavf_formats = CLAVFDemuxer::GetFormatList();
+    std::set<FormatInfo> lavf_formats{ CLAVFDemuxer::GetFormatList() };
     m_InputFormats.insert(lavf_formats.begin(), lavf_formats.end());
 
     LoadSettings();
@@ -88,7 +87,7 @@ CLAVSplitter::~CLAVSplitter()
 
 STDMETHODIMP CLAVSplitter::Close()
 {
-    CAutoLock const cAutoLock(this);
+    const CAutoLock cAutoLock(this);
 
     AbortOperation();
     CAMThread::CallWorker(CMD_EXIT);
@@ -104,7 +103,7 @@ STDMETHODIMP CLAVSplitter::Close()
 
 STDMETHODIMP CLAVSplitter::CreateTrayIcon()
 {
-    CAutoLock const cObjectLock(m_pLock);
+    const CAutoLock cObjectLock(m_pLock);
     if (m_pTrayIcon) { return E_UNEXPECTED; }
     if (CBaseTrayIcon::ProcessBlackList()) {
         return S_FALSE;
@@ -115,8 +114,8 @@ STDMETHODIMP CLAVSplitter::CreateTrayIcon()
 
 STDMETHODIMP CLAVSplitter::JoinFilterGraph(IFilterGraph *pGraph, LPCWSTR pName)
 {
-    CAutoLock const cObjectLock(m_pLock);
-    HRESULT const hr = __super::JoinFilterGraph(pGraph, pName);
+    const CAutoLock cObjectLock(m_pLock);
+    const HRESULT hr{ __super::JoinFilterGraph(pGraph, pName) };
     if (pGraph && !m_pTrayIcon && m_settings.TrayIcon)
     {
         CreateTrayIcon();
@@ -129,7 +128,7 @@ STDMETHODIMP CLAVSplitter::JoinFilterGraph(IFilterGraph *pGraph, LPCWSTR pName)
 }
 
 // Default overrides for input formats
-static BOOL get_iformat_default(std::string name)
+static BOOL get_iformat_default([[maybe_unused]] std::string name)
 {
     return TRUE;
 }
@@ -353,8 +352,8 @@ STDMETHODIMP CLAVSplitter::NonDelegatingQueryInterface(REFIID riid, void **ppv)
     *ppv = nullptr;
 
     if (m_pDemuxer &&
-        (riid == __uuidof(IKeyFrameInfo) || riid == __uuidof(ITrackInfo) || riid == IID_IAMExtendedSeeking ||
-         riid == IID_IAMMediaContent || riid == IID_IPropertyBag || riid == __uuidof(IDSMResourceBag)))
+        ((riid == __uuidof(IKeyFrameInfo)) || (riid == __uuidof(ITrackInfo)) || (riid == IID_IAMExtendedSeeking) ||
+         (riid == IID_IAMMediaContent) || (riid == IID_IPropertyBag) || (riid == __uuidof(IDSMResourceBag))))
     {
         return m_pDemuxer->QueryInterface(riid, ppv);
     }
@@ -386,7 +385,7 @@ STDMETHODIMP CLAVSplitter::CreatePage(const GUID &guid, IPropertyPage **ppPage)
     if (*ppPage != nullptr) { return E_INVALIDARG; }
 
     if (guid == CLSID_LAVSplitterSettingsProp) {
-        auto *pProp = new CLAVSplitterSettingsProp(nullptr, &hr);
+        auto * pProp{ new CLAVSplitterSettingsProp(nullptr, &hr) };
         if (FAILED(hr) || (pProp == nullptr)) {
             delete pProp;
             return E_FAIL;
@@ -396,7 +395,7 @@ STDMETHODIMP CLAVSplitter::CreatePage(const GUID &guid, IPropertyPage **ppPage)
         return S_OK;
     }
     if (guid == CLSID_LAVSplitterFormatsProp) {
-        auto *pProp = new CLAVSplitterFormatsProp(nullptr, &hr);
+        auto * pProp{ new CLAVSplitterFormatsProp(nullptr, &hr) };
         if (FAILED(hr) || (pProp == nullptr)) {
             delete pProp;
             return E_FAIL;
@@ -413,9 +412,9 @@ STDMETHODIMP CLAVSplitter::SetSite(IUnknown *pUnkSite)
 {
     // Retain the new site before releasing the old one, which may be the same object.
     if (pUnkSite) { pUnkSite->AddRef(); }
-
-    // Release the old one
-    SafeRelease(&m_pSite);
+    {
+        SafeRelease(&m_pSite);
+    }
 
     // Store the new one
     m_pSite = pUnkSite;
@@ -439,18 +438,18 @@ STDMETHODIMP CLAVSplitter::GetSite(REFIID riid, void **ppvSite)
 // IBufferInfo
 STDMETHODIMP_(int) CLAVSplitter::GetCount()
 {
-    CAutoLock const pinLock(&m_csPins);
+    const CAutoLock pinLock(&m_csPins);
     return static_cast<int>(m_pPins.size());
 }
 
 STDMETHODIMP CLAVSplitter::GetStatus(int i, int &samples, int &size)
 {
-    CAutoLock const pinLock(&m_csPins);
+    const CAutoLock pinLock(&m_csPins);
     if (static_cast<std::size_t>(i) >= m_pPins.size()) {
         return E_FAIL;
     }
 
-    CLAVOutputPin *pPin = m_pPins.at(i);
+    CLAVOutputPin * pPin{ m_pPins.at(i) };
     if (!pPin) { return E_FAIL; }
     return pPin->GetQueueSize(samples, size);
 }
@@ -462,7 +461,7 @@ STDMETHODIMP_(DWORD) CLAVSplitter::GetPriority()
 
 // IAMOpenProgress
 
-STDMETHODIMP CLAVSplitter::QueryProgress(LONGLONG *pllTotal, LONGLONG *pllCurrent)
+STDMETHODIMP CLAVSplitter::QueryProgress([[maybe_unused]] LONGLONG *pllTotal, [[maybe_unused]] LONGLONG *pllCurrent)
 {
     return E_NOTIMPL;
 }
@@ -473,15 +472,17 @@ STDMETHODIMP CLAVSplitter::AbortOperation()
         m_pInput->CancelPendingRead();
     }
     if (m_pDemuxer) { return m_pDemuxer->AbortOpening(); }
-    return m_pInput ? S_OK : E_UNEXPECTED;
+    {
+        return m_pInput ? S_OK : E_UNEXPECTED;
+    }
 }
 
 // CBaseSplitter
 int CLAVSplitter::GetPinCount()
 {
-    CAutoLock const lock(&m_csPins);
+    const CAutoLock lock(&m_csPins);
 
-    int count = static_cast<int>(m_pPins.size());
+    int count{ static_cast<int>(m_pPins.size()) };
     if (m_pInput) {
         ++count;
     }
@@ -491,7 +492,7 @@ int CLAVSplitter::GetPinCount()
 
 CBasePin *CLAVSplitter::GetPin(int n)
 {
-    CAutoLock const lock(&m_csPins);
+    const CAutoLock lock(&m_csPins);
 
     if ((n < 0) || (n >= GetPinCount())) {
         return nullptr;
@@ -524,9 +525,9 @@ STDMETHODIMP CLAVSplitter::GetClassID(CLSID *pClsID)
 
 CLAVOutputPin *CLAVSplitter::GetOutputPin(DWORD streamId, BOOL bActiveOnly)
 {
-    CAutoLock const lock(&m_csPins);
+    const CAutoLock lock(&m_csPins);
 
-    auto  const&vec = bActiveOnly ? m_pActivePins : m_pPins;
+    const auto &vec{ bActiveOnly ? m_pActivePins : m_pPins };
     for (CLAVOutputPin *pPin : vec)
     {
         if (pPin->GetStreamId() == streamId)
@@ -582,7 +583,7 @@ STDMETHODIMP CLAVSplitter::CompleteInputConnection()
         format = "mpegts";
     }
 
-    CLAVFDemuxer *pDemux = new CLAVFDemuxer(this, this);
+    CLAVFDemuxer * pDemux{ new CLAVFDemuxer(this, this) };
     if (FAILED(hr = pDemux->OpenInputStream(pContext, pszFileName, format, FALSE, bFileInput)))
     {
         SAFE_DELETE(pDemux);
@@ -602,7 +603,7 @@ STDMETHODIMP CLAVSplitter::BreakInputConnection()
 }
 
 // IFileSourceFilter
-STDMETHODIMP CLAVSplitter::Load(LPCOLESTR pszFileName, const AM_MEDIA_TYPE *pmt)
+STDMETHODIMP CLAVSplitter::Load(LPCOLESTR pszFileName, [[maybe_unused]] const AM_MEDIA_TYPE *pmt)
 {
     return LoadURL(pszFileName, nullptr, nullptr);
 }
@@ -624,7 +625,7 @@ STDMETHODIMP CLAVSplitter::LoadURL(LPCOLESTR pszURL, LPCOLESTR pszUserAgent, LPC
 
     HRESULT hr{ S_OK };
     SAFE_DELETE(m_pDemuxer);
-    LPWSTR extension = PathFindExtensionW(pszURL);
+    LPWSTR extension{ PathFindExtensionW(pszURL) };
 
     DbgLog((LOG_TRACE, 10, L"::Load(): Opening file '%s' (extension: %s)", pszURL, extension));
 
@@ -648,12 +649,12 @@ STDMETHODIMP CLAVSplitter::LoadURL(LPCOLESTR pszURL, LPCOLESTR pszUserAgent, LPC
 }
 
 // Get the currently loaded file
-STDMETHODIMP CLAVSplitter::GetCurFile(LPOLESTR *ppszFileName, AM_MEDIA_TYPE *pmt)
+STDMETHODIMP CLAVSplitter::GetCurFile(LPOLESTR *ppszFileName, [[maybe_unused]] AM_MEDIA_TYPE *pmt)
 {
     CheckPointer(ppszFileName, E_POINTER);
 
-    std::size_t const strlen = m_fileName.length() + 1;
-    *ppszFileName = (LPOLESTR)CoTaskMemAlloc(sizeof(wchar_t) * strlen);
+    const std::size_t strlen{ m_fileName.length() + 1 };
+    *ppszFileName = static_cast<LPOLESTR>(CoTaskMemAlloc(sizeof(wchar_t) * strlen));
 
     if (!(*ppszFileName)) {
         return E_OUTOFMEMORY;
@@ -669,20 +670,19 @@ STDMETHODIMP CLAVSplitter::InitDemuxer()
 
     // Disable subtitles in applications known to fail with them (explorer thumbnail generator, power point, basically
     // all applications using MCI)
-    bool const bNoSubtitles =
-        (::_wcsicmp(m_processName.c_str(), L"dllhost.exe") == 0) || (::_wcsicmp(m_processName.c_str(), L"explorer.exe") == 0) ||
-        (::_wcsicmp(m_processName.c_str(), L"powerpnt.exe") == 0) || (::_wcsicmp(m_processName.c_str(), L"pptview.exe") == 0);
+    const bool bNoSubtitles{ (::_wcsicmp(m_processName.c_str(), L"dllhost.exe") == 0) || (::_wcsicmp(m_processName.c_str(), L"explorer.exe") == 0) ||
+        (::_wcsicmp(m_processName.c_str(), L"powerpnt.exe") == 0) || (::_wcsicmp(m_processName.c_str(), L"pptview.exe") == 0) };
 
     m_rtStart = m_rtNewStart = m_rtCurrent = 0;
     m_rtStop = m_rtNewStop = m_pDemuxer->GetDuration();
     m_bPlaybackStarted = FALSE;
 
-    const CBaseDemuxer::stream *videoStream = m_pDemuxer->SelectVideoStream();
+    const CBaseDemuxer::stream * videoStream{ m_pDemuxer->SelectVideoStream() };
     if (videoStream)
     {
-        CLAVOutputPin *pPin = new CLAVOutputPin(videoStream->streamInfo->mtypes,
+        CLAVOutputPin * pPin{ new CLAVOutputPin(videoStream->streamInfo->mtypes,
                                                 CBaseDemuxer::CStreamList::ToStringW(CBaseDemuxer::video), this, this,
-                                                &hr, CBaseDemuxer::video, m_pDemuxer->GetContainerFormat());
+                                                &hr, CBaseDemuxer::video, m_pDemuxer->GetContainerFormat()) };
         if (SUCCEEDED(hr))
         {
             pPin->SetStreamId(videoStream->pid);
@@ -695,13 +695,13 @@ STDMETHODIMP CLAVSplitter::InitDemuxer()
         }
     }
 
-    std::list<std::string> const audioLangs = GetPreferredAudioLanguageList();
-    const CBaseDemuxer::stream *audioStream = m_pDemuxer->SelectAudioStream(audioLangs);
+    const std::list<std::string> audioLangs{ GetPreferredAudioLanguageList() };
+    const CBaseDemuxer::stream * audioStream{ m_pDemuxer->SelectAudioStream(audioLangs) };
     if (audioStream)
     {
-        CLAVOutputPin *pPin = new CLAVOutputPin(audioStream->streamInfo->mtypes,
+        CLAVOutputPin * pPin{ new CLAVOutputPin(audioStream->streamInfo->mtypes,
                                                 CBaseDemuxer::CStreamList::ToStringW(CBaseDemuxer::audio), this, this,
-                                                &hr, CBaseDemuxer::audio, m_pDemuxer->GetContainerFormat());
+                                                &hr, CBaseDemuxer::audio, m_pDemuxer->GetContainerFormat()) };
         if (SUCCEEDED(hr))
         {
             pPin->SetStreamId(audioStream->pid);
@@ -714,15 +714,15 @@ STDMETHODIMP CLAVSplitter::InitDemuxer()
         }
     }
 
-    std::string const audioLanguage = audioStream ? audioStream->language : std::string();
+    const std::string audioLanguage{ audioStream ? audioStream->language : std::string() };
 
-    std::list<CSubtitleSelector> const subtitleSelectors = GetSubtitleSelectors();
-    const CBaseDemuxer::stream *subtitleStream = m_pDemuxer->SelectSubtitleStream(subtitleSelectors, audioLanguage);
+    const std::list<CSubtitleSelector> subtitleSelectors{ GetSubtitleSelectors() };
+    const CBaseDemuxer::stream * subtitleStream{ m_pDemuxer->SelectSubtitleStream(subtitleSelectors, audioLanguage) };
     if (subtitleStream && !bNoSubtitles)
     {
-        CLAVOutputPin *pPin = new CLAVOutputPin(subtitleStream->streamInfo->mtypes,
+        CLAVOutputPin * pPin{ new CLAVOutputPin(subtitleStream->streamInfo->mtypes,
                                                 CBaseDemuxer::CStreamList::ToStringW(CBaseDemuxer::subpic), this, this,
-                                                &hr, CBaseDemuxer::subpic, m_pDemuxer->GetContainerFormat());
+                                                &hr, CBaseDemuxer::subpic, m_pDemuxer->GetContainerFormat()) };
         if (SUCCEEDED(hr))
         {
             pPin->SetStreamId(subtitleStream->pid);
@@ -738,11 +738,11 @@ STDMETHODIMP CLAVSplitter::InitDemuxer()
     // video enhancement layer stream
     if (videoStream && m_settings.DemuxEnhancementLayer)
     {
-        const CBaseDemuxer::stream *videoELStream = m_pDemuxer->SelectVideoELStream(videoStream->pid);
+        const CBaseDemuxer::stream * videoELStream{ m_pDemuxer->SelectVideoELStream(videoStream->pid) };
         if (videoELStream)
         {
-            CLAVOutputPin *pPin = new CLAVOutputPin(videoELStream->streamInfo->mtypes, L"~EL", this,
-                                                    this, &hr, CBaseDemuxer::video_el, m_pDemuxer->GetContainerFormat());
+            CLAVOutputPin * pPin{ new CLAVOutputPin(videoELStream->streamInfo->mtypes, L"~EL", this,
+                                                    this, &hr, CBaseDemuxer::video_el, m_pDemuxer->GetContainerFormat()) };
             if (SUCCEEDED(hr))
             {
                 pPin->SetStreamId(videoELStream->pid);
@@ -769,14 +769,14 @@ STDMETHODIMP CLAVSplitter::InitDemuxer()
 
 STDMETHODIMP CLAVSplitter::DeleteOutputs()
 {
-    CAutoLock const lock(this);
+    const CAutoLock lock(this);
     if (m_State != State_Stopped) { return VFW_E_NOT_STOPPED; }
 
-    CAutoLock const pinLock(&m_csPins);
+    const CAutoLock pinLock(&m_csPins);
     // Release pins
     for (CLAVOutputPin *pPin : m_pPins)
     {
-        if (IPin *pPinTo = pPin->GetConnected()) {
+        if (IPin *pPinTo{ pPin->GetConnected() }) {
             pPinTo->Disconnect();
         }
         pPin->Disconnect();
@@ -818,7 +818,7 @@ DWORD CLAVSplitter::ThreadProc()
 
     m_fFlushing = false;
     m_eEndFlush.Set();
-    for (DWORD cmd = static_cast<DWORD>(-1);; cmd = GetRequest())
+    for (DWORD cmd{ static_cast<DWORD>(-1) };; cmd = GetRequest())
     {
         if (cmd == CMD_EXIT)
         {
@@ -832,9 +832,9 @@ DWORD CLAVSplitter::ThreadProc()
         m_rtStart = m_rtNewStart;
         m_rtStop = m_rtNewStop;
 
-        bool const seekCommand = cmd == CMD_SEEK;
-        LONG const seekSerial = InterlockedCompareExchange(&m_ActiveSeekSerial, 0, 0);
-        bool performSeek = m_bPlaybackStarted || (m_rtStart != 0) || seekCommand;
+        const bool seekCommand{ cmd == CMD_SEEK };
+        const LONG seekSerial{ static_cast<LONG>(InterlockedCompareExchange(&m_ActiveSeekSerial, 0, 0)) };
+        bool performSeek{ m_bPlaybackStarted || (m_rtStart != 0) || seekCommand };
         bool seekSuperseded{ false };
         if (seekCommand)
         {
@@ -957,7 +957,7 @@ HRESULT CLAVSplitter::DeliverPacket(Packet *pPacket)
         pPacket->StreamId = FORCED_SUBTITLE_PID;
     }
 
-    CLAVOutputPin *pPin = GetOutputPin(pPacket->StreamId, TRUE);
+    CLAVOutputPin * pPin{ GetOutputPin(pPacket->StreamId, TRUE) };
     if (!pPin || (!pPin->IsConnected()))
     {
         delete pPacket;
@@ -994,7 +994,7 @@ HRESULT CLAVSplitter::DeliverPacket(Packet *pPacket)
                     m_rtOffset = 0;
                 }
 
-                REFERENCE_TIME const rt = pPacket->rtStart + m_rtOffset;
+                const REFERENCE_TIME rt{ pPacket->rtStart + m_rtOffset };
 
                 if ((pPin->m_rtPrev != AV_NOPTS_VALUE) && (_abs64(rt - pPin->m_rtPrev) > MAX_PTS_SHIFT))
                 {
@@ -1023,15 +1023,15 @@ HRESULT CLAVSplitter::DeliverPacket(Packet *pPacket)
         pPacket->bDiscontinuity = TRUE;
     }
 
-    BOOL const bDiscontinuity = pPacket->bDiscontinuity;
-    DWORD const streamId = pPacket->StreamId;
+    const BOOL bDiscontinuity{ pPacket->bDiscontinuity };
+    const DWORD streamId{ pPacket->StreamId };
 
     hr = pPin->QueuePacket(pPacket);
 
     if (hr != S_OK)
     {
         // Find a iterator pointing to the pin
-        std::vector<CLAVOutputPin *>::iterator const it = std::find(m_pActivePins.begin(), m_pActivePins.end(), pPin);
+        const std::vector<CLAVOutputPin *>::iterator it{ std::find(m_pActivePins.begin(), m_pActivePins.end(), pPin) };
         // Remove it from the vector
         m_pActivePins.erase(it);
 
@@ -1049,12 +1049,12 @@ HRESULT CLAVSplitter::DeliverPacket(Packet *pPacket)
 
 STDMETHODIMP_(CMediaType *) CLAVSplitter::GetOutputMediatype(int stream)
 {
-    CLAVOutputPin *pPin = GetOutputPin(stream, FALSE);
+    CLAVOutputPin * pPin{ GetOutputPin(stream, FALSE) };
     if (!pPin || (!pPin->IsConnected())) {
         return nullptr;
     }
 
-    CMediaType *pmt = new CMediaType(pPin->GetActiveMediaType());
+    CMediaType * pmt{ new CMediaType(pPin->GetActiveMediaType()) };
     return pmt;
 }
 
@@ -1078,7 +1078,7 @@ STDMETHODIMP CLAVSplitter::Stop()
         m_ePlaybackInit.Set();
     }
 
-    CAutoLock const cAutoLock(this);
+    const CAutoLock cAutoLock(this);
 
     DeliverBeginFlush();
     CAMThread::CallWorker(CMD_EXIT);
@@ -1103,10 +1103,10 @@ STDMETHODIMP CLAVSplitter::Stop()
 
 STDMETHODIMP CLAVSplitter::Pause()
 {
-    CAutoLock const cAutoLock(this);
+    const CAutoLock cAutoLock(this);
     CheckPointer(m_pDemuxer, E_UNEXPECTED);
 
-    FILTER_STATE const fs = m_State;
+    const FILTER_STATE fs{ m_State };
 
     HRESULT hr{ S_OK };
     if (FAILED(hr = __super::Pause()))
@@ -1135,7 +1135,7 @@ STDMETHODIMP CLAVSplitter::Pause()
 
 STDMETHODIMP CLAVSplitter::Run(REFERENCE_TIME tStart)
 {
-    CAutoLock const cAutoLock(this);
+    const CAutoLock cAutoLock(this);
 
     HRESULT hr{ S_OK };
     if (FAILED(hr = __super::Run(tStart)))
@@ -1191,7 +1191,7 @@ STDMETHODIMP CLAVSplitter::CheckCapabilities(DWORD *pCapabilities)
     GetCapabilities(&caps);
 
     // Store the caps that we wanted
-    DWORD const wantCaps = *pCapabilities;
+    const DWORD wantCaps{ *pCapabilities };
     // Update pCapabilities with what we have
     *pCapabilities = caps & wantCaps;
 
@@ -1251,12 +1251,12 @@ STDMETHODIMP CLAVSplitter::GetStopPosition(LONGLONG *pStop)
 {
     return GetDuration(pStop);
 }
-STDMETHODIMP CLAVSplitter::GetCurrentPosition(LONGLONG *pCurrent)
+STDMETHODIMP CLAVSplitter::GetCurrentPosition([[maybe_unused]] LONGLONG *pCurrent)
 {
     return E_NOTIMPL;
 }
-STDMETHODIMP CLAVSplitter::ConvertTimeFormat(LONGLONG *pTarget, const GUID *pTargetFormat, LONGLONG Source,
-                                             const GUID *pSourceFormat)
+STDMETHODIMP CLAVSplitter::ConvertTimeFormat([[maybe_unused]] LONGLONG *pTarget, [[maybe_unused]] const GUID *pTargetFormat, [[maybe_unused]] LONGLONG Source,
+                                             [[maybe_unused]] const GUID *pSourceFormat)
 {
     return E_NOTIMPL;
 }
@@ -1273,7 +1273,7 @@ STDMETHODIMP CLAVSplitter::SetPositionsInternal(void *caller, LONGLONG *pCurrent
             caller, m_rtCurrent, pCurrent ? *pCurrent : -1, dwCurrentFlags, pStop ? *pStop : -1, dwStopFlags));
     bool seek{ false };
     {
-    CAutoLock const cAutoLock(this);
+    const CAutoLock cAutoLock(this);
 
     if ((!pCurrent && !pStop) || (((dwCurrentFlags & AM_SEEKING_PositioningBitsMask) == AM_SEEKING_NoPositioning) &&
                                   ((dwStopFlags & AM_SEEKING_PositioningBitsMask) == AM_SEEKING_NoPositioning)))
@@ -1347,7 +1347,7 @@ STDMETHODIMP CLAVSplitter::SetPositionsInternal(void *caller, LONGLONG *pCurrent
     if (seek)
     {
         CallWorker(CMD_SEEK);
-        CAutoLock const seekLock(this);
+        const CAutoLock seekLock(this);
         DeliverEndFlush();
     }
     DbgLog((LOG_TRACE, 20, " -> Seek finished", m_rtNewStart));
@@ -1388,12 +1388,12 @@ STDMETHODIMP CLAVSplitter::UpdateForcedSubtitleMediaType()
 {
     CheckPointer(m_pDemuxer, E_UNEXPECTED);
 
-    CLAVOutputPin *pPin = GetOutputPin(FORCED_SUBTITLE_PID);
+    CLAVOutputPin * pPin{ GetOutputPin(FORCED_SUBTITLE_PID) };
     if (pPin)
     {
-        CBaseDemuxer::CStreamList *streams = m_pDemuxer->GetStreams(CBaseDemuxer::subpic);
-        const CBaseDemuxer::stream *s = streams->FindStream(FORCED_SUBTITLE_PID);
-        CMediaType *mt = new CMediaType(s->streamInfo->mtypes.back());
+        CBaseDemuxer::CStreamList * streams{ m_pDemuxer->GetStreams(CBaseDemuxer::subpic) };
+        const CBaseDemuxer::stream * s{ streams->FindStream(FORCED_SUBTITLE_PID) };
+        CMediaType * mt{ new CMediaType(s->streamInfo->mtypes.back()) };
         pPin->SendMediaType(mt);
     }
 
@@ -1403,17 +1403,17 @@ STDMETHODIMP CLAVSplitter::UpdateForcedSubtitleMediaType()
 STDMETHODIMP CLAVSplitter::ReselectSubs(int streamId)
 {
     CheckPointer(m_pDemuxer, E_UNEXPECTED);
-    CBaseDemuxer::stream *audioStream = m_pDemuxer->GetStreams(CBaseDemuxer::StreamType::audio)->FindStream(streamId);
-    std::string const audioLanguage = audioStream ? audioStream->language : std::string();
-    std::list<CSubtitleSelector> const subtitleSelectors = GetSubtitleSelectors();
+    CBaseDemuxer::stream * audioStream{ m_pDemuxer->GetStreams(CBaseDemuxer::StreamType::audio)->FindStream(streamId) };
+    const std::string audioLanguage{ audioStream ? audioStream->language : std::string() };
+    const std::list<CSubtitleSelector> subtitleSelectors{ GetSubtitleSelectors() };
 
-    const CBaseDemuxer::stream *subtitleStream = m_pDemuxer->SelectSubtitleStream(subtitleSelectors, audioLanguage);
+    const CBaseDemuxer::stream * subtitleStream{ m_pDemuxer->SelectSubtitleStream(subtitleSelectors, audioLanguage) };
     if (subtitleStream)
     {
-        long lIndex = static_cast<long>(m_pDemuxer->GetStreams(CBaseDemuxer::StreamType::video)->size()) +
-                      static_cast<long>(m_pDemuxer->GetStreams(CBaseDemuxer::StreamType::audio)->size());
+        long lIndex{ static_cast<long>(m_pDemuxer->GetStreams(CBaseDemuxer::StreamType::video)->size()) +
+                      static_cast<long>(m_pDemuxer->GetStreams(CBaseDemuxer::StreamType::audio)->size()) };
 
-        auto subpics = m_pDemuxer->GetStreams(CBaseDemuxer::StreamType::subpic);
+        auto subpics{ m_pDemuxer->GetStreams(CBaseDemuxer::StreamType::subpic) };
         for (std::size_t i{ 0U }; i < subpics->size(); ++i)
         {
             if (subpics->at(i).pid == subtitleStream->pid)
@@ -1450,11 +1450,11 @@ STDMETHODIMP CLAVSplitter::RenameOutputPin(DWORD TrackNumSrc, DWORD TrackNumDst,
 
     // WMP/WMC like to always enable the first track, overwriting any initial stream choice
     // So instead block it from doing anything here.
-    if (!m_bPlaybackStarted && (m_processName == L"wmplayer.exe" || m_processName == L"ehshell.exe")) {
+    if (!m_bPlaybackStarted && ((m_processName == L"wmplayer.exe") || (m_processName == L"ehshell.exe"))) {
         return S_OK;
     }
 
-    CLAVOutputPin *pPin = GetOutputPin(TrackNumSrc);
+    CLAVOutputPin * pPin{ GetOutputPin(TrackNumSrc) };
 
     DbgLog((LOG_TRACE, 20, L"::RenameOutputPin() - Switching %s Stream %d to %d",
             CBaseDemuxer::CStreamList::ToStringW(pPin->GetPinType()), TrackNumSrc, TrackNumDst));
@@ -1495,13 +1495,13 @@ STDMETHODIMP CLAVSplitter::RenameOutputPin(DWORD TrackNumSrc, DWORD TrackNumDst,
             hr = pDelegate->RebuildPin(m_pGraph, pPin);
             if (hr == S_FALSE)
             {
-                int mtIdx = QueryAcceptMediaTypes(pPin->GetConnected(), pmts);
+                int mtIdx{ QueryAcceptMediaTypes(pPin->GetConnected(), pmts) };
                 if (mtIdx == -1)
                 {
                     DbgLog((LOG_ERROR, 10, L"::RenameOutputPin(): No matching media type after rebuild delegation"));
                     mtIdx = 0;
                 }
-                CMediaType *mt = new CMediaType(pmts[mtIdx]);
+                CMediaType * mt{ new CMediaType(pmts[mtIdx]) };
                 pPin->SendMediaType(mt);
             }
             SafeRelease(&pDelegate);
@@ -1523,19 +1523,19 @@ STDMETHODIMP CLAVSplitter::RenameOutputPin(DWORD TrackNumSrc, DWORD TrackNumDst,
             DbgLog((LOG_ERROR, 10, L"::RenameOutputPin(): QueryPinInfo failed (hr %x)", hr));
         }
 
-        int mtIdx = QueryAcceptMediaTypes(pPin->GetConnected(), pmts);
-        BOOL const bMediaTypeFound = (mtIdx >= 0);
+        int mtIdx{ QueryAcceptMediaTypes(pPin->GetConnected(), pmts) };
+        const BOOL bMediaTypeFound{ (mtIdx >= 0) };
 
         if (!bMediaTypeFound)
         {
             DbgLog((LOG_TRACE, 10, L"::RenameOutputPin() - Filter does not accept our media types!"));
             mtIdx = 0; // Fallback type
         }
-        CMediaType *pmt = &pmts[mtIdx];
+        CMediaType * pmt{ &pmts[mtIdx] };
 
         if ((!pPin->IsVideoPin()) && SUCCEEDED(hr) && pInfo.pFilter)
         {
-            BOOL const bRemoveFilter = m_settings.StreamSwitchRemoveAudio || !bMediaTypeFound;
+            const BOOL bRemoveFilter{ m_settings.StreamSwitchRemoveAudio || !bMediaTypeFound };
             if (bRemoveFilter && (pPin->IsAudioPin()))
             {
                 hr = m_pGraph->RemoveFilter(pInfo.pFilter);
@@ -1572,7 +1572,7 @@ STDMETHODIMP CLAVSplitter::RenameOutputPin(DWORD TrackNumSrc, DWORD TrackNumDst,
         }
         else
         {
-            CMediaType *mt = new CMediaType(*pmt);
+            CMediaType * mt{ new CMediaType(*pmt) };
             pPin->SendMediaType(mt);
             DbgLog((LOG_TRACE, 20, L"::RenameOutputPin() - Sending new Media Type"));
         }
@@ -1606,7 +1606,7 @@ STDMETHODIMP CLAVSplitter::RenameOutputPin(DWORD TrackNumSrc, DWORD TrackNumDst,
     }
     else if (pPin)
     {
-        CAutoLock const lock(this);
+        const CAutoLock lock(this);
         // In normal operations, this won't make much sense
         // However, in graphstudio it is now possible to change the stream before connecting
         pPin->SetStreamId(TrackNumDst);
@@ -1632,13 +1632,13 @@ STDMETHODIMP CLAVSplitter::Count(DWORD *pcStreams)
             continue;
         }
 
-        CBaseDemuxer::CStreamList* pStreamList = m_pDemuxer->GetStreams((CBaseDemuxer::StreamType)i);
+        CBaseDemuxer::CStreamList* pStreamList{ m_pDemuxer->GetStreams(static_cast<CBaseDemuxer::StreamType>(i)) };
         if (pStreamList) {
             *pcStreams += static_cast<DWORD>(pStreamList->size());
         }
     }
 
-    int const num_titles = m_pDemuxer->GetNumTitles();
+    const int num_titles{ m_pDemuxer->GetNumTitles() };
     if (num_titles > 1) {
         *pcStreams += num_titles;
     }
@@ -1657,18 +1657,18 @@ STDMETHODIMP CLAVSplitter::Enable(long lIndex, DWORD dwFlags)
     int i, j;
     for (i = 0, j = 0; i < CBaseDemuxer::unknown; ++i)
     {
-        CBaseDemuxer::CStreamList *streams = m_pDemuxer->GetStreams((CBaseDemuxer::StreamType)i);
+        CBaseDemuxer::CStreamList * streams{ m_pDemuxer->GetStreams(static_cast<CBaseDemuxer::StreamType>(i)) };
         if (!streams) {
             continue;
         }
 
-        int const cnt = static_cast<int>(streams->size());
+        const int cnt{ static_cast<int>(streams->size()) };
 
         if ((lIndex >= j) && (lIndex < j + cnt))
         {
-            long const idx = (lIndex - j);
+            const long idx{ (lIndex - j) };
 
-            CBaseDemuxer::stream  const&to = streams->at(idx);
+            const CBaseDemuxer::stream &to = streams->at(idx);
 
             std::deque<CBaseDemuxer::stream>::iterator it;
             for (it = streams->begin(); it != streams->end(); ++it)
@@ -1689,12 +1689,12 @@ STDMETHODIMP CLAVSplitter::Enable(long lIndex, DWORD dwFlags)
         }
         j += cnt;
     }
-    int const idx = (lIndex - j);
-    int const num_titles = m_pDemuxer->GetNumTitles();
+    const int idx{ (lIndex - j) };
+    const int num_titles{ m_pDemuxer->GetNumTitles() };
     if ((num_titles > 1) && (idx >= 0) && (idx < num_titles))
     {
         DbgLog((LOG_TRACE, 10, L"Setting title to %d", idx));
-        HRESULT hr = m_pDemuxer->SetTitle(idx);
+        HRESULT hr{ m_pDemuxer->SetTitle(idx) };
         if (SUCCEEDED(hr))
         {
             // Perform a seek to the start of the new title
@@ -1726,14 +1726,14 @@ STDMETHODIMP CLAVSplitter::Info(long lIndex, AM_MEDIA_TYPE **ppmt, DWORD *pdwFla
             continue;
         }
 
-        CBaseDemuxer::CStreamList *streams = m_pDemuxer->GetStreams((CBaseDemuxer::StreamType)i);
-        int const cnt = static_cast<int>(streams->size());
+        CBaseDemuxer::CStreamList * streams{ m_pDemuxer->GetStreams(static_cast<CBaseDemuxer::StreamType>(i)) };
+        const int cnt{ static_cast<int>(streams->size()) };
 
         if ((lIndex >= j) && (lIndex < j + cnt))
         {
-            long const idx = (lIndex - j);
+            const long idx{ (lIndex - j) };
 
-            CBaseDemuxer::stream  const&s = streams->at(idx);
+            const CBaseDemuxer::stream &s = streams->at(idx);
 
             if (ppmt) {
                 *ppmt = CreateMediaType(&s.streamInfo->mtypes[0U]);
@@ -1759,8 +1759,8 @@ STDMETHODIMP CLAVSplitter::Info(long lIndex, AM_MEDIA_TYPE **ppmt, DWORD *pdwFla
                 }
                 if (ppszName)
                 {
-                    WCHAR str[] = L"S: " NO_SUB_STRING;
-                    std::size_t const len = std::wcslen(str) + 1;
+                    WCHAR str[]{ L"S: " NO_SUB_STRING };
+                    const std::size_t len{ std::wcslen(str) + 1 };
                     *ppszName = reinterpret_cast<WCHAR *>(CoTaskMemAlloc(len * sizeof(WCHAR)));
                     if (*ppszName) {
                         ::wcsncpy_s(*ppszName, len, str, _TRUNCATE);
@@ -1775,8 +1775,8 @@ STDMETHODIMP CLAVSplitter::Info(long lIndex, AM_MEDIA_TYPE **ppmt, DWORD *pdwFla
                 }
                 if (ppszName)
                 {
-                    WCHAR str[] = L"S: " FORCED_SUB_STRING;
-                    std::size_t const len = std::wcslen(str) + 1;
+                    WCHAR str[]{ L"S: " FORCED_SUB_STRING };
+                    const std::size_t len{ std::wcslen(str) + 1 };
                     *ppszName = reinterpret_cast<WCHAR *>(CoTaskMemAlloc(len * sizeof(WCHAR)));
                     if (*ppszName) {
                         ::wcsncpy_s(*ppszName, len, str, _TRUNCATE);
@@ -1791,7 +1791,7 @@ STDMETHODIMP CLAVSplitter::Info(long lIndex, AM_MEDIA_TYPE **ppmt, DWORD *pdwFla
                 }
                 if (ppszName)
                 {
-                    std::string const info = s.streamInfo->codecInfo;
+                    const std::string info{ s.streamInfo->codecInfo };
                     *ppszName = CoTaskGetWideCharFromMultiByte(CP_UTF8, MB_ERR_INVALID_CHARS, info.c_str(), -1);
                 }
             }
@@ -1803,8 +1803,8 @@ STDMETHODIMP CLAVSplitter::Info(long lIndex, AM_MEDIA_TYPE **ppmt, DWORD *pdwFla
 
     if (hr == S_FALSE)
     {
-        int const idx = (lIndex - j);
-        int const num_titles = m_pDemuxer->GetNumTitles();
+        const int idx{ (lIndex - j) };
+        const int num_titles{ m_pDemuxer->GetNumTitles() };
         if ((num_titles > 1) && (idx >= 0) && (idx < num_titles))
         {
             if (ppmt) {
@@ -1837,7 +1837,7 @@ std::list<std::string> CLAVSplitter::GetPreferredAudioLanguageList()
 {
     std::list<std::string> list;
 
-    char *buffer = CoTaskGetMultiByteFromWideChar(CP_UTF8, 0, m_settings.prefAudioLangs.c_str(), -1);
+    char * buffer{ CoTaskGetMultiByteFromWideChar(CP_UTF8, 0, m_settings.prefAudioLangs.c_str(), -1) };
     if (!buffer) { return list; }
 
     split(std::string(buffer), std::string(",; "), list);
@@ -1850,7 +1850,7 @@ std::list<CSubtitleSelector> CLAVSplitter::GetSubtitleSelectors()
 {
     std::list<CSubtitleSelector> selectorList;
 
-    std::string const separators = ",; ";
+    const std::string separators{ ",; " };
     std::list<std::string> tokenList;
 
     if (m_settings.subtitleMode == LAVSubtitleMode_NoSubs)
@@ -1861,7 +1861,7 @@ std::list<CSubtitleSelector> CLAVSplitter::GetSubtitleSelectors()
              (m_settings.subtitleMode == LAVSubtitleMode_ForcedOnly))
     {
         // Convert to wide-char to utf8
-        char *buffer = CoTaskGetMultiByteFromWideChar(CP_UTF8, 0, m_settings.prefSubLangs.c_str(), -1);
+        char * buffer{ CoTaskGetMultiByteFromWideChar(CP_UTF8, 0, m_settings.prefSubLangs.c_str(), -1) };
         if (!buffer) { return selectorList; }
 
         std::list<std::string> langList;
@@ -1878,7 +1878,7 @@ std::list<CSubtitleSelector> CLAVSplitter::GetSubtitleSelectors()
 
         for (const std::string &lang : langList)
         {
-            std::string const token = "*:" + lang;
+            const std::string token{ "*:" + lang };
             if ((m_settings.subtitleMode == LAVSubtitleMode_ForcedOnly) || bNoLanguage)
             {
                 if (m_settings.subtitleMode == LAVSubtitleMode_Default) {
@@ -1903,7 +1903,7 @@ std::list<CSubtitleSelector> CLAVSplitter::GetSubtitleSelectors()
     else if (m_settings.subtitleMode == LAVSubtitleMode_Advanced)
     {
         // Convert to wide-char to utf8
-        char *buffer = CoTaskGetMultiByteFromWideChar(CP_UTF8, 0, m_settings.subtitleAdvanced.c_str(), -1);
+        char * buffer{ CoTaskGetMultiByteFromWideChar(CP_UTF8, 0, m_settings.subtitleAdvanced.c_str(), -1) };
         if (!buffer) { return selectorList; }
 
         split(std::string(buffer), separators, tokenList);
@@ -1913,7 +1913,7 @@ std::list<CSubtitleSelector> CLAVSplitter::GetSubtitleSelectors()
     // Add the "off" termination element
     tokenList.push_back("*:off");
 
-    std::regex const advRegex("(?:(\\*|[[:alpha:]]+):)?" // audio language
+    const std::regex advRegex("(?:(\\*|[[:alpha:]]+):)?" // audio language
                         "(\\*|[[:alpha:]]+)"       // subtitle language
                         "(?:\\|([fdnh]*!?[fdnh]+))?"    // flags
                         "(?:@([^" +
@@ -1922,7 +1922,7 @@ std::list<CSubtitleSelector> CLAVSplitter::GetSubtitleSelectors()
     for (const std::string &token : tokenList)
     {
         std::cmatch res;
-        bool const found = std::regex_search(token.c_str(), res, advRegex);
+        const bool found{ std::regex_search(token.c_str(), res, advRegex) };
         if (found)
         {
             CSubtitleSelector selector;
@@ -1932,7 +1932,7 @@ std::list<CSubtitleSelector> CLAVSplitter::GetSubtitleSelectors()
             selector.dwFlagsNot = 0;
 
             // Parse flags
-            std::string const flags = res[3U];
+            const std::string flags{ res[3U] };
             std::string flagsSet;
             std::string flagsNot;
             if (flags.find('!') != flags.npos)
@@ -2024,7 +2024,7 @@ HRESULT CLAVSplitter::SetRuntimeConfig(BOOL bRuntimeConfig)
 STDMETHODIMP CLAVSplitter::GetPreferredLanguages(LPWSTR *ppLanguages)
 {
     CheckPointer(ppLanguages, E_POINTER);
-    std::size_t const len = m_settings.prefAudioLangs.length() + 1;
+    const std::size_t len{ m_settings.prefAudioLangs.length() + 1 };
     if (len > 1)
     {
         *ppLanguages = reinterpret_cast<WCHAR *>(CoTaskMemAlloc(sizeof(WCHAR) * len));
@@ -2048,7 +2048,7 @@ STDMETHODIMP CLAVSplitter::SetPreferredLanguages(LPCWSTR pLanguages)
 STDMETHODIMP CLAVSplitter::GetPreferredSubtitleLanguages(LPWSTR *ppLanguages)
 {
     CheckPointer(ppLanguages, E_POINTER);
-    std::size_t const len = m_settings.prefSubLangs.length() + 1;
+    const std::size_t len{ m_settings.prefSubLangs.length() + 1 };
     if (len > 1)
     {
         *ppLanguages = reinterpret_cast<WCHAR *>(CoTaskMemAlloc(sizeof(WCHAR) * len));
@@ -2085,7 +2085,7 @@ STDMETHODIMP_(BOOL) CLAVSplitter::GetSubtitleMatchingLanguage()
     return FALSE;
 }
 
-STDMETHODIMP CLAVSplitter::SetSubtitleMatchingLanguage(BOOL dwMode)
+STDMETHODIMP CLAVSplitter::SetSubtitleMatchingLanguage([[maybe_unused]] BOOL dwMode)
 {
     return E_FAIL;
 }
@@ -2144,7 +2144,7 @@ STDMETHODIMP_(BOOL) CLAVSplitter::GetSubstreamsEnabled()
     return m_settings.substreams;
 }
 
-STDMETHODIMP CLAVSplitter::SetVideoParsingEnabled(BOOL bEnabled)
+STDMETHODIMP CLAVSplitter::SetVideoParsingEnabled([[maybe_unused]] BOOL bEnabled)
 {
     return E_FAIL;
 }
@@ -2154,7 +2154,7 @@ STDMETHODIMP_(BOOL) CLAVSplitter::GetVideoParsingEnabled()
     return TRUE;
 }
 
-STDMETHODIMP CLAVSplitter::SetFixBrokenHDPVR(BOOL bEnabled)
+STDMETHODIMP CLAVSplitter::SetFixBrokenHDPVR([[maybe_unused]] BOOL bEnabled)
 {
     return E_FAIL;
 }
@@ -2166,7 +2166,7 @@ STDMETHODIMP_(BOOL) CLAVSplitter::GetFixBrokenHDPVR()
 
 STDMETHODIMP_(BOOL) CLAVSplitter::IsFormatEnabled(LPCSTR strFormat)
 {
-    std::string const format(strFormat);
+    const std::string format(strFormat);
     if (m_settings.formats.find(format) != m_settings.formats.end())
     {
         return m_settings.formats[format];
@@ -2176,7 +2176,7 @@ STDMETHODIMP_(BOOL) CLAVSplitter::IsFormatEnabled(LPCSTR strFormat)
 
 STDMETHODIMP_(HRESULT) CLAVSplitter::SetFormatEnabled(LPCSTR strFormat, BOOL bEnabled)
 {
-    std::string const format(strFormat);
+    const std::string format(strFormat);
     if (m_settings.formats.find(format) != m_settings.formats.end())
     {
         m_settings.formats[format] = bEnabled;
@@ -2199,7 +2199,7 @@ STDMETHODIMP_(BOOL) CLAVSplitter::GetStreamSwitchRemoveAudio()
 STDMETHODIMP CLAVSplitter::GetAdvancedSubtitleConfig(LPWSTR *ppAdvancedConfig)
 {
     CheckPointer(ppAdvancedConfig, E_POINTER);
-    std::size_t const len = m_settings.subtitleAdvanced.length() + 1;
+    const std::size_t len{ m_settings.subtitleAdvanced.length() + 1 };
     if (len > 1)
     {
         *ppAdvancedConfig = reinterpret_cast<WCHAR *>(CoTaskMemAlloc(sizeof(WCHAR) * len));
@@ -2234,7 +2234,7 @@ STDMETHODIMP_(BOOL) CLAVSplitter::GetUseAudioForHearingVisuallyImpaired()
 STDMETHODIMP CLAVSplitter::SetMaxQueueMemSize(DWORD dwMaxSize)
 {
     m_settings.QueueMaxMemSize = dwMaxSize;
-    for (auto it = m_pPins.begin(); it != m_pPins.end(); ++it)
+    for (auto it{ m_pPins.begin() }; it != m_pPins.end(); ++it)
     {
         (*it)->SetQueueSizes();
     }
@@ -2318,10 +2318,10 @@ STDMETHODIMP CLAVSplitter::GetFormats(LPSTR **formats, UINT *nFormats)
     CheckPointer(*formats, E_OUTOFMEMORY);
 
     std::size_t i{ 0U };
-    for (auto it = m_InputFormats.begin(); it != m_InputFormats.end(); it++, i++)
+    for (auto it{ m_InputFormats.begin() }; it != m_InputFormats.end(); ++it, ++i)
     {
-        std::size_t const len = std::strlen(it->strName) + 1;
-        (*formats)[i] = (LPSTR)CoTaskMemAlloc(sizeof(CHAR) * len);
+        const std::size_t len{ std::strlen(it->strName) + 1 };
+        (*formats)[i] = static_cast<LPSTR>(CoTaskMemAlloc(sizeof(CHAR) * len));
         if (!(*formats)[i])
         {
             break;
@@ -2358,7 +2358,7 @@ STDMETHODIMP_(DWORD) CLAVSplitter::GetNetworkStreamAnalysisDuration()
 STDMETHODIMP CLAVSplitter::SetMaxQueueSize(DWORD dwMaxSize)
 {
     m_settings.QueueMaxPackets = dwMaxSize;
-    for (auto it = m_pPins.begin(); it != m_pPins.end(); ++it)
+    for (auto it{ m_pPins.begin() }; it != m_pPins.end(); ++it)
     {
         (*it)->SetQueueSizes();
     }

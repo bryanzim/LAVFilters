@@ -45,22 +45,23 @@ class CDecBase : public ILAVDecoder
     }
     STDMETHODIMP Check() { return S_FALSE; }
     STDMETHODIMP_(REFERENCE_TIME) GetFrameDuration() { return 0; }
-    STDMETHODIMP_(BOOL) IsInterlaced(BOOL bAllowGuess) { return TRUE; }
-    STDMETHODIMP InitAllocator(IMemAllocator **ppAlloc) { return E_NOTIMPL; }
-    STDMETHODIMP PostConnect(IPin *pPin) { return S_FALSE; }
+    STDMETHODIMP_(BOOL) IsInterlaced([[maybe_unused]] BOOL bAllowGuess) { return TRUE; }
+    STDMETHODIMP InitAllocator([[maybe_unused]] IMemAllocator **ppAlloc) { return E_NOTIMPL; }
+    STDMETHODIMP PostConnect([[maybe_unused]] IPin *pPin) { return S_FALSE; }
     STDMETHODIMP BreakConnect() { return S_FALSE; }
-    STDMETHODIMP_(long) GetBufferCount(long *pMaxBuffers = nullptr) { return 2; }
+    STDMETHODIMP_(long) GetBufferCount([[maybe_unused]] long *pMaxBuffers = nullptr) { return 2; }
 
     STDMETHODIMP HasThreadSafeBuffers() { return S_FALSE; }
 
-    STDMETHODIMP SetDirectOutput(BOOL bDirect) { return S_FALSE; }
+    STDMETHODIMP SetDirectOutput([[maybe_unused]] BOOL bDirect) { return S_FALSE; }
 
     STDMETHODIMP_(DWORD) GetHWAccelNumDevices() { return 0; }
-    STDMETHODIMP GetHWAccelDeviceInfo(DWORD dwIndex, BSTR *pstrDeviceName, DWORD *dwDeviceIdentifier)
+    STDMETHODIMP GetHWAccelDeviceInfo([[maybe_unused]] DWORD dwIndex, [[maybe_unused]] BSTR *pstrDeviceName,
+                                      [[maybe_unused]] DWORD *dwDeviceIdentifier)
     {
         return E_UNEXPECTED;
     }
-    STDMETHODIMP GetHWAccelActiveDevice(BSTR *pstrDeviceName) { return E_UNEXPECTED; }
+    STDMETHODIMP GetHWAccelActiveDevice([[maybe_unused]] BSTR *pstrDeviceName) { return E_UNEXPECTED; }
 
     STDMETHODIMP Decode(IMediaSample *pSample)
     {
@@ -87,7 +88,7 @@ class CDecBase : public ILAVDecoder
         }
 
         // DVD Stripping
-        long nSize = pSample->GetActualDataLength();
+        long nSize{ pSample->GetActualDataLength() };
         m_pCallback->DVDStripPacket(pData, nSize);
 
         if (m_pCallback->GetDecodeFlags() & LAV_VIDEO_DEC_FLAG_SAGE_HACK)
@@ -119,7 +120,7 @@ class CDecBase : public ILAVDecoder
     ILAVVideoSettings *m_pSettings{ nullptr };
     ILAVVideoCallback *m_pCallback{ nullptr };
 
-    REFERENCE_TIME m_rtTimestampBuffer = AV_NOPTS_VALUE;
+    REFERENCE_TIME m_rtTimestampBuffer{ AV_NOPTS_VALUE };
 
-    std::uint32_t m_MpegParserState = static_cast<std::uint32_t>(-1);
+    std::uint32_t m_MpegParserState{ static_cast<std::uint32_t>(-1) };
 };

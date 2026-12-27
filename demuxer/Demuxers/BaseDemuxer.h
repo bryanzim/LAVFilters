@@ -37,7 +37,7 @@
 
 struct ILAVFSettingsInternal;
 
-typedef struct CSubtitleSelector
+struct CSubtitleSelector
 {
     std::string audioLanguage;
     std::string subtitleLanguage;
@@ -53,7 +53,7 @@ typedef struct CSubtitleSelector
 #define SUBTITLE_FLAG_PGS 0x8000
     DWORD dwFlagsSet{ 0U };
     DWORD dwFlagsNot{ 0U };
-} CSubtitleSelector;
+};
 
 class CBaseDemuxer : public CUnknown
 {
@@ -67,7 +67,7 @@ class CBaseDemuxer : public CUnknown
         unknown
     };
 
-    typedef struct stream
+    struct stream
     {
         CStreamInfo *streamInfo;
         DWORD pid{ 0U };
@@ -84,7 +84,7 @@ class CBaseDemuxer : public CUnknown
         }
         [[nodiscard]] constexpr operator DWORD() const noexcept { return pid; }
         bool operator==(const struct stream &s) const { return static_cast<DWORD>(* this) == static_cast<DWORD>(s); }
-    } stream;
+    };
 
     DECLARE_IUNKNOWN
 
@@ -95,14 +95,14 @@ class CBaseDemuxer : public CUnknown
     // Start the demuxer
     virtual STDMETHODIMP Start() { return E_NOTIMPL; }
     // Abort opening the file
-    virtual STDMETHODIMP AbortOpening(int mode = 1, int timeout = 0) { return E_NOTIMPL; }
+    virtual STDMETHODIMP AbortOpening([[maybe_unused]] int mode = 1, [[maybe_unused]] int timeout = 0) { return E_NOTIMPL; }
     // Drop the read that is blocking the demux thread so a skip can start.
     // The returned serial identifies this skip. A newer skip replaces it.
     virtual LONG InterruptForSeek() { return 0; }
     // The blocking read has returned. Allow the seek to run, unless a newer
     // skip or Stop() has already taken over.
-    virtual bool BeginSeek(LONG serial) { return true; }
-    virtual void EndSeek(LONG serial) {}
+    virtual bool BeginSeek([[maybe_unused]] LONG serial) { return true; }
+    virtual void EndSeek([[maybe_unused]] LONG serial) {}
     virtual bool IsAborting() const { return false; }
     // Get Duration
     virtual REFERENCE_TIME GetDuration() const = 0;
@@ -119,11 +119,15 @@ class CBaseDemuxer : public CUnknown
 #define LAVFMT_TS_DISCONT_NO_DOWNSTREAM 0x0002
     virtual DWORD GetContainerFlags() { return 0; }
     // Select the active title
-    virtual STDMETHODIMP SetTitle(int idx) { return E_NOTIMPL; }
+    virtual STDMETHODIMP SetTitle([[maybe_unused]] int idx) { return E_NOTIMPL; }
     // Query the active title
     virtual STDMETHODIMP_(int) GetTitle() { return 0; }
     // Get Title Info
-    virtual STDMETHODIMP GetTitleInfo(int idx, REFERENCE_TIME *rtDuration, WCHAR **ppszName) { return E_NOTIMPL; }
+    virtual STDMETHODIMP GetTitleInfo([[maybe_unused]] int idx, [[maybe_unused]] REFERENCE_TIME *rtDuration,
+                                      [[maybe_unused]] WCHAR **ppszName)
+    {
+        return E_NOTIMPL;
+    }
     // Title count
     virtual STDMETHODIMP_(int) GetNumTitles() { return 0; }
 
@@ -138,12 +142,13 @@ class CBaseDemuxer : public CUnknown
     }
 
     // Called when the settings of the splitter change
-    virtual void SettingsChanged(ILAVFSettingsInternal *pSettings){};
+    virtual void SettingsChanged([[maybe_unused]] ILAVFSettingsInternal *pSettings){};
 
-    virtual STDMETHODIMP_(DWORD) GetStreamFlags(DWORD dwStream) { return 0; }
-    virtual STDMETHODIMP_(int) GetPixelFormat(DWORD dwStream) { return AV_PIX_FMT_NONE; }
-    virtual STDMETHODIMP_(int) GetHasBFrames(DWORD dwStream) { return -1; }
-    virtual STDMETHODIMP GetSideData(DWORD dwStream, GUID guidType, const BYTE **pData, std::size_t *pSize)
+    virtual STDMETHODIMP_(DWORD) GetStreamFlags([[maybe_unused]] DWORD dwStream) { return 0; }
+    virtual STDMETHODIMP_(int) GetPixelFormat([[maybe_unused]] DWORD dwStream) { return AV_PIX_FMT_NONE; }
+    virtual STDMETHODIMP_(int) GetHasBFrames([[maybe_unused]] DWORD dwStream) { return -1; }
+    virtual STDMETHODIMP GetSideData([[maybe_unused]] DWORD dwStream, [[maybe_unused]] GUID guidType,
+                                     [[maybe_unused]] const BYTE **pData, [[maybe_unused]] std::size_t *pSize)
     {
         return E_NOTIMPL;
     }

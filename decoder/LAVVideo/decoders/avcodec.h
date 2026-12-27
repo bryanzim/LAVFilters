@@ -57,7 +57,7 @@ class CDecAvcodec : public CDecBase
   protected:
     virtual HRESULT AdditionaDecoderInit() { return S_FALSE; }
     virtual HRESULT PostDecode() { return S_FALSE; }
-    virtual HRESULT HandleDXVA2Frame(LAVFrame *pFrame) { return S_FALSE; }
+    virtual HRESULT HandleDXVA2Frame([[maybe_unused]] LAVFrame *pFrame) { return S_FALSE; }
     virtual BOOL IsHardwareAccelerator() { return FALSE; }
     STDMETHODIMP DestroyDecoder();
 
@@ -81,7 +81,7 @@ class CDecAvcodec : public CDecBase
   protected:
     AVCodecContext *m_pAVCtx{ nullptr };
     AVFrame *m_pFrame{ nullptr };
-    AVCodecID m_nCodecId = AV_CODEC_ID_NONE;
+    AVCodecID m_nCodecId{ AV_CODEC_ID_NONE };
     BOOL m_bInInit{ FALSE };
 
   private:
@@ -108,7 +108,7 @@ class CDecAvcodec : public CDecBase
     std::array<TimingCache, AVCODEC_MAX_THREADS> m_tcThreadBuffer{};
     int m_CurrentThread{ 0 };
 
-    REFERENCE_TIME m_rtStartCache = AV_NOPTS_VALUE;
+    REFERENCE_TIME m_rtStartCache{ AV_NOPTS_VALUE };
     BOOL m_bResumeAtKeyFrame{ FALSE };
     BOOL m_bWaitingForKeyFrame{ FALSE };
     BOOL m_bH264SawCleanStartupKey{ FALSE };

@@ -37,7 +37,7 @@ CLAVFAudioHelper g_AudioHelper;
 
 // Map codec ids to media subtypes
 // clang-format off
-static FormatMapping audio_map[] = {
+static FormatMapping audio_map[]{ 
   { AV_CODEC_ID_AC3,        &MEDIASUBTYPE_DOLBY_AC3,         WAVE_FORMAT_DOLBY_AC3,  nullptr },
   { AV_CODEC_ID_AAC,        &MEDIASUBTYPE_AAC,               WAVE_FORMAT_AAC,        nullptr },
   { AV_CODEC_ID_AAC_LATM,   &MEDIASUBTYPE_LATM_AAC,          WAVE_FORMAT_LATM_AAC,   nullptr },
@@ -94,7 +94,7 @@ static FormatMapping audio_map[] = {
 };
 // clang-format on
 
-CMediaType CLAVFAudioHelper::initAudioType(AVCodecParameters *codecpar, unsigned int &codecTag, std::string container)
+CMediaType CLAVFAudioHelper::initAudioType(AVCodecParameters *codecpar, unsigned int &codecTag, [[maybe_unused]] std::string container)
 {
     CMediaType mediaType;
     mediaType.InitMediaType();
@@ -136,7 +136,7 @@ CMediaType CLAVFAudioHelper::initAudioType(AVCodecParameters *codecpar, unsigned
 
 WAVEFORMATEX *CLAVFAudioHelper::CreateWVFMTEX(const AVStream *avstream, ULONG *size)
 {
-    WAVEFORMATEX *wvfmt = reinterpret_cast<WAVEFORMATEX *>(CoTaskMemAlloc(sizeof(WAVEFORMATEX) + avstream->codecpar->extradata_size));
+    WAVEFORMATEX * wvfmt{ reinterpret_cast<WAVEFORMATEX *>(CoTaskMemAlloc(sizeof(WAVEFORMATEX) + avstream->codecpar->extradata_size)) };
     if (!wvfmt) { return nullptr; }
     std::memset(wvfmt, 0, sizeof(WAVEFORMATEX));
 
@@ -185,11 +185,11 @@ WAVEFORMATEX *CLAVFAudioHelper::CreateWVFMTEX(const AVStream *avstream, ULONG *s
 
 WAVEFORMATEXFFMPEG *CLAVFAudioHelper::CreateWVFMTEX_FF(const AVStream *avstream, ULONG *size)
 {
-    WAVEFORMATEX *wvfmt = CreateWVFMTEX(avstream, size);
+    WAVEFORMATEX * wvfmt{ CreateWVFMTEX(avstream, size) };
     if (!wvfmt) { return nullptr; }
 
-    const std::size_t diff_size = sizeof(WAVEFORMATEXFFMPEG) - sizeof(WAVEFORMATEX);
-    WAVEFORMATEXFFMPEG *wfex_ff = reinterpret_cast<WAVEFORMATEXFFMPEG *>(CoTaskMemAlloc(diff_size + *size));
+    const std::size_t diff_size{ sizeof(WAVEFORMATEXFFMPEG) - sizeof(WAVEFORMATEX) };
+    WAVEFORMATEXFFMPEG * wfex_ff{ reinterpret_cast<WAVEFORMATEXFFMPEG *>(CoTaskMemAlloc(diff_size + *size)) };
     if (!wfex_ff) { return nullptr; }
     std::memset(wfex_ff, 0, sizeof(WAVEFORMATEXFFMPEG));
     std::memcpy(&wfex_ff->wfex, wvfmt, *size);
@@ -203,11 +203,11 @@ WAVEFORMATEXFFMPEG *CLAVFAudioHelper::CreateWVFMTEX_FF(const AVStream *avstream,
 
 WAVEFORMATEXFFMPEG *CLAVFAudioHelper::CreateWFMTEX_RAW_PCM_FF(const AVStream *avstream, ULONG *size, const GUID subtype, ULONG *samplesize)
 {
-    WAVEFORMATEXTENSIBLE *wvfmt = CreateWFMTEX_RAW_PCM(avstream, size, subtype, samplesize);
+    WAVEFORMATEXTENSIBLE * wvfmt{ CreateWFMTEX_RAW_PCM(avstream, size, subtype, samplesize) };
     if (!wvfmt) { return nullptr; }
 
-    const std::size_t diff_size = sizeof(WAVEFORMATEXFFMPEG) - sizeof(WAVEFORMATEX);
-    WAVEFORMATEXFFMPEG *wfex_ff = reinterpret_cast<WAVEFORMATEXFFMPEG *>(CoTaskMemAlloc(diff_size + *size));
+    const std::size_t diff_size{ sizeof(WAVEFORMATEXFFMPEG) - sizeof(WAVEFORMATEX) };
+    WAVEFORMATEXFFMPEG * wfex_ff{ reinterpret_cast<WAVEFORMATEXFFMPEG *>(CoTaskMemAlloc(diff_size + *size)) };
     if (!wfex_ff) { return nullptr; }
     std::memset(wfex_ff, 0, sizeof(WAVEFORMATEXFFMPEG));
     std::memcpy(&wfex_ff->wfex, wvfmt, *size);
@@ -221,9 +221,9 @@ WAVEFORMATEXFFMPEG *CLAVFAudioHelper::CreateWFMTEX_RAW_PCM_FF(const AVStream *av
 
 WAVEFORMATEX_HDMV_LPCM *CLAVFAudioHelper::CreateWVFMTEX_LPCM(const AVStream *avstream, ULONG *size)
 {
-    WAVEFORMATEX *wvfmt = CreateWVFMTEX(avstream, size);
+    WAVEFORMATEX * wvfmt{ CreateWVFMTEX(avstream, size) };
 
-    WAVEFORMATEX_HDMV_LPCM *lpcm = reinterpret_cast<WAVEFORMATEX_HDMV_LPCM *>(CoTaskMemAlloc(sizeof(WAVEFORMATEX_HDMV_LPCM)));
+    WAVEFORMATEX_HDMV_LPCM * lpcm{ reinterpret_cast<WAVEFORMATEX_HDMV_LPCM *>(CoTaskMemAlloc(sizeof(WAVEFORMATEX_HDMV_LPCM))) };
     std::memset(lpcm, 0, sizeof(WAVEFORMATEX_HDMV_LPCM));
     std::memcpy(lpcm, wvfmt, sizeof(WAVEFORMATEX));
 
@@ -258,11 +258,11 @@ WAVEFORMATEX_HDMV_LPCM *CLAVFAudioHelper::CreateWVFMTEX_LPCM(const AVStream *avs
 WAVEFORMATEXTENSIBLE *CLAVFAudioHelper::CreateWFMTEX_RAW_PCM(const AVStream *avstream, ULONG *size, const GUID subtype,
                                                              ULONG *samplesize)
 {
-    WAVEFORMATEXTENSIBLE *wfex = reinterpret_cast<WAVEFORMATEXTENSIBLE *>(CoTaskMemAlloc(sizeof(WAVEFORMATEXTENSIBLE)));
+    WAVEFORMATEXTENSIBLE * wfex{ reinterpret_cast<WAVEFORMATEXTENSIBLE *>(CoTaskMemAlloc(sizeof(WAVEFORMATEXTENSIBLE))) };
     if (!wfex) { return nullptr; }
     std::memset(wfex, 0, sizeof(*wfex));
 
-    WAVEFORMATEX *wfe = &wfex->Format;
+    WAVEFORMATEX * wfe{ &wfex->Format };
     wfe->wFormatTag = static_cast<WORD>(subtype.Data1);
     wfe->nChannels = static_cast<WORD>(avstream->codecpar->ch_layout.nb_channels);
     wfe->nSamplesPerSec = avstream->codecpar->sample_rate;
@@ -335,10 +335,10 @@ WAVEFORMATEXTENSIBLE *CLAVFAudioHelper::CreateWFMTEX_RAW_PCM(const AVStream *avs
 
 MPEG1WAVEFORMAT *CLAVFAudioHelper::CreateMP1WVFMT(const AVStream *avstream, ULONG *size)
 {
-    WAVEFORMATEX *wvfmt = CreateWVFMTEX(avstream, size);
+    WAVEFORMATEX * wvfmt{ CreateWVFMTEX(avstream, size) };
     if (!wvfmt) { return nullptr; }
 
-    MPEG1WAVEFORMAT *mpwvfmt = reinterpret_cast<MPEG1WAVEFORMAT *>(CoTaskMemAlloc(sizeof(MPEG1WAVEFORMAT)));
+    MPEG1WAVEFORMAT * mpwvfmt{ reinterpret_cast<MPEG1WAVEFORMAT *>(CoTaskMemAlloc(sizeof(MPEG1WAVEFORMAT))) };
     if (!mpwvfmt) { return nullptr; }
     std::memset(mpwvfmt, 0, sizeof(MPEG1WAVEFORMAT));
     std::memcpy(&mpwvfmt->wfx, wvfmt, sizeof(WAVEFORMATEX));
@@ -352,7 +352,7 @@ MPEG1WAVEFORMAT *CLAVFAudioHelper::CreateMP1WVFMT(const AVStream *avstream, ULON
         avstream->codecpar->sample_rate = 48000;
     }
     mpwvfmt->wfx.wFormatTag = WAVE_FORMAT_MPEG;
-    mpwvfmt->wfx.nBlockAlign = WORD((avstream->codecpar->codec_id == AV_CODEC_ID_MP1)
+    mpwvfmt->wfx.nBlockAlign = static_cast<WORD>((avstream->codecpar->codec_id == AV_CODEC_ID_MP1)
                                         ? (12 * avstream->codecpar->bit_rate / avstream->codecpar->sample_rate) * 4
                                         : 144 * avstream->codecpar->bit_rate / avstream->codecpar->sample_rate);
 
@@ -366,7 +366,7 @@ MPEG1WAVEFORMAT *CLAVFAudioHelper::CreateMP1WVFMT(const AVStream *avstream, ULON
 
 VORBISFORMAT *CLAVFAudioHelper::CreateVorbis(const AVStream *avstream, ULONG *size)
 {
-    VORBISFORMAT *vfmt = reinterpret_cast<VORBISFORMAT *>(CoTaskMemAlloc(sizeof(VORBISFORMAT)));
+    VORBISFORMAT * vfmt{ reinterpret_cast<VORBISFORMAT *>(CoTaskMemAlloc(sizeof(VORBISFORMAT))) };
     if (!vfmt) { return nullptr; }
     std::memset(vfmt, 0, sizeof(VORBISFORMAT));
 
@@ -381,10 +381,10 @@ VORBISFORMAT *CLAVFAudioHelper::CreateVorbis(const AVStream *avstream, ULONG *si
 
 VORBISFORMAT2 *CLAVFAudioHelper::CreateVorbis2(const AVStream *avstream, ULONG *size)
 {
-    BYTE *p = avstream->codecpar->extradata;
+    BYTE * p{ avstream->codecpar->extradata };
     std::vector<int> sizes;
     // read the number of blocks, and then the sizes of the individual blocks
-    for (BYTE n = *p++; n > 0; --n)
+    for (BYTE n{ *++p }; n > 0; --n)
     {
         int blockSize{ 0 };
         // Xiph Lacing
@@ -407,7 +407,7 @@ VORBISFORMAT2 *CLAVFAudioHelper::CreateVorbis2(const AVStream *avstream, ULONG *
     // 3 blocks is the currently valid Vorbis format
     if (sizes.size() == 3)
     {
-        VORBISFORMAT2 *pvf2 = reinterpret_cast<VORBISFORMAT2 *>(CoTaskMemAlloc(sizeof(VORBISFORMAT2) + totalsize));
+        VORBISFORMAT2 * pvf2{ reinterpret_cast<VORBISFORMAT2 *>(CoTaskMemAlloc(sizeof(VORBISFORMAT2) + totalsize)) };
         if (!pvf2) { return nullptr; }
         std::memset(pvf2, 0, sizeof(VORBISFORMAT2));
 
@@ -415,8 +415,8 @@ VORBISFORMAT2 *CLAVFAudioHelper::CreateVorbis2(const AVStream *avstream, ULONG *
         pvf2->SamplesPerSec = avstream->codecpar->sample_rate;
         pvf2->BitsPerSample = get_bits_per_sample(avstream->codecpar);
 
-        BYTE *p2 = reinterpret_cast<BYTE *>(pvf2) + sizeof(VORBISFORMAT2);
-        for (unsigned int i{ 0U }; i < sizes.size(); p += sizes[i], p2 += sizes[i], i++)
+        BYTE * p2{ reinterpret_cast<BYTE *>(pvf2) + sizeof(VORBISFORMAT2) };
+        for (unsigned int i{ 0U }; i < sizes.size(); p += sizes[i], p2 += sizes[i], ++i)
         {
             std::memcpy(p2, p, pvf2->HeaderSize[i] = sizes[i]);
         }

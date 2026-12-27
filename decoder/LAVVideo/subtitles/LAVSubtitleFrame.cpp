@@ -25,8 +25,8 @@
 CLAVSubtitleFrame::CLAVSubtitleFrame(void)
     : CUnknown(L"CLAVSubtitleFrame", nullptr)
 {
-    ZeroMemory(&m_outputRect, sizeof(m_outputRect));
-    ZeroMemory(&m_clipRect, sizeof(m_clipRect));
+    std::memset(&m_outputRect, 0, sizeof(m_outputRect));
+    std::memset(&m_clipRect, 0, sizeof(m_clipRect));
 }
 
 CLAVSubtitleFrame::~CLAVSubtitleFrame(void)
@@ -53,7 +53,7 @@ STDMETHODIMP CLAVSubtitleFrame::SetClipRect(RECT clipRect)
 STDMETHODIMP CLAVSubtitleFrame::AddBitmap(CLAVSubRect *subRect)
 {
     // Allocate memory for the new block
-    void *mem = CoTaskMemRealloc(m_Bitmaps, sizeof(*m_Bitmaps) * (m_NumBitmaps + 1));
+    void * mem{ CoTaskMemRealloc(m_Bitmaps, sizeof(*m_Bitmaps) * (m_NumBitmaps + 1)) };
     if (!mem)
     {
         return E_OUTOFMEMORY;

@@ -57,7 +57,7 @@ class CMediaSampleSideData
     struct SideDataEntry
     {
         BYTE *pData{ nullptr };
-        std::size_t size;
+        std::size_t size{};
     };
 
     CCritSec m_csSideData;

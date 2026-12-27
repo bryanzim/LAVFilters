@@ -26,14 +26,14 @@
 
 extern "C"
 {
-#include "libavcodec/h265_rext_profiles.h"
+#include <libavcodec/h265_rext_profiles.h>
 };
 
 #define DXVA_SURFACE_BASE_ALIGN 16
 
 DWORD dxva_align_dimensions(AVCodecID codec, DWORD dim)
 {
-  int align = DXVA_SURFACE_BASE_ALIGN;
+  int align{ DXVA_SURFACE_BASE_ALIGN };
 
   // MPEG-2 needs higher alignment on Intel cards, and it doesn't seem to harm anything to do it for all cards.
   if (codec == AV_CODEC_ID_MPEG2VIDEO) {
@@ -53,20 +53,20 @@ DWORD dxva_align_dimensions(AVCodecID codec, DWORD dim)
 DXVA2 Codec Mappings, as defined by VLC
 */
 
-static const int prof_mpeg2_main[] = { AV_PROFILE_MPEG2_SIMPLE, AV_PROFILE_MPEG2_MAIN, AV_PROFILE_UNKNOWN };
-static const int prof_h264_high[] = { AV_PROFILE_H264_CONSTRAINED_BASELINE, AV_PROFILE_H264_MAIN, AV_PROFILE_H264_HIGH, AV_PROFILE_UNKNOWN };
-static const int prof_hevc_main[] = { AV_PROFILE_HEVC_MAIN, AV_PROFILE_UNKNOWN };
-static const int prof_hevc_main10[] = { AV_PROFILE_HEVC_MAIN_10, AV_PROFILE_UNKNOWN };
-static const int prof_hevc_rext[] = {AV_PROFILE_HEVC_REXT, AV_PROFILE_UNKNOWN};
-static const int prof_vp9_0[] = { AV_PROFILE_VP9_0, AV_PROFILE_UNKNOWN };
-static const int prof_vp9_2_10bit[] = { AV_PROFILE_VP9_2, AV_PROFILE_UNKNOWN };
-static const int prof_av1_0[] = {AV_PROFILE_AV1_MAIN, AV_PROFILE_UNKNOWN};
-static const int prof_av1_1[] = {AV_PROFILE_AV1_HIGH, AV_PROFILE_UNKNOWN};
-static const int prof_av1_2[] = {AV_PROFILE_AV1_PROFESSIONAL, AV_PROFILE_UNKNOWN};
+static const int prof_mpeg2_main[]{  AV_PROFILE_MPEG2_SIMPLE, AV_PROFILE_MPEG2_MAIN, AV_PROFILE_UNKNOWN };
+static const int prof_h264_high[]{  AV_PROFILE_H264_CONSTRAINED_BASELINE, AV_PROFILE_H264_MAIN, AV_PROFILE_H264_HIGH, AV_PROFILE_UNKNOWN };
+static const int prof_hevc_main[]{  AV_PROFILE_HEVC_MAIN, AV_PROFILE_UNKNOWN };
+static const int prof_hevc_main10[]{  AV_PROFILE_HEVC_MAIN_10, AV_PROFILE_UNKNOWN };
+static const int prof_hevc_rext[]{ AV_PROFILE_HEVC_REXT, AV_PROFILE_UNKNOWN};
+static const int prof_vp9_0[]{  AV_PROFILE_VP9_0, AV_PROFILE_UNKNOWN };
+static const int prof_vp9_2_10bit[]{  AV_PROFILE_VP9_2, AV_PROFILE_UNKNOWN };
+static const int prof_av1_0[]{ AV_PROFILE_AV1_MAIN, AV_PROFILE_UNKNOWN};
+static const int prof_av1_1[]{ AV_PROFILE_AV1_HIGH, AV_PROFILE_UNKNOWN};
+static const int prof_av1_2[]{ AV_PROFILE_AV1_PROFESSIONAL, AV_PROFILE_UNKNOWN};
 
 /* XXX Preferred modes must come first */
 // clang-format off
-const dxva_mode_t dxva_modes[] = {
+const dxva_mode_t dxva_modes[]{ 
   /* MPEG-1/2 */
   { "MPEG-2 variable-length decoder",                                               &DXVA2_ModeMPEG2_VLD,                   AV_CODEC_ID_MPEG2VIDEO, prof_mpeg2_main },
   { "MPEG-2 & MPEG-1 variable-length decoder",                                      &DXVA2_ModeMPEG2and1_VLD,               AV_CODEC_ID_MPEG2VIDEO, prof_mpeg2_main },
@@ -178,7 +178,7 @@ int check_dxva_mode_compatibility(const dxva_mode_t *mode, int codec, int profil
   {
     for (int i{ 0 }; mode->profiles[i] != AV_PROFILE_UNKNOWN; ++i)
     {
-        if ((mode->profiles[i] == profile) && (mode->level == 0 || mode->level == level)) {
+        if ((mode->profiles[i] == profile) && ((mode->level == 0) || (mode->level == level))) {
             return 1;
         }
     }
@@ -196,9 +196,9 @@ int check_dxva_mode_compatibility(const dxva_mode_t *mode, int codec, int profil
 
 int check_dxva_codec_profile(const AVCodecContext *ctx, int hwpixfmt)
 {
-    AVCodecID const codec = ctx->codec_id;
-    AVPixelFormat const pix_fmt = ctx->pix_fmt;
-    int const profile = ctx->profile;
+    const AVCodecID codec{ ctx->codec_id };
+    const AVPixelFormat pix_fmt{ ctx->pix_fmt };
+    const int profile{ ctx->profile };
 
     // check mpeg2 pixfmt
     if ((codec == AV_CODEC_ID_MPEG2VIDEO) && (pix_fmt != AV_PIX_FMT_YUV420P) && (pix_fmt != AV_PIX_FMT_YUVJ420P) && (pix_fmt != hwpixfmt) && (pix_fmt != AV_PIX_FMT_NONE)) { return 1; }
@@ -212,7 +212,7 @@ int check_dxva_codec_profile(const AVCodecContext *ctx, int hwpixfmt)
     }
 
     // H.264 Level 5.1 ref frame limits
-    const int h264mb_count = (ctx->coded_width / 16) * (ctx->coded_height / 16);
+    const int h264mb_count{ (ctx->coded_width / 16) * (ctx->coded_height / 16) };
     if ((codec == AV_CODEC_ID_H264) && (h264mb_count > 0) && (ctx->refs > H264_MAX_REF_DPB(ctx, 184320, 16, h264mb_count))) {
         return 1;
     }
@@ -223,12 +223,12 @@ int check_dxva_codec_profile(const AVCodecContext *ctx, int hwpixfmt)
     }
 
     // check vp9 profile/pixfmt
-    if ((codec == AV_CODEC_ID_VP9) && (!VP9_CHECK_PROFILE(profile) || (pix_fmt != AV_PIX_FMT_YUV420P && pix_fmt != AV_PIX_FMT_YUV420P10 && pix_fmt != hwpixfmt && pix_fmt != AV_PIX_FMT_NONE))) {
+    if ((codec == AV_CODEC_ID_VP9) && (!VP9_CHECK_PROFILE(profile) || ((pix_fmt != AV_PIX_FMT_YUV420P) && (pix_fmt != AV_PIX_FMT_YUV420P10) && (pix_fmt != hwpixfmt) && (pix_fmt != AV_PIX_FMT_NONE)))) {
         return 1;
     }
 
     // check av1 profile/pixfmt
-    if ((codec == AV_CODEC_ID_AV1) && (profile != AV_PROFILE_AV1_MAIN || (pix_fmt != AV_PIX_FMT_YUV420P  && pix_fmt != AV_PIX_FMT_YUV420P10 && pix_fmt != hwpixfmt && pix_fmt != AV_PIX_FMT_NONE))) {
+    if ((codec == AV_CODEC_ID_AV1) && ((profile != AV_PROFILE_AV1_MAIN) || ((pix_fmt != AV_PIX_FMT_YUV420P)  && (pix_fmt != AV_PIX_FMT_YUV420P10) && (pix_fmt != hwpixfmt) && (pix_fmt != AV_PIX_FMT_NONE)))) {
         return 1;
     }
 

@@ -78,7 +78,7 @@ HRESULT CPopupMenu::AddSubmenu(HMENU hSubMenu, LPWSTR caption)
 
 HMENU CPopupMenu::Finish()
 {
-    HMENU hMenu = m_hMenu;
+    HMENU hMenu{ m_hMenu };
     m_hMenu = nullptr;
     return hMenu;
 }

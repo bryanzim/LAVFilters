@@ -50,9 +50,9 @@ bool CH264Nalu::MoveToNextAnnexBStartcode()
         goto notfound;
     }
 
-    std::size_t const nBuffEnd = m_nSize - 4;
+    const std::size_t nBuffEnd{ m_nSize - 4 };
 
-    for (std::size_t i = m_nCurPos; i <= nBuffEnd; ++i)
+    for (std::size_t i{ m_nCurPos }; i <= nBuffEnd; ++i)
     {
         if ((*(const_cast<DWORD *>(reinterpret_cast<const DWORD *>((m_pBuffer + i)))) & 0x00FFFFFF) == 0x00010000)
         {
@@ -97,7 +97,7 @@ bool CH264Nalu::ReadNext()
             }
 
             // clamp the NAL to the end of the buffer, so the position can't overflow
-            std::size_t const nRemaining = m_nSize - m_nCurPos;
+            const std::size_t nRemaining{ m_nSize - m_nCurPos };
             m_nNextRTP = m_nCurPos + ((nTemp < nRemaining) ? nTemp : nRemaining);
             MoveToNextRTPStartcode();
         }
@@ -144,8 +144,9 @@ CH264NALUnescape::CH264NALUnescape(const BYTE *src, std::size_t nSize)
     m_pBuffer = reinterpret_cast<BYTE *>(_aligned_malloc(nSize + 16, 16));
     std::memset(m_pBuffer, 0, nSize + 16);
 
-    unsigned si = 0, di = 0;
-    BYTE *dst = m_pBuffer;
+    unsigned si{ 0U };
+    unsigned di{ 0U };
+    BYTE * dst{ m_pBuffer };
     while (si + 2 < nSize)
     {
         // detect and remove escapes

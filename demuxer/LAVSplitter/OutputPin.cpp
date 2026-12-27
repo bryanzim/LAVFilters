@@ -88,7 +88,7 @@ void CLAVOutputPin::SetQueueSizes()
 
 HRESULT CLAVOutputPin::GetQueueSize(int &samples, int &size)
 {
-    CAutoLock const lock(&m_queue);
+    const CAutoLock lock(&m_queue);
     samples = static_cast<int>(m_queue.Size());
     size = static_cast<int>(m_queue.DataSize());
     return S_OK;
@@ -104,7 +104,7 @@ STDMETHODIMP CLAVOutputPin::NonDelegatingQueryInterface(REFIID riid, void **ppv)
 
 HRESULT CLAVOutputPin::DecideAllocator(IMemInputPin *pPin, IMemAllocator **ppAlloc)
 {
-    HRESULT hr = NOERROR;
+    HRESULT hr{ NOERROR };
     *ppAlloc = nullptr;
 
     // get downstream prop request
@@ -112,7 +112,7 @@ HRESULT CLAVOutputPin::DecideAllocator(IMemInputPin *pPin, IMemAllocator **ppAll
     // we assume that he will consistently modify it the same way,
     // so we only get it once
     ALLOCATOR_PROPERTIES prop;
-    ZeroMemory(&prop, sizeof(prop));
+    std::memset(&prop, 0, sizeof(prop));
 
     // whatever he returns, we assume prop is either all zeros
     // or he has filled it out.
@@ -205,7 +205,7 @@ HRESULT CLAVOutputPin::DecideBufferSize(IMemAllocator *pAlloc, ALLOCATOR_PROPERT
 
 HRESULT CLAVOutputPin::CheckMediaType(const CMediaType *pmt)
 {
-    for (auto it = m_mts.begin(); it != m_mts.end(); ++it)
+    for (auto it{ m_mts.begin() }; it != m_mts.end(); ++it)
     {
         if (*pmt == *it) { return S_OK; }
     }
@@ -217,7 +217,7 @@ HRESULT CLAVOutputPin::GetMediaType(int iPosition, CMediaType *pmt)
 {
     DbgLog((LOG_TRACE, 10, L"CLAVOutputPin::GetMediaType(): %s, position: %d",
             CBaseDemuxer::CStreamList::ToStringW(m_pinType), iPosition));
-    CAutoLock const cAutoLock(m_pLock);
+    const CAutoLock cAutoLock(m_pLock);
 
     if (iPosition < 0) { return E_INVALIDARG; }
     if (static_cast<std::size_t>(iPosition) >= m_mts.size()) {
@@ -233,7 +233,7 @@ HRESULT CLAVOutputPin::Active()
 {
     DbgLog((LOG_TRACE, 30, L"CLAVOutputPin::Active() - activated %s pin",
             CBaseDemuxer::CStreamList::ToStringW(m_pinType)));
-    CAutoLock const cAutoLock(m_pLock);
+    const CAutoLock cAutoLock(m_pLock);
 
     if (m_Connected) {
         Create();
@@ -246,7 +246,7 @@ HRESULT CLAVOutputPin::Inactive()
 {
     DbgLog((LOG_TRACE, 30, L"CLAVOutputPin::Inactive() - de-activated %s pin",
             CBaseDemuxer::CStreamList::ToStringW(m_pinType)));
-    CAutoLock const cAutoLock(m_pLock);
+    const CAutoLock cAutoLock(m_pLock);
 
     CAMThread::CallWorker(CMD_EXIT);
     CAMThread::Close();
@@ -294,7 +294,7 @@ HRESULT CLAVOutputPin::DeliverBeginFlush()
     m_fFlushing = true;
     m_hrDeliver = S_FALSE;
     m_queue.Clear();
-    HRESULT const hr = IsConnected() ? GetConnected()->BeginFlush() : S_OK;
+    const HRESULT hr{ IsConnected() ? GetConnected()->BeginFlush() : S_OK };
     if (hr != S_OK) {
         m_eEndFlush.Set();
     }
@@ -304,7 +304,7 @@ HRESULT CLAVOutputPin::DeliverBeginFlush()
 HRESULT CLAVOutputPin::DeliverEndFlush()
 {
     DbgLog((LOG_TRACE, 20, L"::DeliverEndFlush on %s Pin", CBaseDemuxer::CStreamList::ToStringW(m_pinType)));
-    HRESULT const hr = IsConnected() ? GetConnected()->EndFlush() : S_OK;
+    const HRESULT hr{ IsConnected() ? GetConnected()->EndFlush() : S_OK };
 
     m_Parser.Flush();
 
@@ -340,7 +340,7 @@ void CLAVOutputPin::MakeISCRHappy()
 {
     if (IsSubtitlePin() && FilterInGraphSafe(this, CLSID_ISCR))
     {
-        Packet *p = new Packet();
+        Packet * p{ new Packet() };
         p->StreamId = m_streamId;
         p->rtStart = -1;
         p->rtStop = 0;
@@ -368,13 +368,13 @@ HRESULT CLAVOutputPin::QueuePacket(Packet *pPacket)
         return S_FALSE;
     }
 
-    CLAVSplitter *pSplitter = static_cast<CLAVSplitter *>(m_pFilter);
+    CLAVSplitter * pSplitter{ static_cast<CLAVSplitter *>(m_pFilter) };
 
     // While everything is good AND no pin is drying AND the queue is full .. sleep
     // The queue has a "soft" limit of MAX_PACKETS_IN_QUEUE, and a hard limit of MAX_PACKETS_IN_QUEUE * 16 (and a memory limit)
     // That means, even if one pin is drying, we'll never exceed MAX_PACKETS_IN_QUEUE * 16
-    while ((S_OK == m_hrDeliver) && (m_queue.DataSize() > m_nQueueMaxMem || m_queue.Size() > 16 * m_nQueueHigh ||
-                                   (m_queue.Size() > m_nQueueHigh && !pSplitter->IsAnyPinDrying()))) {
+    while ((S_OK == m_hrDeliver) && ((m_queue.DataSize() > m_nQueueMaxMem) || (m_queue.Size() > 16 * m_nQueueHigh) ||
+                                   ((m_queue.Size() > m_nQueueHigh) && !pSplitter->IsAnyPinDrying()))) {
         Sleep(10);
     }
 
@@ -385,7 +385,7 @@ HRESULT CLAVOutputPin::QueuePacket(Packet *pPacket)
     }
 
     {
-        CAutoLock const lock(&m_csMT);
+        const CAutoLock lock(&m_csMT);
         if (m_newMT && pPacket)
         {
             DbgLog((LOG_TRACE, 10, L"::QueuePacket() - Found new Media Type"));
@@ -409,7 +409,7 @@ bool CLAVOutputPin::IsDiscontinuous()
 
 DWORD CLAVOutputPin::ThreadProc()
 {
-    std::string const name = "CLAVOutputPin " + std::string(CBaseDemuxer::CStreamList::ToString(m_pinType));
+    const std::string name{ "CLAVOutputPin " + std::string(CBaseDemuxer::CStreamList::ToString(m_pinType)) };
     SetThreadName(static_cast<DWORD>(-1), name.c_str());
 
     // The opening seek can flush before this thread runs. Clearing that flush
@@ -450,7 +450,7 @@ DWORD CLAVOutputPin::ThreadProc()
 
             // Get a packet from the queue (scoped for lock)
             {
-                CAutoLock const cAutoLock(&m_queue);
+                const CAutoLock cAutoLock(&m_queue);
                 if ((cnt = m_queue.Size()) > 0)
                 {
                     pPacket = m_queue.Get();
@@ -464,7 +464,7 @@ DWORD CLAVOutputPin::ThreadProc()
                 m_fFlushed = false;
 
                 // flushing can still start here, to release a blocked deliver call
-                HRESULT const hr = pPacket ? DeliverPacket(pPacket) : DeliverEndOfStream();
+                const HRESULT hr{ pPacket ? DeliverPacket(pPacket) : DeliverEndOfStream() };
 
                 // .. so, wait until flush finished
                 m_eEndFlush.Wait();
@@ -503,7 +503,7 @@ HRESULT CLAVOutputPin::DeliverPacket(Packet *pPacket)
     IMediaSample *pSample{ nullptr };
     bool bPacketOwnedBySample{ false };
 
-    long const nBytes = static_cast<long>(pPacket->GetDataSize());
+    const long nBytes{ static_cast<long>(pPacket->GetDataSize()) };
 
     if (nBytes == 0)
     {
@@ -558,8 +558,8 @@ HRESULT CLAVOutputPin::DeliverPacket(Packet *pPacket)
         pSample->SetMediaType(pPacket->pmt);
         pPacket->bDiscontinuity = true;
 
-        CAutoLock const cAutoLock(m_pLock);
-        CMediaType const pmt = *(pPacket->pmt);
+        const CAutoLock cAutoLock(m_pLock);
+        const CMediaType pmt{ *(pPacket->pmt) };
         m_mts.clear();
         m_mts.push_back(pmt);
         DeleteMediaType(pPacket->pmt);
@@ -568,7 +568,7 @@ HRESULT CLAVOutputPin::DeliverPacket(Packet *pPacket)
         SetMediaType(&pmt);
     }
 
-    bool const fTimeValid = pPacket->rtStart != Packet::INVALID_TIME;
+    const bool fTimeValid{ pPacket->rtStart != Packet::INVALID_TIME };
 
     // IBitRateInfo
     m_BitRate.nBytesSinceLastDeliverTime += nBytes;
@@ -583,7 +583,7 @@ HRESULT CLAVOutputPin::DeliverPacket(Packet *pPacket)
 
         if (m_BitRate.rtLastDeliverTime + 10000000 < pPacket->rtStart)
         {
-            REFERENCE_TIME const rtDiff = pPacket->rtStart - m_BitRate.rtLastDeliverTime;
+            const REFERENCE_TIME rtDiff{ pPacket->rtStart - m_BitRate.rtLastDeliverTime };
 
             double dSecs, dBits;
 
@@ -614,7 +614,9 @@ HRESULT CLAVOutputPin::DeliverPacket(Packet *pPacket)
 
 done:
     if (!bPacketOwnedBySample) { SAFE_DELETE(pPacket); }
-    SafeRelease(&pSample);
+    {
+        SafeRelease(&pSample);
+    }
     return hr;
 }
 

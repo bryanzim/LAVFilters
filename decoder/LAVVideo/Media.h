@@ -22,14 +22,14 @@
 #include "IMediaSideData.h"
 #include "LAVVideoSettings.h"
 
+#include <libavutil/dovi_meta.h>
+#include <libavutil/hdr_dynamic_metadata.h>
+#include <libavutil/mastering_display_metadata.h>
+
 #include <array>
 #include <cstddef>
 #include <cstdint>
 
-
-#include "libavutil/mastering_display_metadata.h"
-#include "libavutil/hdr_dynamic_metadata.h"
-#include "libavutil/dovi_meta.h"
 
 AVCodecID FindCodecId(const CMediaType *mt);
 int getThreadFlags(AVCodecID codecId);

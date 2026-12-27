@@ -33,13 +33,6 @@
 #include "VideoOutputPin.h"
 #include "VideoSettingsProp.h"
 
-#include <cstddef>
-#include <cstdint>
-#include <cstdlib>
-#include <cstring>
-#include <cwchar>
-
-
 #ifdef _WIN32
 #include <d3d9.h>
 #include <dvdmedia.h>
@@ -48,10 +41,16 @@
 #include <Shlwapi.h>
 #endif
 
+#include <cstddef>
+#include <cstdint>
+#include <cstdlib>
+#include <cstring>
+#include <cwchar>
+
 
 #pragma warning(disable : 4355)
 
-CLAVVideo::CLAVVideo(LPUNKNOWN pUnk, HRESULT *phr)
+CLAVVideo::CLAVVideo([[maybe_unused]] LPUNKNOWN pUnk, HRESULT *phr)
     : CTransformFilter(NAME("LAV Video Decoder"), nullptr, __uuidof(CLAVVideo))
     , m_Decoder{this}
 {
@@ -101,7 +100,7 @@ CLAVVideo::~CLAVVideo()
 
 HRESULT CLAVVideo::CreateTrayIcon()
 {
-    CAutoLock const cObjectLock(m_pLock);
+    const CAutoLock cObjectLock(m_pLock);
     if (m_pTrayIcon) { return E_UNEXPECTED; }
     if (CBaseTrayIcon::ProcessBlackList()) {
         return S_FALSE;
@@ -112,8 +111,8 @@ HRESULT CLAVVideo::CreateTrayIcon()
 
 STDMETHODIMP CLAVVideo::JoinFilterGraph(IFilterGraph *pGraph, LPCWSTR pName)
 {
-    CAutoLock const cObjectLock(m_pLock);
-    HRESULT const hr = __super::JoinFilterGraph(pGraph, pName);
+    const CAutoLock cObjectLock(m_pLock);
+    const HRESULT hr{ __super::JoinFilterGraph(pGraph, pName) };
     if (pGraph && !m_pTrayIcon && m_settings.TrayIcon)
     {
         CreateTrayIcon();
@@ -189,7 +188,7 @@ HRESULT CLAVVideo::LoadDefaults()
     return S_OK;
 }
 
-static const WCHAR *pixFmtSettingsMap[LAVOutPixFmt_NB] = {L"yv12",  L"nv12", L"yuy2", L"uyvy", L"ayuv", L"p010",
+static const WCHAR *pixFmtSettingsMap[LAVOutPixFmt_NB]{ L"yv12",  L"nv12", L"yuy2", L"uyvy", L"ayuv", L"p010",
                                                           L"p210",  L"y410", L"p016", L"p216", L"y416", L"rgb32",
                                                           L"rgb24", L"v210", L"v410", L"yv16", L"yv24", L"rgb48"};
 
@@ -288,8 +287,8 @@ HRESULT CLAVVideo::ReadSettings(HKEY rootKey)
     {
         for (int i{ 0 }; i < Codec_VideoNB; ++i)
         {
-            const codec_config_t *info = get_codec_config(static_cast<LAVVideoCodec>(i));
-            ATL::CA2W const name(info->name);
+            const codec_config_t * info{ get_codec_config(static_cast<LAVVideoCodec>(i)) };
+            const ATL::CA2W name(info->name);
             bFlag = regF.ReadBOOL(name, hr);
             if (SUCCEEDED(hr)) {
                 m_settings.bFormats[i] = bFlag;
@@ -423,8 +422,8 @@ HRESULT CLAVVideo::SaveSettings()
         CRegistry regF{ HKEY_CURRENT_USER, LAVC_VIDEO_REGISTRY_KEY_FORMATS, hr };
         for (int i{ 0 }; i < Codec_VideoNB; ++i)
         {
-            const codec_config_t *info = get_codec_config(static_cast<LAVVideoCodec>(i));
-            ATL::CA2W const name(info->name);
+            const codec_config_t * info{ get_codec_config(static_cast<LAVVideoCodec>(i)) };
+            const ATL::CA2W name(info->name);
             regF.WriteBOOL(name, m_settings.bFormats[i]);
         }
 
@@ -508,7 +507,7 @@ STDMETHODIMP CLAVVideo::CreatePage(const GUID &guid, IPropertyPage **ppPage)
     if (*ppPage != nullptr) { return E_INVALIDARG; }
 
     if (guid == CLSID_LAVVideoSettingsProp) {
-        auto *pProp = new CLAVVideoSettingsProp(nullptr, &hr);
+        auto * pProp{ new CLAVVideoSettingsProp(nullptr, &hr) };
         if (FAILED(hr) || (pProp == nullptr)) {
             delete pProp;
             return E_FAIL;
@@ -518,7 +517,7 @@ STDMETHODIMP CLAVVideo::CreatePage(const GUID &guid, IPropertyPage **ppPage)
         return S_OK;
     }
     if (guid == CLSID_LAVVideoFormatsProp) {
-        auto *pProp = new CLAVVideoFormatsProp(nullptr, &hr);
+        auto * pProp{ new CLAVVideoFormatsProp(nullptr, &hr) };
         if (FAILED(hr) || (pProp == nullptr)) {
             delete pProp;
             return E_FAIL;
@@ -542,7 +541,7 @@ STDMETHODIMP_(LPWSTR) CLAVVideo::GetFileExtension()
             LPOLESTR pwszFile{ nullptr };
             if ((SUCCEEDED(pSource->GetCurFile(&pwszFile, nullptr))) && pwszFile)
             {
-                LPWSTR pwszExtension = PathFindExtensionW(pwszFile);
+                LPWSTR pwszExtension{ PathFindExtensionW(pwszFile) };
                 m_strExtension = std::wstring(pwszExtension);
                 CoTaskMemFree(pwszFile);
             }
@@ -550,8 +549,8 @@ STDMETHODIMP_(LPWSTR) CLAVVideo::GetFileExtension()
         }
     }
 
-    std::size_t const len = m_strExtension.size() + 1;
-    LPWSTR pszExtension = (LPWSTR)CoTaskMemAlloc(sizeof(WCHAR) * len);
+    const std::size_t len{ m_strExtension.size() + 1 };
+    LPWSTR pszExtension{ static_cast<LPWSTR>(CoTaskMemAlloc(sizeof(WCHAR) * len)) };
     if (!pszExtension) { return nullptr; }
 
     ::wcscpy_s(pszExtension, len, m_strExtension.c_str());
@@ -579,7 +578,7 @@ CBasePin *CLAVVideo::GetPin(int n)
 {
     if (n >= 2)
     {
-        if (m_pSubtitleInput && (n == 2)) { return m_pSubtitleInput; } else if ((m_pSubtitleInput && (n == 3)) || (!m_pSubtitleInput && n == 2)) {
+        if (m_pSubtitleInput && (n == 2)) { return m_pSubtitleInput; } else if ((m_pSubtitleInput && (n == 3)) || (!m_pSubtitleInput && (n == 2))) {
             return m_pCCOutputPin;
         }
     }
@@ -591,8 +590,8 @@ HRESULT CLAVVideo::CheckInputType(const CMediaType *mtIn)
     for (UINT i{ 0U }; i < sudPinTypesInCount; ++i)
     {
         if ((*sudPinTypesIn[i].clsMajorType == mtIn->majortype) && (*sudPinTypesIn[i].clsMinorType == mtIn->subtype) &&
-            (mtIn->formattype == FORMAT_VideoInfo || mtIn->formattype == FORMAT_VideoInfo2 ||
-             mtIn->formattype == FORMAT_MPEGVideo || mtIn->formattype == FORMAT_MPEG2Video))
+            ((mtIn->formattype == FORMAT_VideoInfo) || (mtIn->formattype == FORMAT_VideoInfo2) ||
+             (mtIn->formattype == FORMAT_MPEGVideo) || (mtIn->formattype == FORMAT_MPEG2Video)))
         {
             return S_OK;
         }
@@ -623,16 +622,16 @@ HRESULT CLAVVideo::DecideBufferSize(IMemAllocator *pAllocator, ALLOCATOR_PROPERT
     }
 
     BITMAPINFOHEADER *pBIH{ nullptr };
-    CMediaType  const&mtOut = m_pOutput->CurrentMediaType();
+    const CMediaType &mtOut = m_pOutput->CurrentMediaType();
     videoFormatTypeHandler(mtOut, &pBIH);
 
     // try to honor the requested number of downstream buffers, but cap at the decoders maximum
-    long decoderBuffersMax = LONG_MAX;
-    long const decoderBuffs = m_Decoder.GetBufferCount(&decoderBuffersMax);
+    long decoderBuffersMax{ LONG_MAX };
+    const long decoderBuffs{ m_Decoder.GetBufferCount(&decoderBuffersMax) };
 #ifdef DEBUG
-    long const downstreamBuffers = pProperties->cBuffers;
+    const long downstreamBuffers{ pProperties->cBuffers };
 #endif
-    long minBuffers = max(pProperties->cBuffers, 2) + decoderBuffs;
+    long minBuffers{ max(pProperties->cBuffers, 2) + decoderBuffs };
     // Extra headroom when feeding madVR with our allocator under skip-flush.
     if (m_bMadVR == static_cast<DWORD>(-1)) {
         m_bMadVR = FilterInGraph(PINDIR_OUTPUT, CLSID_madVR);
@@ -679,20 +678,21 @@ HRESULT CLAVVideo::GetMediaType(int iPosition, CMediaType *pMediaType)
         return VFW_S_NO_MORE_ITEMS;
     }
 
-    int const index = iPosition / 2;
-    BOOL const bVIH1 = iPosition % 2;
+    const int index{ iPosition / 2 };
+    const BOOL bVIH1{ iPosition % 2 };
 
-    CMediaType  const&mtIn = m_pInput->CurrentMediaType();
+    const CMediaType &mtIn = m_pInput->CurrentMediaType();
 
     BITMAPINFOHEADER *pBIH{ nullptr };
     REFERENCE_TIME rtAvgTime{ 0 };
-    DWORD dwAspectX = 0, dwAspectY = 0;
+    DWORD dwAspectX{ 0U };
+    DWORD dwAspectY{ 0U };
     videoFormatTypeHandler(mtIn.Format(), mtIn.FormatType(), &pBIH, &rtAvgTime, &dwAspectX, &dwAspectY);
 
     // Adjust for deinterlacing
     if (m_Decoder.IsInterlaced(FALSE) && (m_settings.DeintMode != DeintMode_Disable))
     {
-        BOOL const bFramePerField = ((m_settings.SWDeintMode != SWDeintMode_None) && (m_settings.SWDeintOutput == DeintOutput_FramePerField));
+        const BOOL bFramePerField{ ((m_settings.SWDeintMode != SWDeintMode_None) && (m_settings.SWDeintOutput == DeintOutput_FramePerField)) };
         if (bFramePerField) {
             rtAvgTime /= 2;
         }
@@ -710,7 +710,7 @@ BOOL CLAVVideo::IsInterlacedOutput()
            m_Decoder.IsInterlaced(TRUE) && !(m_settings.DeintMode == DeintMode_Disable);
 }
 
-static const LPWSTR stream_ar_blacklist[] = {
+static const LPWSTR stream_ar_blacklist[]{ 
     L".mkv", L".webm", L".mp4", L".mov", L".m4v",
 };
 
@@ -729,7 +729,7 @@ HRESULT CLAVVideo::CreateDecoder(const CMediaType *pmt)
     m_madVRArmedColor = {};
     m_bMadVRSampleOnlyColor = FALSE;
 
-    AVCodecID const codec = FindCodecId(pmt);
+    const AVCodecID codec{ FindCodecId(pmt) };
     if (codec == AV_CODEC_ID_NONE)
     {
         return VFW_E_TYPE_NOT_ACCEPTED;
@@ -738,7 +738,7 @@ HRESULT CLAVVideo::CreateDecoder(const CMediaType *pmt)
     // Check if codec is activated
     for (int i{ 0 }; i < Codec_VideoNB; ++i)
     {
-        const codec_config_t *config = get_codec_config(static_cast<LAVVideoCodec>(i));
+        const codec_config_t * config{ get_codec_config(static_cast<LAVVideoCodec>(i)) };
         bool bMatched{ false };
         for (int k{ 0 }; k < config->nCodecs; ++k)
         {
@@ -795,7 +795,7 @@ HRESULT CLAVVideo::CreateDecoder(const CMediaType *pmt)
         {
             for (int i{ 0 }; i < pSideDataFFmpeg->side_data_elems; ++i)
             {
-                AVPacketSideData *sd = &pSideDataFFmpeg->side_data[i];
+                AVPacketSideData * sd{ &pSideDataFFmpeg->side_data[i] };
 
                 // Display Mastering metadata, including color info
                 if ((sd->type == AV_PKT_DATA_MASTERING_DISPLAY_METADATA) &&
@@ -819,7 +819,7 @@ HRESULT CLAVVideo::CreateDecoder(const CMediaType *pmt)
 
     m_dwDecodeFlags = 0;
 
-    LPWSTR pszExtension = GetFileExtension();
+    LPWSTR pszExtension{ GetFileExtension() };
     if (pszExtension)
     {
         DbgLog((LOG_TRACE, 10, L"-> File extension: %s", pszExtension));
@@ -843,23 +843,21 @@ HRESULT CLAVVideo::CreateDecoder(const CMediaType *pmt)
         }
     }
 
-    BOOL const bSageVC1Hack = (codec == AV_CODEC_ID_VC1) && FilterInGraph(PINDIR_INPUT, CLSID_SageTVMpegDeMux);
+    const BOOL bSageVC1Hack{ (codec == AV_CODEC_ID_VC1) && FilterInGraph(PINDIR_INPUT, CLSID_SageTVMpegDeMux) };
 
     // Certain filters send VC-1 in PTS instead of DTS, so list them here
     // Usually, these are MPEG systems.
-    BOOL const bVC1DTS = (codec == AV_CODEC_ID_VC1) && !(FilterInGraph(PINDIR_INPUT, CLSID_MPCHCMPEGSplitter) ||
+    const BOOL bVC1DTS{ (codec == AV_CODEC_ID_VC1) && !(FilterInGraph(PINDIR_INPUT, CLSID_MPCHCMPEGSplitter) ||
                                                    FilterInGraph(PINDIR_INPUT, CLSID_MPCHCMPEGSplitterSource) ||
-                                                   FilterInGraph(PINDIR_INPUT, CLSID_MPBDReader) || bSageVC1Hack);
+                                                   FilterInGraph(PINDIR_INPUT, CLSID_MPBDReader) || bSageVC1Hack) };
 
-    BOOL const bH2645IsAVI = (((codec == AV_CODEC_ID_H264) || (codec == AV_CODEC_ID_HEVC)) &&
-                        (!m_LAVPinInfoValid && pszExtension && ::_wcsicmp(pszExtension, L".avi") == 0));
-    BOOL const bLAVSplitter =
-        FilterInGraph(PINDIR_INPUT, CLSID_LAVSplitterSource) || FilterInGraph(PINDIR_INPUT, CLSID_LAVSplitter);
-    BOOL const bDVDPlayback = ((pmt->majortype == MEDIATYPE_DVD_ENCRYPTED_PACK) || (pmt->majortype == MEDIATYPE_MPEG2_PACK) ||
-                         (pmt->majortype == MEDIATYPE_MPEG2_PES));
-    BOOL const bTheoraMPCHCOgg =
-        ((codec == AV_CODEC_ID_THEORA) || (codec == AV_CODEC_ID_VP3)) &&
-        (FilterInGraph(PINDIR_INPUT, CLSID_MPCHCOggSplitter) || FilterInGraph(PINDIR_INPUT, CLSID_MPCHCOggSource));
+    const BOOL bH2645IsAVI{ (((codec == AV_CODEC_ID_H264) || (codec == AV_CODEC_ID_HEVC)) &&
+                        (!m_LAVPinInfoValid && pszExtension && (::_wcsicmp(pszExtension, L".avi") == 0))) };
+    const BOOL bLAVSplitter{ FilterInGraph(PINDIR_INPUT, CLSID_LAVSplitterSource) || FilterInGraph(PINDIR_INPUT, CLSID_LAVSplitter) };
+    const BOOL bDVDPlayback{ ((pmt->majortype == MEDIATYPE_DVD_ENCRYPTED_PACK) || (pmt->majortype == MEDIATYPE_MPEG2_PACK) ||
+                         (pmt->majortype == MEDIATYPE_MPEG2_PES)) };
+    const BOOL bTheoraMPCHCOgg{ ((codec == AV_CODEC_ID_THEORA) || (codec == AV_CODEC_ID_VP3)) &&
+        (FilterInGraph(PINDIR_INPUT, CLSID_MPCHCOggSplitter) || FilterInGraph(PINDIR_INPUT, CLSID_MPCHCOggSource)) };
 
     if (bDVDPlayback && !m_settings.bDVDVideo)
     {
@@ -919,7 +917,7 @@ HRESULT CLAVVideo::CreateDecoder(const CMediaType *pmt)
     }
 
     if (m_settings.bCCOutputPinEnabled && !bDVDPlayback &&
-        (codec == AV_CODEC_ID_MPEG2VIDEO || codec == AV_CODEC_ID_H264))
+        ((codec == AV_CODEC_ID_MPEG2VIDEO) || (codec == AV_CODEC_ID_H264)))
     {
         if ((m_pCCOutputPin == nullptr) && CBaseFilter::IsStopped()) {
             m_pCCOutputPin = new CCCOutputPin(TEXT("CCCOutputPin"), this, &m_csFilter, &hr, L"~CC Output");
@@ -936,9 +934,9 @@ HRESULT CLAVVideo::CheckDirectMode()
     int bpp{ 0 };
     m_Decoder.GetPixelFormat(&pix, &bpp, nullptr);
 
-    GUID const outputSubtype = m_pOutput->CurrentMediaType().subtype;
+    const GUID outputSubtype{ m_pOutput->CurrentMediaType().subtype };
 
-    BOOL bDirect = ((pix == LAVPixFmt_NV12) || (pix == LAVPixFmt_P016) || (pix == LAVPixFmt_YUY2) || (pix == LAVPixFmt_Y216) || (pix == LAVPixFmt_AYUV) || (pix == LAVPixFmt_Y410) || (pix == LAVPixFmt_Y416));
+    BOOL bDirect{ ((pix == LAVPixFmt_NV12) || (pix == LAVPixFmt_P016) || (pix == LAVPixFmt_YUY2) || (pix == LAVPixFmt_Y216) || (pix == LAVPixFmt_AYUV) || (pix == LAVPixFmt_Y410) || (pix == LAVPixFmt_Y416)) };
     if ((pix == LAVPixFmt_NV12) && m_Decoder.IsInterlaced(FALSE) && (m_settings.SWDeintMode != SWDeintMode_None)) {
         bDirect = FALSE;
     } else if ((pix == LAVPixFmt_NV12) && (outputSubtype != MEDIASUBTYPE_NV12) && (outputSubtype != MEDIASUBTYPE_YV12)) {
@@ -1000,10 +998,10 @@ HRESULT CLAVVideo::SetMediaType(PIN_DIRECTION dir, const CMediaType *pmt)
 HRESULT CLAVVideo::EndOfStream()
 {
     DbgLog((LOG_TRACE, 1, L"EndOfStream, flushing decoder"));
-    CAutoLock const cAutoLock(&m_csReceive);
+    const CAutoLock cAutoLock(&m_csReceive);
 
     m_Decoder.EndOfStream();
-    LAVFrame *const pFlush = GetFlushFrame();
+    LAVFrame *const pFlush{ GetFlushFrame() };
     if (pFlush == nullptr)
     {
         return E_OUTOFMEMORY;
@@ -1021,10 +1019,10 @@ HRESULT CLAVVideo::EndOfStream()
 HRESULT CLAVVideo::EndOfSegment()
 {
     DbgLog((LOG_TRACE, 1, L"EndOfSegment, flushing decoder"));
-    CAutoLock const cAutoLock(&m_csReceive);
+    const CAutoLock cAutoLock(&m_csReceive);
 
     m_Decoder.EndOfStream();
-    LAVFrame *const pFlush = GetFlushFrame();
+    LAVFrame *const pFlush{ GetFlushFrame() };
     if (pFlush == nullptr)
     {
         return E_OUTOFMEMORY;
@@ -1034,7 +1032,7 @@ HRESULT CLAVVideo::EndOfSegment()
     // Forward the EndOfSegment call downstream
     if ((m_pOutput != nullptr) && (m_pOutput->IsConnected()))
     {
-        IPin *pConnected = m_pOutput->GetConnected();
+        IPin * pConnected{ m_pOutput->GetConnected() };
 
         IPinSegmentEx *pPinSegmentEx{ nullptr };
         if (pConnected->QueryInterface(&pPinSegmentEx) == S_OK)
@@ -1054,9 +1052,9 @@ void CLAVVideo::RefreshMadVRFlags()
     m_bJRVR = FALSE;
     if (m_pOutput && m_pOutput->IsConnected())
     {
-        IPin *pConnected = m_pOutput->GetConnected();
-        IBaseFilter *pFilter = pConnected ? GetFilterFromPin(pConnected) : nullptr;
-        CLSID guidFilter = GUID_NULL;
+        IPin * pConnected{ m_pOutput->GetConnected() };
+        IBaseFilter * pFilter{ pConnected ? GetFilterFromPin(pConnected) : nullptr };
+        CLSID guidFilter{ GUID_NULL };
         if (pFilter && SUCCEEDED(pFilter->GetClassID(&guidFilter)))
         {
             if (guidFilter == CLSID_madVR)
@@ -1099,7 +1097,7 @@ HRESULT CLAVVideo::EndFlush()
     // inside madVR until EndFlush; waiting on the receive lock first deadlocks
     // PotPlayer seeks (often only intermittently under scrubbing).
     // Leave m_bFlushing set so that Receive aborts instead of delivering.
-    HRESULT const hr = __super::EndFlush();
+    const HRESULT hr{ __super::EndFlush() };
 
     if (m_pCCOutputPin)
     {
@@ -1108,16 +1106,15 @@ HRESULT CLAVVideo::EndFlush()
 
     BOOL bRedrawMadVRStill{ FALSE };
     {
-        CAutoLock const cAutoLock(&m_csReceive);
+        const CAutoLock cAutoLock(&m_csReceive);
 
         RefreshMadVRFlags();
 
         // Keep a software still across NewSegment/PerformFlush so we can refill
         // madVR's present queue after the pin flush clears it.
-        BOOL const bMadVRStill =
-            (m_bMadVR || m_bJRVR) && m_pLastSequenceFrame &&
+        const BOOL bMadVRStill{ (m_bMadVR || m_bJRVR) && m_pLastSequenceFrame &&
             (m_pLastSequenceFrame->format != LAVPixFmt_DXVA2) &&
-            (m_pLastSequenceFrame->format != LAVPixFmt_D3D11);
+            (m_pLastSequenceFrame->format != LAVPixFmt_D3D11) };
         if (!bMadVRStill)
         {
             ReleaseLastSequenceFrame();
@@ -1151,8 +1148,8 @@ HRESULT CLAVVideo::ReleaseLastSequenceFrame()
     // Release DXVA2 frames hold in the last sequence frame
     if (m_pLastSequenceFrame && (m_pLastSequenceFrame->format == LAVPixFmt_DXVA2))
     {
-        IMediaSample *pSample = reinterpret_cast<IMediaSample *>(m_pLastSequenceFrame->data[0U]);
-        IDirect3DSurface9 *pSurface = reinterpret_cast<IDirect3DSurface9 *>(m_pLastSequenceFrame->data[3U]);
+        IMediaSample * pSample{ reinterpret_cast<IMediaSample *>(m_pLastSequenceFrame->data[0U]) };
+        IDirect3DSurface9 * pSurface{ reinterpret_cast<IDirect3DSurface9 *>(m_pLastSequenceFrame->data[3U]) };
         SafeRelease(&pSample);
         SafeRelease(&pSurface);
     }
@@ -1167,7 +1164,7 @@ HRESULT CLAVVideo::ReleaseLastSequenceFrame()
 
 HRESULT CLAVVideo::PerformFlush()
 {
-    CAutoLock const cAutoLock(&m_csReceive);
+    const CAutoLock cAutoLock(&m_csReceive);
 
     if (m_bMadVR == static_cast<DWORD>(-1)) {
         m_bMadVR = FilterInGraph(PINDIR_OUTPUT, CLSID_madVR);
@@ -1178,10 +1175,9 @@ HRESULT CLAVVideo::PerformFlush()
 
     // NewSegment/DVD flush used to drop the software still that EndFlush needs to
     // cover madVR exclusive pink on playlist switches.
-    BOOL const bKeepMadVRStill =
-        (m_bMadVR || m_bJRVR) && m_pLastSequenceFrame &&
+    const BOOL bKeepMadVRStill{ (m_bMadVR || m_bJRVR) && m_pLastSequenceFrame &&
         (m_pLastSequenceFrame->format != LAVPixFmt_DXVA2) &&
-        (m_pLastSequenceFrame->format != LAVPixFmt_D3D11);
+        (m_pLastSequenceFrame->format != LAVPixFmt_D3D11) };
     if (!bKeepMadVRStill)
     {
         ReleaseLastSequenceFrame();
@@ -1233,8 +1229,8 @@ HRESULT CLAVVideo::CheckConnect(PIN_DIRECTION dir, IPin *pPin)
     else if (dir == PINDIR_OUTPUT)
     {
         // Get the filter we're connecting to
-        IBaseFilter *pFilter = GetFilterFromPin(pPin);
-        CLSID guidFilter = GUID_NULL;
+        IBaseFilter * pFilter{ GetFilterFromPin(pPin) };
+        CLSID guidFilter{ GUID_NULL };
         if (pFilter != nullptr)
         {
             if (FAILED(pFilter->GetClassID(&guidFilter))) {
@@ -1289,11 +1285,11 @@ HRESULT CLAVVideo::CompleteConnect(PIN_DIRECTION dir, IPin *pReceivePin)
         BOOL bFailNonDXVA{ false };
         // Fail P010 software connections before Windows 10 Creators Update (presumably it was fixed before Creators
         // already, but this is definitely a safe known condition)
-        if (!IsWindows10BuildOrNewer(15063) && (m_pOutput->CurrentMediaType().subtype == MEDIASUBTYPE_P010 ||
-                                                m_pOutput->CurrentMediaType().subtype == MEDIASUBTYPE_P016))
+        if (!IsWindows10BuildOrNewer(15063) && ((m_pOutput->CurrentMediaType().subtype == MEDIASUBTYPE_P010) ||
+                                                (m_pOutput->CurrentMediaType().subtype == MEDIASUBTYPE_P016)))
         {
             // Check if we're connecting to EVR
-            IBaseFilter *pFilter = GetFilterFromPin(pReceivePin);
+            IBaseFilter * pFilter{ GetFilterFromPin(pReceivePin) };
             if (pFilter != nullptr)
             {
                 CLSID guid;
@@ -1350,7 +1346,7 @@ HRESULT CLAVVideo::CompleteConnect(PIN_DIRECTION dir, IPin *pReceivePin)
 
 HRESULT CLAVVideo::StartStreaming()
 {
-    CAutoLock const cAutoLock(&m_csReceive);
+    const CAutoLock cAutoLock(&m_csReceive);
 
     if (m_pSubtitleInput)
     {
@@ -1359,7 +1355,8 @@ HRESULT CLAVVideo::StartStreaming()
         if (SUCCEEDED(FindIntefaceInGraph(m_pOutput, __uuidof(ISubRenderConsumer), reinterpret_cast<void **>(&pSubConsumer))))
         {
             int nc{ 0 };
-            LPWSTR strName = nullptr, strVersion = nullptr;
+            LPWSTR strName{ nullptr };
+            LPWSTR strVersion{ nullptr };
             pSubConsumer->GetString("name", &strName, &nc);
             pSubConsumer->GetString("version", &strVersion, &nc);
             DbgLog((LOG_TRACE, 10, L"CLAVVideo::StartStreaming():: Found ISubRenderConsumer (%s %s)", strName,
@@ -1373,7 +1370,7 @@ HRESULT CLAVVideo::StartStreaming()
                     int major, minor, build, rev;
                     if (::swscanf_s(strVersion, L"%d.%d.%d.%d", &major, &minor, &build, &rev) == 4)
                     {
-                        if ((major > 0) || (major == 0 && (minor > 89 || (minor == 89 && build >= 10)))) {
+                        if ((major > 0) || ((major == 0) && ((minor > 89) || ((minor == 89) && (build >= 10))))) {
                             bFoundConsumer = true;
                         }
                     }
@@ -1419,11 +1416,11 @@ STDMETHODIMP CLAVVideo::Stop()
 {
     // Get the receiver lock and prevent frame delivery
     {
-        CAutoLock const lck3(&m_csReceive);
+        const CAutoLock lck3(&m_csReceive);
         m_bFlushing = TRUE;
     }
 
-    HRESULT const hr = __super::Stop();
+    const HRESULT hr{ __super::Stop() };
     m_bFlushing = FALSE;
     return hr;
 }
@@ -1460,14 +1457,14 @@ HRESULT CLAVVideo::GetDeliveryBuffer(IMediaSample **ppOut, int width, int height
     AM_MEDIA_TYPE *pmt{ nullptr };
     if ((SUCCEEDED((*ppOut)->GetMediaType(&pmt))) && pmt)
     {
-        CMediaType  const&outMt = m_pOutput->CurrentMediaType();
+        const CMediaType &outMt = m_pOutput->CurrentMediaType();
         BITMAPINFOHEADER *pBMINew{ nullptr };
         videoFormatTypeHandler(pmt->pbFormat, &pmt->formattype, &pBMINew);
 #ifdef DEBUG
         BITMAPINFOHEADER *pBMIOld{ nullptr };
         videoFormatTypeHandler(outMt.pbFormat, &outMt.formattype, &pBMIOld);
 
-        RECT rcTarget = {0};
+        RECT rcTarget{};
         if (pmt->formattype == FORMAT_VideoInfo2)
         {
             rcTarget = (reinterpret_cast<VIDEOINFOHEADER2 *>(pmt->pbFormat))->rcTarget;
@@ -1492,8 +1489,8 @@ HRESULT CLAVVideo::GetDeliveryBuffer(IMediaSample **ppOut, int width, int height
 
         if ((pmt->formattype == FORMAT_VideoInfo2) && (outMt.formattype == FORMAT_VideoInfo2) && m_bDXVAExtFormatSupport)
         {
-            VIDEOINFOHEADER2 *vih2Current = reinterpret_cast<VIDEOINFOHEADER2 *>(outMt.pbFormat);
-            VIDEOINFOHEADER2 *vih2New = reinterpret_cast<VIDEOINFOHEADER2 *>(pmt->pbFormat);
+            VIDEOINFOHEADER2 * vih2Current{ reinterpret_cast<VIDEOINFOHEADER2 *>(outMt.pbFormat) };
+            VIDEOINFOHEADER2 * vih2New{ reinterpret_cast<VIDEOINFOHEADER2 *>(pmt->pbFormat) };
             if ((vih2Current->dwControlFlags) && (vih2Current->dwControlFlags != vih2New->dwControlFlags))
             {
                 // madVR often rewrites ExtFormat on the allocator sample. Adopting that
@@ -1516,7 +1513,7 @@ HRESULT CLAVVideo::GetDeliveryBuffer(IMediaSample **ppOut, int width, int height
         }
 
         // Check image size
-        DWORD const lSampleSize = m_PixFmtConverter.GetImageSize(pBMINew->biWidth, (std::abs)(pBMINew->biHeight));
+        const DWORD lSampleSize{ m_PixFmtConverter.GetImageSize(pBMINew->biWidth, (std::abs)(pBMINew->biHeight)) };
         if (lSampleSize != pBMINew->biSizeImage)
         {
             DbgLog((LOG_TRACE, 10, L"-> biSizeImage does not match our calculated sample size, correcting"));
@@ -1525,7 +1522,7 @@ HRESULT CLAVVideo::GetDeliveryBuffer(IMediaSample **ppOut, int width, int height
             m_bSendMediaType = TRUE;
         }
 
-        CMediaType const mt = *pmt;
+        const CMediaType mt{ *pmt };
         m_pOutput->SetMediaType(&mt);
         DeleteMediaType(pmt);
         pmt = nullptr;
@@ -1540,7 +1537,7 @@ HRESULT CLAVVideo::GetDeliveryBuffer(IMediaSample **ppOut, int width, int height
 HRESULT CLAVVideo::ReconnectOutput(int width, int height, AVRational ar, DXVA2_ExtendedFormat dxvaExtFlags,
                                    REFERENCE_TIME avgFrameDuration, BOOL bDXVA)
 {
-    CMediaType mt = m_pOutput->CurrentMediaType();
+    CMediaType mt{ m_pOutput->CurrentMediaType() };
 
     HRESULT hr{ S_FALSE };
     BOOL bNeedReconnect{ FALSE };
@@ -1548,8 +1545,9 @@ HRESULT CLAVVideo::ReconnectOutput(int width, int height, AVRational ar, DXVA2_E
     BOOL bSampleOnlyColor{ FALSE };
     int timeout{ 100 };
 
-    DWORD dwAspectX = 0, dwAspectY = 0;
-    RECT rcTargetOld = {0};
+    DWORD dwAspectX{ 0U };
+    DWORD dwAspectY{ 0U };
+    RECT rcTargetOld{};
     LONG biWidthOld{ 0 };
 
     // HACK: 1280 is the value when only chroma location is set to MPEG2, do not bother to send this information, as its
@@ -1580,7 +1578,7 @@ HRESULT CLAVVideo::ReconnectOutput(int width, int height, AVRational ar, DXVA2_E
     // Determine Interlaced flags
     // - madVR handles the flags properly, so properly indicate forced deint, adaptive deint and progressive
     // - The OverlayMixer fails at interlaced support, so completely disable interlaced flags for it
-    BOOL const bInterlaced = IsInterlacedOutput();
+    const BOOL bInterlaced{ IsInterlacedOutput() };
     DWORD dwInterlacedFlags{ 0U };
     if (m_bMadVR || m_bJRVR)
     {
@@ -1614,7 +1612,7 @@ HRESULT CLAVVideo::ReconnectOutput(int width, int height, AVRational ar, DXVA2_E
 
     if (mt.formattype == FORMAT_VideoInfo)
     {
-        VIDEOINFOHEADER *vih = reinterpret_cast<VIDEOINFOHEADER *>(mt.Format());
+        VIDEOINFOHEADER * vih{ reinterpret_cast<VIDEOINFOHEADER *>(mt.Format()) };
         if (avgFrameDuration == AV_NOPTS_VALUE) {
             avgFrameDuration = vih->AvgTimePerFrame;
         }
@@ -1626,7 +1624,7 @@ HRESULT CLAVVideo::ReconnectOutput(int width, int height, AVRational ar, DXVA2_E
     }
     else if (mt.formattype == FORMAT_VideoInfo2)
     {
-        VIDEOINFOHEADER2 *vih2 = reinterpret_cast<VIDEOINFOHEADER2 *>(mt.Format());
+        VIDEOINFOHEADER2 * vih2{ reinterpret_cast<VIDEOINFOHEADER2 *>(mt.Format()) };
         if (avgFrameDuration == AV_NOPTS_VALUE) {
             avgFrameDuration = vih2->AvgTimePerFrame;
         }
@@ -1635,10 +1633,11 @@ HRESULT CLAVVideo::ReconnectOutput(int width, int height, AVRational ar, DXVA2_E
         videoFormatTypeHandler(m_pInput->CurrentMediaType().Format(), m_pInput->CurrentMediaType().FormatType(),
                                nullptr, nullptr, &dwARX, &dwARY);
 
-        int num = ar.num, den = ar.den;
-        BOOL const bStreamAR = (m_settings.StreamAR == 1) ||
-                         (m_settings.StreamAR == 2 &&
-                          (!(m_dwDecodeFlags & LAV_VIDEO_DEC_FLAG_STREAMAR_BLACKLIST) || !(dwARX && dwARY)));
+        int num{ ar.num };
+        int den{ ar.den };
+        const BOOL bStreamAR{ (m_settings.StreamAR == 1) ||
+                         ((m_settings.StreamAR == 2) &&
+                          (!(m_dwDecodeFlags & LAV_VIDEO_DEC_FLAG_STREAMAR_BLACKLIST) || !(dwARX && dwARY))) };
         if (!bStreamAR || (num == 0) || (den == 0))
         {
             if (m_bForceInputAR && dwARX && dwARY)
@@ -1662,22 +1661,19 @@ HRESULT CLAVVideo::ReconnectOutput(int width, int height, AVRational ar, DXVA2_E
             dwInterlacedFlags = vih2->dwInterlaceFlags;
         }
 
-        BOOL const bGeomChanged =
-            ((vih2->rcTarget.right != width) || (vih2->rcTarget.bottom != height) ||
+        const BOOL bGeomChanged{ ((vih2->rcTarget.right != width) || (vih2->rcTarget.bottom != height) ||
              (vih2->dwPictAspectRatioX != static_cast<DWORD>(num)) ||
              (vih2->dwPictAspectRatioY != static_cast<DWORD>(den)) ||
              ((std::abs)(vih2->AvgTimePerFrame - avgFrameDuration) > 10) ||
-             (vih2->dwInterlaceFlags != dwInterlacedFlags));
-        BOOL const bExtFormatChanged =
-            (m_bDXVAExtFormatSupport && (vih2->dwControlFlags != dxvaExtFlags.value));
+             (vih2->dwInterlaceFlags != dwInterlacedFlags)) };
+        const BOOL bExtFormatChanged{ (m_bDXVAExtFormatSupport && (vih2->dwControlFlags != dxvaExtFlags.value)) };
 
         // madVR: pin soft ExtFormat washes CMS; ReceiveConnection pinks the overlay.
         // Arm colorimetry once on the sample MediaType, then freeze it. Geometry
         // soft-updates must not rewrite ExtFormat on the pin.
         if (!bDXVA && (m_bMadVR || m_bJRVR))
         {
-            BOOL const bNeedInitialArm =
-                !m_bMadVRColorArmed && ((dxvaExtFlags.value & AMCONTROL_COLORINFO_PRESENT) != 0);
+            const BOOL bNeedInitialArm{ !m_bMadVRColorArmed && ((dxvaExtFlags.value & AMCONTROL_COLORINFO_PRESENT) != 0) };
             if (bNeedInitialArm)
             {
                 bNeedReconnect = TRUE;
@@ -1714,7 +1710,7 @@ HRESULT CLAVVideo::ReconnectOutput(int width, int height, AVRational ar, DXVA2_E
         BITMAPINFOHEADER *pBIH{ nullptr };
         if (mt.formattype == FORMAT_VideoInfo)
         {
-            VIDEOINFOHEADER *vih = reinterpret_cast<VIDEOINFOHEADER *>(mt.Format());
+            VIDEOINFOHEADER * vih{ reinterpret_cast<VIDEOINFOHEADER *>(mt.Format()) };
 
             rcTargetOld = vih->rcTarget;
 
@@ -1732,7 +1728,7 @@ HRESULT CLAVVideo::ReconnectOutput(int width, int height, AVRational ar, DXVA2_E
         }
         else if (mt.formattype == FORMAT_VideoInfo2)
         {
-            VIDEOINFOHEADER2 *vih2 = reinterpret_cast<VIDEOINFOHEADER2 *>(mt.Format());
+            VIDEOINFOHEADER2 * vih2{ reinterpret_cast<VIDEOINFOHEADER2 *>(mt.Format()) };
 
             rcTargetOld = vih2->rcTarget;
 
@@ -1765,7 +1761,7 @@ HRESULT CLAVVideo::ReconnectOutput(int width, int height, AVRational ar, DXVA2_E
             pBIH = &vih2->bmiHeader;
         }
 
-        DWORD const oldSizeImage = pBIH->biSizeImage;
+        const DWORD oldSizeImage{ pBIH->biSizeImage };
 
         biWidthOld = pBIH->biWidth;
         pBIH->biWidth = width;
@@ -1781,7 +1777,7 @@ HRESULT CLAVVideo::ReconnectOutput(int width, int height, AVRational ar, DXVA2_E
             pBIH->biWidth = FFALIGN(width, 48);
         }
 
-        HRESULT const hrQA = m_pOutput->GetConnected()->QueryAccept(&mt);
+        const HRESULT hrQA{ m_pOutput->GetConnected()->QueryAccept(&mt) };
         if (bSampleOnlyColor)
         {
             // Attach ExtFormat on samples only — do not touch the pin connection.
@@ -1813,7 +1809,7 @@ HRESULT CLAVVideo::ReconnectOutput(int width, int height, AVRational ar, DXVA2_E
                     AM_MEDIA_TYPE *pmt{ nullptr };
                     if ((SUCCEEDED(pOut->GetMediaType(&pmt))) && pmt)
                     {
-                        CMediaType newmt = *pmt;
+                        CMediaType newmt{ *pmt };
                         videoFormatTypeHandler(newmt.Format(), newmt.FormatType(), &pBIH);
                         DbgLog((LOG_TRACE, 10,
                                 L"-> New MediaType negotiated; actual width: %d - renderer requests: %ld", width,
@@ -1826,7 +1822,7 @@ HRESULT CLAVVideo::ReconnectOutput(int width, int height, AVRational ar, DXVA2_E
                             return E_FAIL;
                         }
                         // Check image size
-                        DWORD const lSampleSize = m_PixFmtConverter.GetImageSize(pBIH->biWidth, (std::abs)(pBIH->biHeight));
+                        const DWORD lSampleSize{ m_PixFmtConverter.GetImageSize(pBIH->biWidth, (std::abs)(pBIH->biHeight)) };
                         if (lSampleSize != pBIH->biSizeImage)
                         {
                             DbgLog((LOG_TRACE, 10,
@@ -1841,7 +1837,7 @@ HRESULT CLAVVideo::ReconnectOutput(int width, int height, AVRational ar, DXVA2_E
                         if ((newmt.formattype == FORMAT_VideoInfo2) && (mt.formattype == FORMAT_VideoInfo2) &&
                             m_bDXVAExtFormatSupport)
                         {
-                            VIDEOINFOHEADER2 *vih2New = reinterpret_cast<VIDEOINFOHEADER2 *>(newmt.pbFormat);
+                            VIDEOINFOHEADER2 * vih2New{ reinterpret_cast<VIDEOINFOHEADER2 *>(newmt.pbFormat) };
                             if (dxvaExtFlags.value && (dxvaExtFlags.value != vih2New->dwControlFlags))
                             {
                                 if (m_bMadVR || m_bJRVR)
@@ -1866,7 +1862,7 @@ HRESULT CLAVVideo::ReconnectOutput(int width, int height, AVRational ar, DXVA2_E
                         // It'll provide a buffer just in the right size, so we can calculate this here.
                         if (m_bOverlayMixer)
                         {
-                            long const size = pOut->GetSize();
+                            const long size{ pOut->GetSize() };
                             pBIH->biWidth = size / (std::abs)(pBIH->biHeight) * 8 / pBIH->biBitCount;
                         }
                         DbgLog((LOG_TRACE, 10, L"-> We did not get a stride request, using width %d for stride",
@@ -1954,7 +1950,7 @@ HRESULT CLAVVideo::NegotiatePixelFormat(CMediaType &outMt, int width, int height
 
     DWORD dwAspectX, dwAspectY;
     REFERENCE_TIME rtAvg{ 0 };
-    BOOL const bVIH1 = (outMt.formattype == FORMAT_VideoInfo);
+    const BOOL bVIH1{ (outMt.formattype == FORMAT_VideoInfo) };
     videoFormatTypeHandler(outMt.Format(), outMt.FormatType(), nullptr, &rtAvg, &dwAspectX, &dwAspectY);
 
     CMediaType mt;
@@ -1990,10 +1986,10 @@ done:
 
 HRESULT CLAVVideo::Receive(IMediaSample *pIn)
 {
-    CAutoLock const cAutoLock(&m_csReceive);
+    const CAutoLock cAutoLock(&m_csReceive);
     HRESULT hr{ S_OK };
 
-    AM_SAMPLE2_PROPERTIES const *pProps = m_pInput->SampleProps();
+    const AM_SAMPLE2_PROPERTIES *pProps{ m_pInput->SampleProps() };
     if (pProps->dwStreamId != AM_STREAM_MEDIA)
     {
         return m_pOutput->Deliver(pIn);
@@ -2002,7 +1998,7 @@ HRESULT CLAVVideo::Receive(IMediaSample *pIn)
     AM_MEDIA_TYPE *pmt{ nullptr };
     if ((SUCCEEDED(pIn->GetMediaType(&pmt))) && pmt)
     {
-        CMediaType const mt = *pmt;
+        const CMediaType mt{ *pmt };
         DeleteMediaType(pmt);
         if ((mt != m_pInput->CurrentMediaType()) || !(m_dwDecodeFlags & LAV_VIDEO_DEC_FLAG_DVD))
         {
@@ -2049,7 +2045,7 @@ STDMETHODIMP CLAVVideo::AllocateFrame(LAVFrame **ppFrame)
     }
 
     // Initialize with zero
-    ZeroMemory(*ppFrame, sizeof(LAVFrame));
+    std::memset(*ppFrame, 0, sizeof(LAVFrame));
 
     // Set some defaults
     (*ppFrame)->sw_format = LAVPixFmt_None;
@@ -2082,9 +2078,9 @@ HRESULT CLAVVideo::DeDirectFrame(LAVFrame *pFrame, bool bDisableDirectMode)
 
     ASSERT((pFrame->direct_lock && pFrame->direct_unlock));
 
-    LAVPixFmtDesc const desc = getPixelFormatDesc(pFrame->format);
+    const LAVPixFmtDesc desc{ getPixelFormatDesc(pFrame->format) };
 
-    LAVFrame tmpFrame = *pFrame;
+    LAVFrame tmpFrame{ *pFrame };
     pFrame->destruct = nullptr;
     pFrame->priv_data = nullptr;
     pFrame->direct = false;
@@ -2099,7 +2095,7 @@ HRESULT CLAVVideo::DeDirectFrame(LAVFrame *pFrame, bool bDisableDirectMode)
     LAVDirectBuffer buffer;
     if (tmpFrame.direct_lock(&tmpFrame, &buffer))
     {
-        HRESULT const hr = AllocLAVFrameBuffers(pFrame, buffer.stride[0U] / desc.codedbytes);
+        const HRESULT hr{ AllocLAVFrameBuffers(pFrame, buffer.stride[0U] / desc.codedbytes) };
         if (FAILED(hr))
         {
             tmpFrame.direct_unlock(&tmpFrame);
@@ -2118,7 +2114,7 @@ HRESULT CLAVVideo::DeDirectFrame(LAVFrame *pFrame, bool bDisableDirectMode)
     else
     {
         // fallack, alloc anyway so nothing blows up
-        HRESULT const hr = AllocLAVFrameBuffers(pFrame);
+        const HRESULT hr{ AllocLAVFrameBuffers(pFrame) };
         if (FAILED(hr))
         {
             FreeLAVFrameBuffers(&tmpFrame);
@@ -2156,7 +2152,7 @@ STDMETHODIMP CLAVVideo::Deliver(LAVFrame *pFrame)
     if (pFrame->flags & LAV_FRAME_FLAG_FLUSH)
     {
         DbgLog((LOG_TRACE, 10, L"Decoder triggered a flush..."));
-        LAVFrame *const pFlush = GetFlushFrame();
+        LAVFrame *const pFlush{ GetFlushFrame() };
         if (pFlush == nullptr)
         {
             ReleaseFrame(&pFrame);
@@ -2190,10 +2186,10 @@ STDMETHODIMP CLAVVideo::Deliver(LAVFrame *pFrame)
     {
         REFERENCE_TIME duration{ 0 };
 
-        CMediaType  const&mt = m_pOutput->CurrentMediaType();
+        const CMediaType &mt = m_pOutput->CurrentMediaType();
         videoFormatTypeHandler(mt.Format(), mt.FormatType(), nullptr, &duration, nullptr, nullptr);
 
-        REFERENCE_TIME const decoderDuration = m_Decoder.GetFrameDuration();
+        const REFERENCE_TIME decoderDuration{ m_Decoder.GetFrameDuration() };
         if ((pFrame->avgFrameDuration) && (pFrame->avgFrameDuration != AV_NOPTS_VALUE))
         {
             duration = pFrame->avgFrameDuration;
@@ -2215,7 +2211,7 @@ STDMETHODIMP CLAVVideo::Deliver(LAVFrame *pFrame)
         }
         else
         {
-            int const repeat = pFrame->repeat;
+            const int repeat{ pFrame->repeat };
             pFrame->rtStop = pFrame->rtStart + ((duration * (2 + repeat)) / 2);
         }
     }
@@ -2224,9 +2220,9 @@ STDMETHODIMP CLAVVideo::Deliver(LAVFrame *pFrame)
     // end of the stream, clears to its empty color.
     if (pFrame->rtStop <= pFrame->rtStart)
     {
-        REFERENCE_TIME const frameDuration = ((m_rtAvgTimePerFrame > 0) && (m_rtAvgTimePerFrame != AV_NOPTS_VALUE))
+        const REFERENCE_TIME frameDuration{ ((m_rtAvgTimePerFrame > 0) && (m_rtAvgTimePerFrame != AV_NOPTS_VALUE))
                                                  ? m_rtAvgTimePerFrame
-                                                 : 1;
+                                                 : 1 };
         pFrame->rtStop = pFrame->rtStart + frameDuration;
     }
 
@@ -2263,7 +2259,7 @@ STDMETHODIMP CLAVVideo::Deliver(LAVFrame *pFrame)
     // Only perform filtering if we have to.
     // DXVA Native generally can't be filtered, and the only filtering we currently support is software deinterlacing
     if ((pFrame->format == LAVPixFmt_DXVA2) || (pFrame->format == LAVPixFmt_D3D11) ||
-        (!(m_Decoder.IsInterlaced(FALSE) && m_settings.SWDeintMode != SWDeintMode_None)) ||
+        (!(m_Decoder.IsInterlaced(FALSE) && (m_settings.SWDeintMode != SWDeintMode_None))) ||
         (pFrame->flags & LAV_FRAME_FLAG_REDRAW))
     {
         return DeliverToRenderer(pFrame);
@@ -2317,8 +2313,8 @@ HRESULT CLAVVideo::DeliverToRenderer(LAVFrame *pFrame)
             if (m_bJRVR == static_cast<DWORD>(-1)) {
                 m_bJRVR = !m_bMadVR && FilterInGraph(PINDIR_OUTPUT, CLSID_JRVR);
             }
-            BOOL const bKeepStill =
-                m_bMadVR || m_bJRVR || (pFrame->flags & LAV_FRAME_FLAG_END_OF_SEQUENCE) || m_bInDVDMenu;
+            const BOOL bKeepStill{ 
+                m_bMadVR || m_bJRVR || (pFrame->flags & LAV_FRAME_FLAG_END_OF_SEQUENCE) || m_bInDVDMenu };
             ReleaseFrame(&m_pLastSequenceFrame);
             if (bKeepStill)
             {
@@ -2354,7 +2350,7 @@ HRESULT CLAVVideo::DeliverToRenderer(LAVFrame *pFrame)
                 }
                 if (m_pLastSequenceFrame && (m_pLastSequenceFrame->data[0U]) && (m_pLastSequenceFrame->data[3U]))
                 {
-                    BYTE *data0 = m_pLastSequenceFrame->data[0U], *data3 = m_pLastSequenceFrame->data[3U];
+                    BYTE *data0{ m_pLastSequenceFrame->data[0U] }, *data3{ m_pLastSequenceFrame->data[3U] };
                     *m_pLastSequenceFrame = *pFrame;
                     m_pLastSequenceFrame->data[0U] = data0;
                     m_pLastSequenceFrame->data[3U] = data3;
@@ -2368,7 +2364,7 @@ HRESULT CLAVVideo::DeliverToRenderer(LAVFrame *pFrame)
                     m_pLastSequenceFrame->side_data = nullptr;
                     m_pLastSequenceFrame->side_data_count = 0;
 
-                    IDirect3DSurface9 *pSurface = reinterpret_cast<IDirect3DSurface9 *>(m_pLastSequenceFrame->data[3U]);
+                    IDirect3DSurface9 * pSurface{ reinterpret_cast<IDirect3DSurface9 *>(m_pLastSequenceFrame->data[3U]) };
 
                     IDirect3DDevice9 *pDevice{ nullptr };
                     hr = pSurface->GetDevice(&pDevice);
@@ -2435,7 +2431,7 @@ HRESULT CLAVVideo::DeliverToRenderer(LAVFrame *pFrame)
 
     if (m_SideData.ContentLight.MaxCLL && m_SideData.ContentLight.MaxFALL)
     {
-        MediaSideDataHDRContentLightLevel *hdr{ nullptr };
+        MediaSideDataHDRContentLightLevel * hdr{ nullptr };
 
         // Check if data already exists
         if ((pFrame->side_data) && (pFrame->side_data_count))
@@ -2463,8 +2459,8 @@ HRESULT CLAVVideo::DeliverToRenderer(LAVFrame *pFrame)
     }
 
     // Collect width/height
-    int const width = pFrame->width;
-    int height = pFrame->height;
+    const int width{ pFrame->width };
+    int height{ pFrame->height };
 
     if ((width == 1920) && (height == 1088))
     {
@@ -2503,8 +2499,8 @@ HRESULT CLAVVideo::DeliverToRenderer(LAVFrame *pFrame)
     }
 
     // Check if we are doing RGB output
-    BOOL const bRGBOut = ((m_PixFmtConverter.GetOutputPixFmt() == LAVOutPixFmt_RGB24) ||
-                    (m_PixFmtConverter.GetOutputPixFmt() == LAVOutPixFmt_RGB32));
+    const BOOL bRGBOut{ ((m_PixFmtConverter.GetOutputPixFmt() == LAVOutPixFmt_RGB24) ||
+                    (m_PixFmtConverter.GetOutputPixFmt() == LAVOutPixFmt_RGB32)) };
     // And blend subtitles if we're on YUV output before blending (because the output YUV formats are more complicated
     // to handle)
     if (m_SubtitleConsumer && (m_SubtitleConsumer->HasProvider()))
@@ -2530,7 +2526,7 @@ HRESULT CLAVVideo::DeliverToRenderer(LAVFrame *pFrame)
     IMediaSample *pSampleOut{ nullptr };
     BYTE *pDataOut{ nullptr };
 
-    REFERENCE_TIME avgDuration = pFrame->avgFrameDuration;
+    REFERENCE_TIME avgDuration{ pFrame->avgFrameDuration };
     if (avgDuration == 0) {
         avgDuration = AV_NOPTS_VALUE;
     }
@@ -2582,7 +2578,7 @@ HRESULT CLAVVideo::DeliverToRenderer(LAVFrame *pFrame)
         if (m_pCCOutputPin && (m_pCCOutputPin->IsConnected()))
         {
             std::size_t sCC{ 0U };
-            BYTE *CC = GetLAVFrameSideData(pFrame, IID_MediaSideDataEIA608CC, &sCC);
+            BYTE * CC{ GetLAVFrameSideData(pFrame, IID_MediaSideDataEIA608CC, &sCC) };
             if (CC && sCC)
             {
                 m_pCCOutputPin->DeliverCCData(CC, sCC, pFrame->rtStart);
@@ -2595,7 +2591,7 @@ HRESULT CLAVVideo::DeliverToRenderer(LAVFrame *pFrame)
         IMediaSideData *pMediaSideData{ nullptr };
         if (SUCCEEDED(hr = pSampleOut->QueryInterface(&pMediaSideData)))
         {
-            DWORD dwControlFlags = MediaSideDataControlFlags_EndOfSequence;
+            DWORD dwControlFlags{ MediaSideDataControlFlags_EndOfSequence };
             pMediaSideData->SetSideData(IID_MediaSideDataControlFlags, reinterpret_cast<const BYTE *>(&dwControlFlags), sizeof(dwControlFlags));
 
             SafeRelease(&pMediaSideData);
@@ -2604,9 +2600,9 @@ HRESULT CLAVVideo::DeliverToRenderer(LAVFrame *pFrame)
 
     if ((pFrame->format != LAVPixFmt_DXVA2) && (pFrame->format != LAVPixFmt_D3D11))
     {
-        long const required = m_PixFmtConverter.GetImageSize(pBIH->biWidth, (std::abs)(pBIH->biHeight));
+        const long required{ static_cast<long>(m_PixFmtConverter.GetImageSize(pBIH->biWidth, (std::abs)(pBIH->biHeight))) };
 
-        long const lSampleSize = pSampleOut->GetSize();
+        const long lSampleSize{ pSampleOut->GetSize() };
         if (lSampleSize < required)
         {
             DbgLog(
@@ -2637,7 +2633,7 @@ HRESULT CLAVVideo::DeliverToRenderer(LAVFrame *pFrame)
 
 #if defined(DEBUG) && DEBUG_PIXELCONV_TIMINGS
         QueryPerformanceCounter(&end);
-        double diff = (end.QuadPart - start.QuadPart) * 1000.0 / frequency.QuadPart;
+        double diff{ (end.QuadPart - start.QuadPart) * 1000.0 / frequency.QuadPart };
         m_pixFmtTimingAvg.Sample(diff);
 
         DbgLog((LOG_TRACE, 10, L"Pixel Mapping took %2.3fms in avg", m_pixFmtTimingAvg.Average()));
@@ -2666,7 +2662,7 @@ HRESULT CLAVVideo::DeliverToRenderer(LAVFrame *pFrame)
         // .. and if we do RGB conversion, blend after the conversion, for improved quality
         if (bRGBOut && m_SubtitleConsumer && (m_SubtitleConsumer->HasProvider()))
         {
-            int strideBytes = pBIH->biWidth;
+            int strideBytes{ pBIH->biWidth };
             LAVPixelFormat pixFmt;
             if (m_PixFmtConverter.GetOutputPixFmt() == LAVOutPixFmt_RGB32)
             {
@@ -2692,7 +2688,7 @@ HRESULT CLAVVideo::DeliverToRenderer(LAVFrame *pFrame)
 
         if (((mt.subtype == MEDIASUBTYPE_RGB32) || (mt.subtype == MEDIASUBTYPE_RGB24)) && (pBIH->biHeight > 0))
         {
-            int const bpp = (mt.subtype == MEDIASUBTYPE_RGB32) ? 4 : 3;
+            const int bpp{ (mt.subtype == MEDIASUBTYPE_RGB32) ? 4 : 3 };
             flip_plane(pDataOut, pBIH->biWidth * bpp, height);
         }
     }
@@ -2700,8 +2696,8 @@ HRESULT CLAVVideo::DeliverToRenderer(LAVFrame *pFrame)
     BOOL bSizeChanged{ FALSE };
     if (m_bSendMediaType)
     {
-        CMediaType const &mtSend = m_bMadVRSampleOnlyColor ? m_mtPendingMadVRColor : mt;
-        AM_MEDIA_TYPE *sendmt = CreateMediaType(&mtSend);
+        const CMediaType &mtSend = m_bMadVRSampleOnlyColor ? m_mtPendingMadVRColor : mt;
+        AM_MEDIA_TYPE * sendmt{ CreateMediaType(&mtSend) };
         pSampleOut->SetMediaType(sendmt);
         DeleteMediaType(sendmt);
         m_bSendMediaType = FALSE;
@@ -2713,8 +2709,8 @@ HRESULT CLAVVideo::DeliverToRenderer(LAVFrame *pFrame)
     // Handle DVD playback rate..
     if (GetDecodeFlags() & LAV_VIDEO_DEC_FLAG_DVD)
     {
-        CVideoInputPin *pPin = dynamic_cast<CVideoInputPin *>(m_pInput);
-        AM_SimpleRateChange const pinRate = pPin->GetDVDRateChange();
+        CVideoInputPin * pPin{ dynamic_cast<CVideoInputPin *>(m_pInput) };
+        const AM_SimpleRateChange pinRate{ pPin->GetDVDRateChange() };
         if ((std::abs)(pinRate.Rate) != m_DVDRate.Rate)
         {
             DbgLog((LOG_TRACE, 10, L"DVD Rate changed to: %d", pinRate.Rate));
@@ -2764,7 +2760,7 @@ HRESULT CLAVVideo::GetD3DBuffer(LAVFrame *pFrame)
     CheckPointer(pFrame, E_POINTER);
 
     IMediaSample *pSample{ nullptr };
-    HRESULT hr = m_pOutput->GetDeliveryBuffer(&pSample, nullptr, nullptr, 0);
+    HRESULT hr{ m_pOutput->GetDeliveryBuffer(&pSample, nullptr, nullptr, 0) };
     if (SUCCEEDED(hr))
     {
         IMFGetService *pService{ nullptr };
@@ -2789,7 +2785,7 @@ HRESULT CLAVVideo::RedrawStillImage()
     IMediaControl *pMC{ nullptr };
     if ((m_pGraph->QueryInterface(&pMC) == S_OK) && pMC)
     {
-        OAFilterState state = State_Stopped;
+        OAFilterState state{ State_Stopped };
         pMC->GetState(0, &state);
         SafeRelease(&pMC);
         // File switches can briefly pause; still allow a cover frame then.
@@ -2800,7 +2796,7 @@ HRESULT CLAVVideo::RedrawStillImage()
         }
     }
 
-    CAutoLock const lock(&m_csReceive);
+    const CAutoLock lock(&m_csReceive);
     return RedrawStillImageHoldingReceiveLock();
 }
 
@@ -2814,7 +2810,7 @@ HRESULT CLAVVideo::RedrawStillImageHoldingReceiveLock()
 
     DbgLog((LOG_TRACE, 10, L"CLAVVideo::RedrawStillImage(): Redrawing still image"));
 
-    REFERENCE_TIME dur = m_pLastSequenceFrame->avgFrameDuration;
+    REFERENCE_TIME dur{ m_pLastSequenceFrame->avgFrameDuration };
     if ((!dur) || (dur == AV_NOPTS_VALUE)) {
         dur = m_rtAvgTimePerFrame;
     }
@@ -2823,11 +2819,11 @@ HRESULT CLAVVideo::RedrawStillImageHoldingReceiveLock()
     }
     // Unique timestamps so madVR does not drop repeated post-flush covers.
     m_rtMadVRStillClock += dur;
-    REFERENCE_TIME rtStart = m_rtMadVRStillClock;
-    REFERENCE_TIME rtStop = m_rtMadVRStillClock + dur;
+    REFERENCE_TIME rtStart{ m_rtMadVRStillClock };
+    REFERENCE_TIME rtStop{ m_rtMadVRStillClock + dur };
 
     LAVFrame *pFrame{ nullptr };
-    HRESULT const hr = CopyLAVFrame(m_pLastSequenceFrame, &pFrame);
+    const HRESULT hr{ CopyLAVFrame(m_pLastSequenceFrame, &pFrame) };
     if (FAILED(hr)) {
         return hr;
     }
@@ -2870,15 +2866,15 @@ HRESULT CLAVVideo::SetFrameFlags(IMediaSample *pMS, LAVFrame *pFrame)
     return hr;
 }
 
-STDMETHODIMP CLAVVideo::Read(LPCOLESTR pszPropName, VARIANT *pVar, IErrorLog *pErrorLog)
+STDMETHODIMP CLAVVideo::Read(LPCOLESTR pszPropName, VARIANT *pVar, [[maybe_unused]] IErrorLog *pErrorLog)
 {
     CheckPointer(pszPropName, E_INVALIDARG);
     CheckPointer(pVar, E_INVALIDARG);
 
     if (::_wcsicmp(pszPropName, L"STEREOSCOPIC3D") == 0)
     {
-        const WCHAR *pszDecoder = GetActiveDecoderName();
-        bool const bMVC = pszDecoder && (std::wcscmp(pszDecoder, L"msdk mvc") == 0);
+        const WCHAR * pszDecoder{ GetActiveDecoderName() };
+        const bool bMVC{ pszDecoder && (std::wcscmp(pszDecoder, L"msdk mvc") == 0) };
 
         VariantClear(pVar);
         pVar->vt = VT_BSTR;
@@ -3019,7 +3015,7 @@ STDMETHODIMP_(DWORD) CLAVVideo::CheckHWAccelSupport(LAVHWAccel hwAccel)
     }
 
     HRESULT hr{ E_FAIL };
-    ILAVDecoder *pDecoder = CDecodeManager::CreateHWAccelDecoder(hwAccel);
+    ILAVDecoder * pDecoder{ CDecodeManager::CreateHWAccelDecoder(hwAccel) };
 
     if (pDecoder)
     {
@@ -3207,7 +3203,7 @@ STDMETHODIMP CLAVVideo::SetGPUDeviceIndex(DWORD dwDevice)
 STDMETHODIMP_(DWORD) CLAVVideo::GetHWAccelNumDevices(LAVHWAccel hwAccel)
 {
     HRESULT hr{ S_OK };
-    ILAVDecoder *pDecoder = CDecodeManager::CreateHWAccelDecoder(hwAccel);
+    ILAVDecoder * pDecoder{ CDecodeManager::CreateHWAccelDecoder(hwAccel) };
     DWORD dwDevices{ 0U };
     if (pDecoder)
     {
@@ -3224,8 +3220,8 @@ STDMETHODIMP_(DWORD) CLAVVideo::GetHWAccelNumDevices(LAVHWAccel hwAccel)
 STDMETHODIMP CLAVVideo::GetHWAccelDeviceInfo(LAVHWAccel hwAccel, DWORD dwIndex, BSTR *pstrDeviceName,
                                              DWORD *pdwDeviceIdentifier)
 {
-    HRESULT hr = E_NOINTERFACE;
-    ILAVDecoder *pDecoder = CDecodeManager::CreateHWAccelDecoder(hwAccel);
+    HRESULT hr{ E_NOINTERFACE };
+    ILAVDecoder * pDecoder{ CDecodeManager::CreateHWAccelDecoder(hwAccel) };
     if (pDecoder)
     {
         hr = pDecoder->InitInterfaces(this, this);
@@ -3243,8 +3239,8 @@ STDMETHODIMP_(DWORD) CLAVVideo::GetHWAccelDeviceIndex(LAVHWAccel hwAccel, DWORD 
     HRESULT hr{ S_OK };
     if (hwAccel == HWAccel_DXVA2CopyBack)
     {
-        DWORD dwDeviceIndex = m_settings.HWAccelDeviceDXVA2;
-        DWORD dwDeviceId = m_settings.HWAccelDeviceDXVA2Desc;
+        DWORD dwDeviceIndex{ m_settings.HWAccelDeviceDXVA2 };
+        DWORD dwDeviceId{ m_settings.HWAccelDeviceDXVA2Desc };
 
         // verify the values and re-match them to adapters appropriately
         if ((dwDeviceIndex != LAVHWACCEL_DEVICE_DEFAULT) && (dwDeviceId != 0))
@@ -3265,8 +3261,8 @@ STDMETHODIMP_(DWORD) CLAVVideo::GetHWAccelDeviceIndex(LAVHWAccel hwAccel, DWORD 
     }
     else if (hwAccel == HWAccel_D3D11)
     {
-        DWORD dwDeviceIndex = m_settings.HWAccelDeviceD3D11;
-        DWORD dwDeviceId = m_settings.HWAccelDeviceD3D11Desc;
+        DWORD dwDeviceIndex{ m_settings.HWAccelDeviceD3D11 };
+        DWORD dwDeviceId{ m_settings.HWAccelDeviceD3D11Desc };
 
         // verify the values and re-match them to adapters appropriately
         if ((dwDeviceIndex != LAVHWACCEL_DEVICE_DEFAULT) && (dwDeviceId != 0))

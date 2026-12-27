@@ -27,7 +27,7 @@ DEFINE_GUID(IID_MediaSideDataFFMpeg,
   0x8ca03d5, 0x1803, 0x4fdc, 0x85, 0x15, 0x5b, 0x9d, 0xec, 0x92, 0x43, 0x7a);
 
 extern "C" {
-#include "libavcodec/avcodec.h"
+#include <libavcodec/avcodec.h>
 }
 
 #pragma pack(push, 1)

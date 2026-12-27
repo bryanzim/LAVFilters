@@ -28,7 +28,7 @@
 
 CHEVCSequenceParser::CHEVCSequenceParser()
 {
-    ZeroMemory(&sps, sizeof(sps));
+    std::memset(&sps, 0, sizeof(sps));
     sps.bitdepth = 8;
 }
 
@@ -43,8 +43,8 @@ HRESULT CHEVCSequenceParser::ParseNALs(const BYTE *buffer, std::size_t buflen, i
 
     while (nalu.ReadNext())
     {
-        const BYTE *data = nalu.GetDataBuffer() + 2;
-        const std::size_t len = nalu.GetDataLength() - 2;
+        const BYTE * data{ nalu.GetDataBuffer() + 2 };
+        const std::size_t len{ nalu.GetDataLength() - 2 };
         if (nalu.GetType() == HEVC_NAL_SPS)
         {
             CH264NALUnescape unescapedNAL(data, len);
@@ -61,7 +61,7 @@ HRESULT CHEVCSequenceParser::ParseSPS(const BYTE *buffer, std::size_t buflen)
     CByteParser parser(buffer, buflen);
     int i{ 0 };
 
-    ZeroMemory(&sps, sizeof(sps));
+    std::memset(&sps, 0, sizeof(sps));
     sps.valid = 1;
 
     struct
@@ -71,7 +71,7 @@ HRESULT CHEVCSequenceParser::ParseSPS(const BYTE *buffer, std::size_t buflen)
     } Sublayers[7U];
 
     parser.BitSkip(4);                      // sps_video_parameter_set_id
-    int const max_sub_layers = parser.BitRead(3); // sps_max_sub_layers_minus1
+    const int max_sub_layers{ static_cast<int>(parser.BitRead(3)) }; // sps_max_sub_layers_minus1
     parser.BitSkip(1);                      // sps_temporal_id_nesting_flag
 
     // profile tier level
@@ -81,7 +81,7 @@ HRESULT CHEVCSequenceParser::ParseSPS(const BYTE *buffer, std::size_t buflen)
 
     for (i = 0; i < 32; ++i)
     {
-        int const flag = parser.BitRead(1);
+        const int flag{ static_cast<int>(parser.BitRead(1)) };
         if ((sps.profile == 0) && (i > 0) && flag) {
             sps.profile = i;
         }
@@ -188,11 +188,15 @@ HRESULT CHEVCSequenceParser::ParseSPS(const BYTE *buffer, std::size_t buflen)
             }
             else {
               if (sizeId > 1)
-                parser.SExpGolombRead();
+              {
+                    parser.SExpGolombRead();
+              }
 
-              int coefNum = min(64, 1 << (4 + (sizeId << 1)));
+              int coefNum{ min(64, 1 << (4 + (sizeId << 1))) };
               for (i = 0; i < coefNum; ++i)
-                parser.SExpGolombRead(); // scaling_list_delta_coef
+              {
+                    parser.SExpGolombRead(); // scaling_list_delta_coef
+              }
             }
           }
         }
@@ -209,26 +213,32 @@ HRESULT CHEVCSequenceParser::ParseSPS(const BYTE *buffer, std::size_t buflen)
       parser.BitSkip(1); // pcm_loop_filter_disabled_flag
     }
 
-    int num_short_term_ref_pic_set = parser.UExpGolombRead();
+    int num_short_term_ref_pic_set{ static_cast<int>(parser.UExpGolombRead()) };
     if (num_short_term_ref_pic_set > 64)
-      return E_FAIL;
+    {
+          return E_FAIL;
+    }
 
     // st_ref_pic_set
     for (i = 0; i < num_short_term_ref_pic_set; ++i) {
       if ((i > 0) && parser.BitRead(1)) { // inter_ref_pic_set_prediction_flag
         if (i == num_short_term_ref_pic_set) // only in slice header?
-          parser.UExpGolombRead(); // delta_idx_minus1
+        {
+              parser.UExpGolombRead(); // delta_idx_minus1
+        }
 
         parser.BitSkip(1); // delta_rps_sign
         parser.UExpGolombRead(); // abs_delta_rps_minus1
         for (j = 0; j <= ShortTermRPS[i - 1].NumDeltaPocs; ++j) {
           if (!parser.BitRead(1)) // used_by_curr_pic_flag
-            parser.BitRead(1); // use_delta_flag
+          {
+                parser.BitRead(1); // use_delta_flag
+          }
         }
       }
       else {
-        int num_negative = parser.UExpGolombRead();
-        int num_positive = parser.UExpGolombRead();
+        int num_negative{ static_cast<int>(parser.UExpGolombRead()) };
+        int num_positive{ static_cast<int>(parser.UExpGolombRead()) };
         ShortTermRPS[i].NumDeltaPocs = num_negative + num_positive;
 
         for (j = 0; j < num_negative; ++j) {
@@ -244,7 +254,7 @@ HRESULT CHEVCSequenceParser::ParseSPS(const BYTE *buffer, std::size_t buflen)
     }
 
     if (parser.BitRead(1)) { // long_term_ref_pics_present_flag
-      int num_long_term = parser.UExpGolombRead();
+      int num_long_term{ static_cast<int>(parser.UExpGolombRead()) };
       for (i = 0; i < num_long_term; ++i) {
         parser.BitSkip(log2_max_pic_order_count);
         parser.BitSkip(1);
@@ -264,7 +274,9 @@ HRESULT CHEVCSequenceParser::ParseSPS(const BYTE *buffer, std::size_t buflen)
       }
 
       if (parser.BitRead(1)) // overscan_info_present_flag
-        parser.BitSkip(1); // overscan_appropriate_flag
+      {
+            parser.BitSkip(1); // overscan_appropriate_flag
+      }
 
       if (parser.BitRead(1)) { // video_signal_type_present_flag
         parser.BitSkip(3); // video_format
@@ -298,12 +310,14 @@ HRESULT CHEVCSequenceParser::ParseSPS(const BYTE *buffer, std::size_t buflen)
         parser.BitSkip(32); // vui_time_scale
 
         if (parser.BitRead(1)) // vui_poc_proportional_to_timing_flag
-          parser.UExpGolombRead(); // vui_num_ticks_poc_diff_one_minus1
+        {
+              parser.UExpGolombRead(); // vui_num_ticks_poc_diff_one_minus1
+        }
 
         // hrd parameters
         if (parser.BitRead(1)) { // vui_hrd_parameters_present_flag
-          int nal_hrd_parameters_present = parser.BitRead(1);
-          int vcl_hrd_parameters_present = parser.BitRead(1);
+          int nal_hrd_parameters_present{ static_cast<int>(parser.BitRead(1)) };
+          int vcl_hrd_parameters_present{ static_cast<int>(parser.BitRead(1)) };
           int sub_hrd_parameters_present{ 0 };
 
           if (nal_hrd_parameters_present || vcl_hrd_parameters_present) {
@@ -317,7 +331,9 @@ HRESULT CHEVCSequenceParser::ParseSPS(const BYTE *buffer, std::size_t buflen)
             parser.BitSkip(4); // bit_rate_scale
             parser.BitSkip(4); // cbp_size_scale
             if (sub_hrd_parameters_present)
-              parser.BitSkip(4); // cbp_size_du_scale
+            {
+                  parser.BitSkip(4); // cbp_size_du_scale
+            }
 
             parser.BitSkip(5); // initial_cpb_removal_delay_length_minus1
             parser.BitSkip(5); // au_cpb_removal_delay_length_minus1
@@ -325,20 +341,29 @@ HRESULT CHEVCSequenceParser::ParseSPS(const BYTE *buffer, std::size_t buflen)
           }
 
           for (i = 0; i <= max_sub_layers; ++i) {
-            int fixed_pic_rate_flag = parser.BitRead(1);
-            int fixed_pic_rate_in_cvs_flag = 1, low_delay_hrd = 0;
+            int fixed_pic_rate_flag{ static_cast<int>(parser.BitRead(1)) };
+            int fixed_pic_rate_in_cvs_flag{ 1 };
+            int low_delay_hrd{ 0 };
 
             if (!fixed_pic_rate_flag)
-              fixed_pic_rate_in_cvs_flag = parser.BitRead(1);
+            {
+                  fixed_pic_rate_in_cvs_flag = parser.BitRead(1);
+            }
 
             if (fixed_pic_rate_in_cvs_flag)
-              parser.UExpGolombRead();
+            {
+                  parser.UExpGolombRead();
+            }
             else
-              low_delay_hrd = parser.BitRead(1);
+            {
+                  low_delay_hrd = parser.BitRead(1);
+            }
 
             int cpb_count{ 0 };
             if (!low_delay_hrd)
-              cpb_count = parser.UExpGolombRead();
+            {
+                  cpb_count = parser.UExpGolombRead();
+            }
 
             if (nal_hrd_parameters_present) {
               for (j = 0; j <= cpb_count; ++j) {

@@ -30,30 +30,30 @@
 #ifdef _WIN32
 #include <InitGuid.h>
 #endif
-#include "moreuuids.h"
 
 #include "IMediaSideDataFFmpeg.h"
 #include "LAVVideo.h"
+#include "moreuuids.h"
 #include "registry.h"
 #include "VideoSettingsProp.h"
-
 
 #ifdef _WIN32
 #include <dxva2api.h>
 #include <qnetwork.h>
 #endif
 
+
 // Initialize the GUIDs
 
 
 // --- COM factory table and registration code --------------
 
-const AMOVIESETUP_PIN sudpPinsVideoDec[] = {{L"Input", FALSE, FALSE, FALSE, FALSE, &CLSID_NULL, nullptr,
+const AMOVIESETUP_PIN sudpPinsVideoDec[]{ {L"Input", FALSE, FALSE, FALSE, FALSE, &CLSID_NULL, nullptr,
                                              CLAVVideo::sudPinTypesInCount, CLAVVideo::sudPinTypesIn},
                                             {L"Output", FALSE, TRUE, FALSE, FALSE, &CLSID_NULL, nullptr,
                                              CLAVVideo::sudPinTypesOutCount, CLAVVideo::sudPinTypesOut}};
 
-const AMOVIESETUP_FILTER sudFilterReg = {&__uuidof(CLAVVideo), // filter clsid
+const AMOVIESETUP_FILTER sudFilterReg{ &__uuidof(CLAVVideo), // filter clsid
                                          L"LAV Video Decoder", // filter name
                                          MERIT_PREFERRED + 3,  // merit
                                          countof(sudpPinsVideoDec), sudpPinsVideoDec, CLSID_LegacyAmFilterCategory};
@@ -62,13 +62,13 @@ const AMOVIESETUP_FILTER sudFilterReg = {&__uuidof(CLAVVideo), // filter clsid
 
 // DirectShow base class COM factory requires this table,
 // declaring all the COM objects in this DLL
-CFactoryTemplate g_Templates[] = {
+CFactoryTemplate g_Templates[]{ 
     // one entry for each CoCreate-able object
     {sudFilterReg.strName, sudFilterReg.clsID, CreateInstance<CLAVVideo>, nullptr, &sudFilterReg},
     // This entry is for the property page.
     {L"LAV Video Properties", &CLSID_LAVVideoSettingsProp, CreateInstance<CLAVVideoSettingsProp>, nullptr, nullptr},
     {L"LAV Video Format Settings", &CLSID_LAVVideoFormatsProp, CreateInstance<CLAVVideoFormatsProp>, nullptr, nullptr}};
-int g_cTemplates = sizeof(g_Templates) / sizeof(g_Templates[0U]);
+int g_cTemplates{ sizeof(g_Templates) / sizeof(g_Templates[0U]) };
 
 // self-registration entrypoint
 STDAPI DllRegisterServer()
@@ -92,10 +92,10 @@ BOOL WINAPI DllMain(HANDLE hDllHandle, DWORD dwReason, LPVOID lpReserved)
     return DllEntryPoint(reinterpret_cast<HINSTANCE>(hDllHandle), dwReason, lpReserved);
 }
 
-void CALLBACK OpenConfiguration(HWND hwnd, HINSTANCE hinst, LPSTR lpszCmdLine, int nCmdShow)
+void CALLBACK OpenConfiguration([[maybe_unused]] HWND hwnd, [[maybe_unused]] HINSTANCE hinst, [[maybe_unused]] LPSTR lpszCmdLine, [[maybe_unused]] int nCmdShow)
 {
     HRESULT hr{ S_OK };
-    CUnknown *pInstance = CreateInstance<CLAVVideo>(nullptr, &hr);
+    CUnknown * pInstance{ CreateInstance<CLAVVideo>(nullptr, &hr) };
     IBaseFilter *pFilter{ nullptr };
     pInstance->NonDelegatingQueryInterface(IID_IBaseFilter, reinterpret_cast<void **>(&pFilter));
     if (pFilter)

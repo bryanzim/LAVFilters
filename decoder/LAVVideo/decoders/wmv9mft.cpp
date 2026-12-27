@@ -23,17 +23,16 @@
 
 #include "parsers/VC1HeaderParser.h"
 
-#include <cstddef>
-#include <cstdint>
-#include <cstring>
-
-
 #ifdef _WIN32
 #include <mfapi.h>
 #include <mferror.h>
 #include <propvarutil.h>
 #include <wmcodecdsp.h>
 #endif
+
+#include <cstddef>
+#include <cstdint>
+#include <cstring>
 
 
 EXTERN_GUID(CLSID_CWMVDecMediaObject, 0x82d353df, 0x90bd, 0x4382, 0x8b, 0xc2, 0x3f, 0x61, 0x92, 0xb7, 0x6e, 0x34);
@@ -66,8 +65,8 @@ STDMETHODIMP CDecWMV9MFT::DestroyDecoder(bool bFull)
 {
     SAFE_DELETE(m_vc1Header);
     {
-        CAutoLock const lock(&m_BufferCritSec);
-        for (auto it = m_BufferQueue.begin(); it != m_BufferQueue.end(); ++it)
+        const CAutoLock lock(&m_BufferCritSec);
+        for (auto it{ m_BufferQueue.begin() }; it != m_BufferQueue.end(); ++it)
         {
             SafeRelease(&(*it)->pBuffer);
             delete (*it);
@@ -87,7 +86,7 @@ STDMETHODIMP CDecWMV9MFT::DestroyDecoder(bool bFull)
 }
 
 #define GET_PROC_MF(name)                                                                      \
-    MF.name = (tMF##name *)GetProcAddress(MF.mfplat, "MF" #name);                              \
+    MF.name = reinterpret_cast<tMF##name>(GetProcAddress(MF.mfplat, "MF" #name));                              \
     if (MF.name == nullptr)                                                                    \
     {                                                                                          \
         DbgLog((LOG_ERROR, 10, L"-> Failed to load function \"%s\"", TEXT("MF") TEXT(#name))); \
@@ -155,7 +154,7 @@ static GUID VerifySubtype(AVCodecID codec, GUID subtype)
     }
 }
 
-STDMETHODIMP CDecWMV9MFT::InitDecoder(AVCodecID codec, const CMediaType *pmt, const MediaSideDataFFMpeg *pSideData)
+STDMETHODIMP CDecWMV9MFT::InitDecoder(AVCodecID codec, const CMediaType *pmt, [[maybe_unused]] const MediaSideDataFFMpeg *pSideData)
 {
     HRESULT hr{ S_OK };
     DbgLog((LOG_TRACE, 10, L"CDecWMV9MFT::InitDecoder(): Initializing WMV9 MFT decoder"));
@@ -164,7 +163,8 @@ STDMETHODIMP CDecWMV9MFT::InitDecoder(AVCodecID codec, const CMediaType *pmt, co
 
     BITMAPINFOHEADER *pBMI{ nullptr };
     REFERENCE_TIME rtAvg{ 0 };
-    DWORD dwARX = 0, dwARY = 0;
+    DWORD dwARX{ 0U };
+    DWORD dwARY{ 0U };
     videoFormatTypeHandler(*pmt, &pBMI, &rtAvg, &dwARX, &dwARY);
 
     std::size_t extralen{ 0U };
@@ -181,7 +181,7 @@ STDMETHODIMP CDecWMV9MFT::InitDecoder(AVCodecID codec, const CMediaType *pmt, co
         std::size_t i{ 0U };
         for (i = 0; i < (extralen - 4); ++i)
         {
-            std::uint32_t const code = AV_RB32(extra + i);
+            const std::uint32_t code{ AV_RB32(extra + i) };
             if ((code & ~0xFF) == 0x00000100) {
                 break;
             }
@@ -218,13 +218,15 @@ STDMETHODIMP CDecWMV9MFT::InitDecoder(AVCodecID codec, const CMediaType *pmt, co
 
     MFSetAttributeSize(pMTIn, MF_MT_FRAME_SIZE, pBMI->biWidth, pBMI->biHeight);
 
-    UINT32 rateNum = 0, rateDen = 0;
+    UINT32 rateNum{ 0U };
+    UINT32 rateDen{ 0U };
     MF.AverageTimePerFrameToFrameRate(rtAvg, &rateNum, &rateDen);
     MFSetAttributeRatio(pMTIn, MF_MT_FRAME_RATE, rateNum, rateDen);
 
     if ((dwARX != 0) && (dwARY != 0))
     {
-        int uParX = 1, uParY = 1;
+        int uParX{ 1 };
+        int uParY{ 1 };
         av_reduce(&uParX, &uParY, dwARX * pBMI->biHeight, dwARY * pBMI->biWidth, INT_MAX);
         MFSetAttributeRatio(pMTIn, MF_MT_PIXEL_ASPECT_RATIO, uParX, uParY);
     }
@@ -321,7 +323,7 @@ done:
 }
 
 STDMETHODIMP CDecWMV9MFT::Decode(const BYTE *buffer, int buflen, REFERENCE_TIME rtStart, REFERENCE_TIME rtStop,
-                                 BOOL bSyncPoint, BOOL bDiscontinuity, IMediaSample *pMediaSample)
+                                 BOOL bSyncPoint, BOOL bDiscontinuity, [[maybe_unused]] IMediaSample *pMediaSample)
 {
     HRESULT hr{ S_OK };
     DWORD dwStatus{ 0U };
@@ -338,7 +340,7 @@ STDMETHODIMP CDecWMV9MFT::Decode(const BYTE *buffer, int buflen, REFERENCE_TIME 
 
     if (m_vc1Header && (m_bManualReorder || m_bNeedKeyFrame))
     {
-        AVPictureType const pictype = m_vc1Header->ParseVC1PictureType(buffer, buflen);
+        const AVPictureType pictype{ m_vc1Header->ParseVC1PictureType(buffer, buflen) };
         // Dropped frames never reach the decoder, so they must not enter the reorder buffer.
         // Popping the queue here used to run on an empty queue and leave the dropped time on the next picture.
         if (m_bNeedKeyFrame && (pictype != AV_PICTURE_TYPE_I))
@@ -377,7 +379,7 @@ STDMETHODIMP CDecWMV9MFT::Decode(const BYTE *buffer, int buflen, REFERENCE_TIME 
         return E_FAIL;
     }
 
-    IMFMediaBuffer *pMFBuffer = CreateMediaBuffer(buffer, buflen);
+    IMFMediaBuffer * pMFBuffer{ CreateMediaBuffer(buffer, buflen) };
     if (!pMFBuffer)
     {
         DbgLog((LOG_TRACE, 10, L"Unable to allocate media buffer"));
@@ -431,11 +433,11 @@ static inline void memcpy_plane(BYTE *dst, const BYTE *src, std::ptrdiff_t width
 
 IMFMediaBuffer *CDecWMV9MFT::GetBuffer(DWORD dwRequiredSize)
 {
-    CAutoLock const lock(&m_BufferCritSec);
+    const CAutoLock lock(&m_BufferCritSec);
     HRESULT hr{ S_OK };
 
     Buffer *buffer{ nullptr };
-    for (auto it = m_BufferQueue.begin(); it != m_BufferQueue.end(); ++it)
+    for (auto it{ m_BufferQueue.begin() }; it != m_BufferQueue.end(); ++it)
     {
         if (!(*it)->used)
         {
@@ -478,8 +480,8 @@ IMFMediaBuffer *CDecWMV9MFT::GetBuffer(DWORD dwRequiredSize)
 
 void CDecWMV9MFT::ReleaseBuffer(IMFMediaBuffer *pBuffer)
 {
-    CAutoLock const lock(&m_BufferCritSec);
-    for (auto it = m_BufferQueue.begin(); it != m_BufferQueue.end(); ++it)
+    const CAutoLock lock(&m_BufferCritSec);
+    for (auto it{ m_BufferQueue.begin() }; it != m_BufferQueue.end(); ++it)
     {
         if ((*it)->pBuffer == pBuffer)
         {
@@ -492,8 +494,8 @@ void CDecWMV9MFT::ReleaseBuffer(IMFMediaBuffer *pBuffer)
 
 void CDecWMV9MFT::wmv9_buffer_destruct(LAVFrame *pFrame)
 {
-    CDecWMV9MFT *pDec = reinterpret_cast<CDecWMV9MFT *>(pFrame->priv_data);
-    IMFMediaBuffer *pMFBuffer = reinterpret_cast<IMFMediaBuffer *>(pFrame->data[3U]);
+    CDecWMV9MFT * pDec{ reinterpret_cast<CDecWMV9MFT *>(pFrame->priv_data) };
+    IMFMediaBuffer * pMFBuffer{ reinterpret_cast<IMFMediaBuffer *>(pFrame->data[3U]) };
     pMFBuffer->Unlock();
     pDec->ReleaseBuffer(pMFBuffer);
 }
@@ -503,13 +505,13 @@ STDMETHODIMP CDecWMV9MFT::ProcessOutput()
     HRESULT hr{ S_OK };
     DWORD dwStatus{ 0U };
 
-    MFT_OUTPUT_STREAM_INFO outputInfo = {0};
+    MFT_OUTPUT_STREAM_INFO outputInfo{};
     m_pMFT->GetOutputStreamInfo(0, &outputInfo);
 
     IMFMediaBuffer *pMFBuffer{ nullptr };
     ASSERT(!(outputInfo.dwFlags & MFT_OUTPUT_STREAM_PROVIDES_SAMPLES));
 
-    MFT_OUTPUT_DATA_BUFFER OutputBuffer = {0};
+    MFT_OUTPUT_DATA_BUFFER OutputBuffer{};
     if (!(outputInfo.dwFlags & MFT_OUTPUT_STREAM_PROVIDES_SAMPLES))
     {
         pMFBuffer = GetBuffer(outputInfo.cbSize);
@@ -569,7 +571,7 @@ STDMETHODIMP CDecWMV9MFT::ProcessOutput()
     }
 
     LAVFrame *pFrame{ nullptr };
-    HRESULT const hrFrame = AllocateFrame(&pFrame);
+    const HRESULT hrFrame{ AllocateFrame(&pFrame) };
     if (FAILED(hrFrame))
     {
         SafeRelease(&OutputBuffer.pSample);
@@ -584,11 +586,11 @@ STDMETHODIMP CDecWMV9MFT::ProcessOutput()
     pFrame->format = m_OutPixFmt;
     pFrame->sw_format = pFrame->format;
 
-    AVRational pixel_aspect_ratio = {1, 1};
+    AVRational pixel_aspect_ratio{ 1, 1 };
     MFGetAttributeRatio(pMTOut, MF_MT_PIXEL_ASPECT_RATIO, reinterpret_cast<UINT32 *>(&pixel_aspect_ratio.num),
                         reinterpret_cast<UINT32 *>(&pixel_aspect_ratio.den));
 
-    AVRational display_aspect_ratio = {0, 0};
+    AVRational display_aspect_ratio{ 0, 0 };
     av_reduce(&display_aspect_ratio.num, &display_aspect_ratio.den, static_cast<std::int64_t>(pixel_aspect_ratio.num) * pFrame->width,
               static_cast<std::int64_t>(pixel_aspect_ratio.den) * pFrame->height, INT_MAX);
     pFrame->aspect_ratio = display_aspect_ratio;
@@ -596,7 +598,7 @@ STDMETHODIMP CDecWMV9MFT::ProcessOutput()
     pFrame->interlaced = MFGetAttributeUINT32(OutputBuffer.pSample, MFSampleExtension_Interlaced, FALSE);
     pFrame->repeat = MFGetAttributeUINT32(OutputBuffer.pSample, MFSampleExtension_RepeatFirstField, FALSE);
 
-    LAVDeintFieldOrder const fo = m_pSettings->GetDeintFieldOrder();
+    const LAVDeintFieldOrder fo{ m_pSettings->GetDeintFieldOrder() };
     pFrame->tff = (fo == DeintFieldOrder_Auto)
                       ? !MFGetAttributeUINT32(OutputBuffer.pSample, MFSampleExtension_BottomFieldFirst, FALSE)
                       : (fo == DeintFieldOrder_TopFieldFirst);
@@ -606,7 +608,7 @@ STDMETHODIMP CDecWMV9MFT::ProcessOutput()
     }
 
     pFrame->interlaced =
-        (pFrame->interlaced || (m_bInterlaced && m_pSettings->GetDeinterlacingMode() == DeintMode_Aggressive) ||
+        (pFrame->interlaced || (m_bInterlaced && (m_pSettings->GetDeinterlacingMode() == DeintMode_Aggressive)) ||
          (m_pSettings->GetDeinterlacingMode() == DeintMode_Force)) &&
         !(m_pSettings->GetDeinterlacingMode() == DeintMode_Disable);
 
@@ -667,7 +669,7 @@ STDMETHODIMP CDecWMV9MFT::ProcessOutput()
 
     // Check alignment
     // If not properly aligned, we need to make the data aligned.
-    int const alignment = (m_OutPixFmt == LAVPixFmt_NV12) ? 16 : 32;
+    const int alignment{ (m_OutPixFmt == LAVPixFmt_NV12) ? 16 : 32 };
     if ((pFrame->width % alignment) != 0)
     {
         hr = AllocLAVFrameBuffers(pFrame);
@@ -676,10 +678,10 @@ STDMETHODIMP CDecWMV9MFT::ProcessOutput()
             pMFBuffer->Unlock();
             ReleaseBuffer(pMFBuffer);
             SafeRelease(&OutputBuffer.pSample);
-            HRESULT const hrRelease = ReleaseFrame(&pFrame);
+            const HRESULT hrRelease{ ReleaseFrame(&pFrame) };
             return FAILED(hrRelease) ? hrRelease : hr;
         }
-        std::size_t const ySize = pFrame->width * pFrame->height;
+        const std::size_t ySize{ static_cast<std::size_t>(pFrame->width) * static_cast<std::size_t>(pFrame->height) };
 
         memcpy_plane(pFrame->data[0U], pBuffer, pFrame->width, pFrame->stride[0U], pFrame->height);
         if (m_OutPixFmt == LAVPixFmt_NV12)
@@ -688,7 +690,7 @@ STDMETHODIMP CDecWMV9MFT::ProcessOutput()
         }
         else if (m_OutPixFmt == LAVPixFmt_YUV420)
         {
-            std::size_t const uvSize = ySize / 4;
+            const std::size_t uvSize{ ySize / 4 };
             memcpy_plane(pFrame->data[2U], pBuffer + ySize, pFrame->width / 2, pFrame->stride[2U], pFrame->height / 2);
             memcpy_plane(pFrame->data[1U], pBuffer + ySize + uvSize, pFrame->width / 2, pFrame->stride[1U],
                          pFrame->height / 2);
@@ -717,7 +719,7 @@ STDMETHODIMP CDecWMV9MFT::ProcessOutput()
         pFrame->priv_data = this;
     }
     pFrame->flags |= LAV_FRAME_FLAG_BUFFER_MODIFY;
-    HRESULT const hrDeliver = Deliver(pFrame);
+    const HRESULT hrDeliver{ Deliver(pFrame) };
 
     SafeRelease(&OutputBuffer.pSample);
 
@@ -726,7 +728,9 @@ STDMETHODIMP CDecWMV9MFT::ProcessOutput()
         return hrDeliver;
     }
     if (OutputBuffer.dwStatus == MFT_OUTPUT_DATA_BUFFER_INCOMPLETE) { return ProcessOutput(); }
-    return hr;
+    {
+        return hr;
+    }
 }
 
 STDMETHODIMP CDecWMV9MFT::Flush()
@@ -769,7 +773,7 @@ STDMETHODIMP CDecWMV9MFT::GetPixelFormat(LAVPixelFormat *pPix, int *pBpp, LAVPix
     return S_OK;
 }
 
-STDMETHODIMP_(BOOL) CDecWMV9MFT::IsInterlaced(BOOL bAllowGuess)
+STDMETHODIMP_(BOOL) CDecWMV9MFT::IsInterlaced([[maybe_unused]] BOOL bAllowGuess)
 {
     return (m_bInterlaced || (m_pSettings->GetDeinterlacingMode() == DeintMode_Force));
 }

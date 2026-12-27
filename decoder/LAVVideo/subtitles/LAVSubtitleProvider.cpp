@@ -25,13 +25,12 @@
 #include "moreuuids.h"
 #include "version.h"
 
+#include <libavutil/colorspace.h>
+
 #include <array>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
-
-
-#include "libavutil/colorspace.h"
 
 
 #define FAST_DIV255(x) ((((x) + 128) * 257) >> 16)
@@ -39,7 +38,7 @@
 
 #define OFFSET(x) offsetof(LAVSubtitleProviderContext, x)
 // clang-format off
-static const SubRenderOption options[] = {
+static const SubRenderOption options[]{ 
   { "name",           OFFSET(name),            SROPT_TYPE_STRING, SROPT_FLAG_READONLY },
   { "version",        OFFSET(version),         SROPT_TYPE_STRING, SROPT_FLAG_READONLY },
   { "yuvMatrix",      OFFSET(yuvMatrix),       SROPT_TYPE_STRING, SROPT_FLAG_READONLY },
@@ -63,7 +62,7 @@ CLAVSubtitleProvider::CLAVSubtitleProvider(CLAVVideo *pLAVVideo, ISubRenderConsu
   m_ControlThread = new CLAVSubtitleProviderControlThread();
 
   ASSERT(pConsumer);
-  ZeroMemory(&context, sizeof(context));
+  std::memset(&context, 0, sizeof(context));
   context.name = TEXT(LAV_VIDEO);
   context.version = TEXT(LAV_VERSION_STR);
   context.yuvMatrix = _T("None");
@@ -86,7 +85,7 @@ CLAVSubtitleProvider::~CLAVSubtitleProvider(void)
 
 void CLAVSubtitleProvider::CloseDecoder()
 {
-  CAutoLock const lock(this);
+  const CAutoLock lock(this);
   m_pAVCodec = nullptr;
   if (m_pAVCtx) {
     if (m_pAVCtx->extradata) {
@@ -104,7 +103,7 @@ void CLAVSubtitleProvider::CloseDecoder()
 
 STDMETHODIMP CLAVSubtitleProvider::SetConsumer(ISubRenderConsumer *pConsumer)
 {
-  CAutoLock const lock(this);
+  const CAutoLock lock(this);
   if (m_pConsumer) {
     DisconnectConsumer();
   }
@@ -126,7 +125,7 @@ STDMETHODIMP CLAVSubtitleProvider::SetConsumer(ISubRenderConsumer *pConsumer)
 
 STDMETHODIMP CLAVSubtitleProvider::DisconnectConsumer(void)
 {
-  CAutoLock const lock(this);
+  const CAutoLock lock(this);
   CheckPointer(m_pConsumer, S_FALSE);
   m_ControlThread->SetConsumer2(nullptr);
   m_pConsumer->Disconnect();
@@ -143,7 +142,7 @@ STDMETHODIMP CLAVSubtitleProvider::RequestFrame(REFERENCE_TIME start, REFERENCE_
   ASSERT(m_pConsumer);
 
   // Create a new frame
-  CLAVSubtitleFrame *subtitleFrame = new CLAVSubtitleFrame();
+  CLAVSubtitleFrame * subtitleFrame{ new CLAVSubtitleFrame() };
   subtitleFrame->AddRef();
 
   if ((m_pAVCtx->width == 720) && (m_pAVCtx->height == 480)) {
@@ -165,15 +164,15 @@ STDMETHODIMP CLAVSubtitleProvider::RequestFrame(REFERENCE_TIME start, REFERENCE_
   ::SetRect(&outputRect, 0, 0, m_pAVCtx->width, m_pAVCtx->height);
   subtitleFrame->SetOutputRect(outputRect);
 
-  REFERENCE_TIME const mid = start + ((stop-start) >> 1);
+  const REFERENCE_TIME mid{ start + ((stop-start) >> 1) };
 
   // Scope this so we limit the provider-lock to the part where its needed
   {
-    CAutoLock const lock(this);
-    for (auto it = m_SubFrames.begin(); it != m_SubFrames.end(); ++it) {
-      CLAVSubRect *pRect = *it;
+    const CAutoLock lock(this);
+    for (auto it{ m_SubFrames.begin() }; it != m_SubFrames.end(); ++it) {
+      CLAVSubRect * pRect{ *it };
       if (((pRect->rtStart == AV_NOPTS_VALUE) || (pRect->rtStart <= mid))
-        && (pRect->rtStop == AV_NOPTS_VALUE || pRect->rtStop > mid)
+        && ((pRect->rtStop == AV_NOPTS_VALUE) || (pRect->rtStop > mid))
         && (m_bComposit || pRect->forced)) {
 
         if (m_pHLI && (PTS2RT(m_pHLI->StartPTM) <= mid) && (PTS2RT(m_pHLI->EndPTM) >= mid)) {
@@ -207,7 +206,7 @@ STDMETHODIMP CLAVSubtitleProvider::Disconnect(void)
 
 STDMETHODIMP CLAVSubtitleProvider::InitDecoder(const CMediaType *pmt, AVCodecID codecId)
 {
-  CAutoLock const lock(this);
+  const CAutoLock lock(this);
   m_pAVCodec = avcodec_find_decoder(codecId);
   CheckPointer(m_pAVCodec, VFW_E_TYPE_NOT_ACCEPTED);
 
@@ -221,7 +220,7 @@ STDMETHODIMP CLAVSubtitleProvider::InitDecoder(const CMediaType *pmt, AVCodecID 
 
   if (extralen > 0) {
     // Just copy extradata
-    BYTE *extra = reinterpret_cast<std::uint8_t *>(av_mallocz(extralen + AV_INPUT_BUFFER_PADDING_SIZE));
+    BYTE * extra{ reinterpret_cast<std::uint8_t *>(av_mallocz(extralen + AV_INPUT_BUFFER_PADDING_SIZE)) };
     getExtraData(reinterpret_cast<const BYTE *>(pmt->Format()), pmt->FormatType(), pmt->FormatLength(), extra, nullptr);
 
     m_pAVCtx->extradata = extra;
@@ -238,7 +237,7 @@ STDMETHODIMP CLAVSubtitleProvider::InitDecoder(const CMediaType *pmt, AVCodecID 
     m_pAVCtx->height = bmi->biHeight;
   }
 
-  int const ret = avcodec_open2(m_pAVCtx, m_pAVCodec, nullptr);
+  const int ret{ avcodec_open2(m_pAVCtx, m_pAVCodec, nullptr) };
   if (ret < 0) {
     DbgLog((LOG_TRACE, 10, L"CLAVSubtitleProvider::InitDecoder(): avocdec_open2 failed with %d", ret));
     CloseDecoder();
@@ -250,7 +249,7 @@ STDMETHODIMP CLAVSubtitleProvider::InitDecoder(const CMediaType *pmt, AVCodecID 
 
 STDMETHODIMP CLAVSubtitleProvider::Flush()
 {
-  CAutoLock const lock(this);
+  const CAutoLock lock(this);
   ClearSubtitleRects();
   SAFE_DELETE(m_pHLI);
 
@@ -265,8 +264,8 @@ STDMETHODIMP CLAVSubtitleProvider::Flush()
 
 void CLAVSubtitleProvider::ClearSubtitleRects()
 {
-  CAutoLock const lock(this);
-  for (auto it = m_SubFrames.begin(); it != m_SubFrames.end(); ++it) {
+  const CAutoLock lock(this);
+  for (auto it{ m_SubFrames.begin() }; it != m_SubFrames.end(); ++it) {
     (*it)->Release();
   }
   m_SubFrames.clear();
@@ -274,9 +273,9 @@ void CLAVSubtitleProvider::ClearSubtitleRects()
 
 void CLAVSubtitleProvider::TimeoutSubtitleRects(REFERENCE_TIME rt)
 {
-  CAutoLock const lock(this);
-  REFERENCE_TIME const timestamp = rt - 10 * 10000000; // Timeout all subs 10 seconds in the past
-  auto it = m_SubFrames.begin();
+  const CAutoLock lock(this);
+  const REFERENCE_TIME timestamp{ rt - 10 * 10000000 }; // Timeout all subs 10 seconds in the past
+  auto it{ m_SubFrames.begin() };
   while (it != m_SubFrames.end()) {
     if (((*it)->rtStop != AV_NOPTS_VALUE) && ((*it)->rtStop < timestamp)) {
       DbgLog((LOG_TRACE, 10, L"Timed out subtitle at %I64d", (*it)->rtStart));
@@ -288,7 +287,7 @@ void CLAVSubtitleProvider::TimeoutSubtitleRects(REFERENCE_TIME rt)
   }
 }
 
-STDMETHODIMP CLAVSubtitleProvider::Decode(BYTE *buf, int buflen, REFERENCE_TIME rtStartIn, REFERENCE_TIME rtStopIn)
+STDMETHODIMP CLAVSubtitleProvider::Decode(BYTE *buf, int buflen, REFERENCE_TIME rtStartIn, [[maybe_unused]] REFERENCE_TIME rtStopIn)
 {
   ASSERT(m_pAVCtx);
 
@@ -302,7 +301,7 @@ STDMETHODIMP CLAVSubtitleProvider::Decode(BYTE *buf, int buflen, REFERENCE_TIME 
   if (!buflen || !buf) { return S_OK; }
 
   while (buflen > 0) {
-    REFERENCE_TIME rtStart = rtStartIn;
+    REFERENCE_TIME rtStart{ rtStartIn };
     int used_bytes{ 0 };
     int got_sub{ 0 };
     if (m_pParser) {
@@ -333,7 +332,7 @@ STDMETHODIMP CLAVSubtitleProvider::Decode(BYTE *buf, int buflen, REFERENCE_TIME 
         m_pSubtitlePacket->pts = rtStart;
         m_pSubtitlePacket->duration = 0;
 
-        int const ret = avcodec_decode_subtitle2(m_pAVCtx, &sub, &got_sub, m_pSubtitlePacket);
+        const int ret{ avcodec_decode_subtitle2(m_pAVCtx, &sub, &got_sub, m_pSubtitlePacket) };
         if (ret < 0) {
           DbgLog((LOG_TRACE, 50, L"CLAVSubtitleProvider::Decode - decoding failed despite successful parsing"));
           got_sub = 0;
@@ -345,7 +344,7 @@ STDMETHODIMP CLAVSubtitleProvider::Decode(BYTE *buf, int buflen, REFERENCE_TIME 
 
     if (used_bytes < 0) { return S_OK; }
 
-    if (!m_pParser && (!got_sub && used_bytes == 0)) {
+    if (!m_pParser && (!got_sub && (used_bytes == 0))) {
       buflen = 0;
     } else {
       buf += used_bytes;
@@ -367,13 +366,13 @@ void CLAVSubtitleProvider::ProcessSubtitleFrame(AVSubtitle *sub, REFERENCE_TIME 
   DbgLog((LOG_TRACE, 10, L"Decoded Sub: rtStart: %I64d, start_display_time: %d, end_display_time: %d, num_rects: %u, num_dvd_palette: %d", rtStart, sub->start_display_time, sub->end_display_time, sub->num_rects, sub->num_dvd_palette));
   if (sub->num_rects > 0) {
     if (m_pAVCtx->codec_id == AV_CODEC_ID_DVD_SUBTITLE) {
-      CAutoLock const lock(this);
+      const CAutoLock lock(this);
 
       // DVD subs have the limitation that only one subtitle can be shown at a given time,
       // so we need to timeout unlimited subs when a new one appears, as well as limit the duration of timed subs
       // to prevent overlapping subtitles
-      REFERENCE_TIME const rtSubTimeout = (rtStart != AV_NOPTS_VALUE) ? rtStart - 1 : SUBTITLE_PTS_TIMEOUT;
-      for (auto it = m_SubFrames.begin(); it != m_SubFrames.end(); ++it) {
+      const REFERENCE_TIME rtSubTimeout{ (rtStart != AV_NOPTS_VALUE) ? rtStart - 1 : SUBTITLE_PTS_TIMEOUT };
+      for (auto it{ m_SubFrames.begin() }; it != m_SubFrames.end(); ++it) {
         if (((*it)->rtStop == AV_NOPTS_VALUE) || (rtStart == AV_NOPTS_VALUE) || ((*it)->rtStop > rtStart)) {
           (*it)->rtStop = rtSubTimeout;
         }
@@ -386,7 +385,7 @@ void CLAVSubtitleProvider::ProcessSubtitleFrame(AVSubtitle *sub, REFERENCE_TIME 
       }
     }
 
-    REFERENCE_TIME rtStop = AV_NOPTS_VALUE;
+    REFERENCE_TIME rtStop{ AV_NOPTS_VALUE };
     if (rtStart != AV_NOPTS_VALUE) {
       if (sub->end_display_time > 0) {
         rtStop = rtStart + (sub->end_display_time * 10000i64);
@@ -396,8 +395,8 @@ void CLAVSubtitleProvider::ProcessSubtitleFrame(AVSubtitle *sub, REFERENCE_TIME 
 
     for (unsigned i{ 0U }; i < sub->num_rects; ++i) {
       if ((sub->num_dvd_palette > 1) && (rtStart != AV_NOPTS_VALUE)) {
-        REFERENCE_TIME rtStartRect = rtStart - (sub->start_display_time * 10000i64);
-        REFERENCE_TIME rtStopRect = rtStart;
+        REFERENCE_TIME rtStartRect{ rtStart - (sub->start_display_time * 10000i64) };
+        REFERENCE_TIME rtStopRect{ rtStart };
         for (unsigned k{ 0U }; k < sub->num_dvd_palette; ++k) {
           // Start is the stop of the previous part
           rtStartRect = rtStopRect;
@@ -427,37 +426,45 @@ void CLAVSubtitleProvider::ProcessSubtitleRect(AVSubtitleRect *rect, REFERENCE_T
 {
   DbgLog((LOG_TRACE, 10, L"Subtitle Rect, start: %I64d, stop: %I64d", rtStart, rtStop));
   // Skip zero-length subs
-  if ((rtStart != AV_NOPTS_VALUE) && (rtStart == rtStop)) { return;
+  if ((rtStart != AV_NOPTS_VALUE) && (rtStart == rtStop))
+  {
+    return;
   }
 
   if ((rect->w <= 0) || (rect->h <= 0) || (rect->w > 16384) || (rect->h > 16384)) {
     return;
   }
 
-  int const hpad = rect->x & 1;
-  int const vpad = rect->y & 1;
+  const int hpad{ rect->x & 1 };
+  const int vpad{ rect->y & 1 };
 
-  int width = rect->w + hpad;
-  if (width & 1) { width++;
+  int width{ rect->w + hpad };
+  if (width & 1)
+  {
+    ++width;
   }
 
-  int height = rect->h + vpad;
-  if (height & 1) { height++;
+  int height{ rect->h + vpad };
+  if (height & 1)
+  {
+    ++height;
   }
 
-  int const rgbStride = FFALIGN(width, 16);
+  const int rgbStride{ FFALIGN(width, 16) };
   if ((rgbStride <= 0) || (height <= 0) ||
       (static_cast<std::size_t>(rgbStride) > (SIZE_MAX / 4) / static_cast<std::size_t>(height))) {
     return;
   }
-  std::size_t const bytes = static_cast<std::size_t>(rgbStride) * static_cast<std::size_t>(height) * 4;
+  const std::size_t bytes{ static_cast<std::size_t>(rgbStride) * static_cast<std::size_t>(height) * 4 };
 
-  BYTE *rgbSub = reinterpret_cast<BYTE *>(CoTaskMemAlloc(bytes));
-  if (!rgbSub) { return;
+  BYTE * rgbSub{ reinterpret_cast<BYTE *>(CoTaskMemAlloc(bytes)) };
+  if (!rgbSub)
+  {
+    return;
   }
-  BYTE *rgbSubStart = rgbSub;
-  const BYTE *palSub = rect->data[0U];
-  const BYTE *palette = rect->data[1U];
+  BYTE * rgbSubStart{ rgbSub };
+  const BYTE * palSub{ rect->data[0U] };
+  const BYTE * palette{ rect->data[1U] };
 
   std::memset(rgbSub, 0, bytes);
 
@@ -466,7 +473,7 @@ void CLAVSubtitleProvider::ProcessSubtitleRect(AVSubtitleRect *rect, REFERENCE_T
   for (int y{ 0 }; y < rect->h; ++y) {
     for (int x{ 0 }; x < rect->w; ++x) {
       // Read paletted value
-      int const idx = palSub[x];
+      const int idx{ palSub[x] };
 
       // Skip invalid values
       if (idx >= rect->nb_colors) {
@@ -474,10 +481,10 @@ void CLAVSubtitleProvider::ProcessSubtitleRect(AVSubtitleRect *rect, REFERENCE_T
       }
 
       // Read RGB values from palette
-      BYTE const b = palette[(idx << 2) + 0];
-      BYTE const g = palette[(idx << 2) + 1];
-      BYTE const r = palette[(idx << 2) + 2];
-      BYTE const a = palette[(idx << 2) + 3];
+      const BYTE b{ palette[(idx << 2) + 0] };
+      const BYTE g{ palette[(idx << 2) + 1] };
+      const BYTE r{ palette[(idx << 2) + 2] };
+      const BYTE a{ palette[(idx << 2) + 3] };
       // Store as RGBA pixel, pre-multiplied
       rgbSub[(x << 2) + 0] = FAST_DIV255(b * a);
       rgbSub[(x << 2) + 1] = FAST_DIV255(g * a);
@@ -489,10 +496,12 @@ void CLAVSubtitleProvider::ProcessSubtitleRect(AVSubtitleRect *rect, REFERENCE_T
   }
 
   // Store the rect
-  POINT const position = { rect->x - hpad, rect->y - vpad };
-  SIZE const size = { width, height };
-  CLAVSubRect *lavRect = new CLAVSubRect();
-  if (!lavRect) { return;
+  const POINT position{ rect->x - hpad, rect->y - vpad };
+  const SIZE size{ width, height };
+  CLAVSubRect * lavRect{ new CLAVSubRect() };
+  if (!lavRect)
+  {
+    return;
   }
   lavRect->id       = m_SubPicId++;
   lavRect->pitch    = rgbStride;
@@ -505,7 +514,9 @@ void CLAVSubtitleProvider::ProcessSubtitleRect(AVSubtitleRect *rect, REFERENCE_T
 
   if (m_pAVCtx->codec_id == AV_CODEC_ID_DVD_SUBTITLE) {
     lavRect->pixelsPal = CoTaskMemAlloc(lavRect->pitch * lavRect->size.cy);
-    if (!lavRect->pixelsPal) { return;
+    if (!lavRect->pixelsPal)
+    {
+      return;
     }
 
     int paletteTransparent{ 0 };
@@ -516,7 +527,7 @@ void CLAVSubtitleProvider::ProcessSubtitleRect(AVSubtitleRect *rect, REFERENCE_T
       }
     }
     std::memset(lavRect->pixelsPal, paletteTransparent, lavRect->pitch * lavRect->size.cy);
-    BYTE *palPixels = reinterpret_cast<BYTE *>(lavRect->pixelsPal);
+    BYTE * palPixels{ reinterpret_cast<BYTE *>(lavRect->pixelsPal) };
     palSub = rect->data[0U];
 
     palPixels += lavRect->pitch * vpad + hpad;
@@ -541,12 +552,12 @@ void CLAVSubtitleProvider::ProcessSubtitleRect(AVSubtitleRect *rect, REFERENCE_T
 
 void CLAVSubtitleProvider::AddSubtitleRect(CLAVSubRect *rect)
 {
-  CAutoLock const lock(this);
+  const CAutoLock lock(this);
   rect->AddRef();
   m_SubFrames.push_back(rect);
 }
 
-typedef struct DVDSubContext
+struct DVDSubContext
 {
   AVClass *avclass;
   std::array<std::uint32_t, 16U> palette{};
@@ -558,7 +569,7 @@ typedef struct DVDSubContext
   std::uint8_t  buf[0x10000];
   int buf_size{ 0 };
   int forced_subs_only{ 0 };
-} DVDSubContext;
+};
 
 #define MAX_NEG_CROP 1024
 extern "C" __declspec(dllimport) std::uint8_t ff_crop_tab[256 + 2 * MAX_NEG_CROP];
@@ -566,16 +577,16 @@ extern "C" __declspec(dllimport) std::uint8_t ff_crop_tab[256 + 2 * MAX_NEG_CROP
 STDMETHODIMP CLAVSubtitleProvider::SetDVDPalette(AM_PROPERTY_SPPAL *pPal)
 {
   DbgLog((LOG_TRACE, 10, L"CLAVSubtitleProvider(): Setting new DVD Palette"));
-  CAutoLock const lock(this);
+  const CAutoLock lock(this);
   if (!m_pAVCtx || (m_pAVCtx->codec_id != AV_CODEC_ID_DVD_SUBTITLE) || !pPal) { return E_FAIL; }
 
-  DVDSubContext *ctx = reinterpret_cast<DVDSubContext *>(m_pAVCtx->priv_data);
+  DVDSubContext * ctx{ reinterpret_cast<DVDSubContext *>(m_pAVCtx->priv_data) };
   ctx->has_palette = 1;
 
   std::uint8_t r,g,b;
   int i, y, cb, cr;
   int r_add, g_add, b_add;
-  std::uint8_t *cm = ff_crop_tab + MAX_NEG_CROP;
+  std::uint8_t * cm{ ff_crop_tab + MAX_NEG_CROP };
   for (i = 0; i < 16; ++i) {
     y  = pPal->sppal[i].Y;
     cb = pPal->sppal[i].V;
@@ -595,7 +606,7 @@ STDMETHODIMP CLAVSubtitleProvider::SetDVDHLI(struct _AM_PROPERTY_SPHLI *pHLI)
   // Scoped lock so the lock is lifted when the redraw is issued
   // Otherwise we can deadlock in the decoder - this one holding the provider lock, the decoder holding the decoder lock...
   {
-    CAutoLock const lock(this);
+    const CAutoLock lock(this);
     if (pHLI) {
   #define DHLI(var) (pHLI->var != m_pHLI->var)
       if (!m_pHLI || DHLI(StartX) || DHLI(StopX) || DHLI(StartY) || DHLI(StopY) || (std::memcmp(&pHLI->ColCon, &m_pHLI->ColCon, sizeof(pHLI->ColCon)) != 0)) {
@@ -612,7 +623,7 @@ STDMETHODIMP CLAVSubtitleProvider::SetDVDHLI(struct _AM_PROPERTY_SPHLI *pHLI)
   }
 
   if (redraw) {
-    HRESULT const hrFlush = ControlCmd(CNTRL_FLUSH);
+    const HRESULT hrFlush{ ControlCmd(CNTRL_FLUSH) };
     if (FAILED(hrFlush))
     {
       return hrFlush;
@@ -624,16 +635,16 @@ STDMETHODIMP CLAVSubtitleProvider::SetDVDHLI(struct _AM_PROPERTY_SPHLI *pHLI)
 
 CLAVSubRect* CLAVSubtitleProvider::ProcessDVDHLI(CLAVSubRect *rect)
 {
-  DVDSubContext *ctx = reinterpret_cast<DVDSubContext *>(m_pAVCtx->priv_data);
+  DVDSubContext * ctx{ reinterpret_cast<DVDSubContext *>(m_pAVCtx->priv_data) };
   if (!m_pHLI || (!rect->pixelsPal) || (!ctx->has_palette)) { return rect; }
 
-  LPVOID newPixels = CoTaskMemAlloc(rect->pitch * rect->size.cy * 4);
+  LPVOID newPixels{ CoTaskMemAlloc(rect->pitch * rect->size.cy * 4) };
   if (!newPixels) { return rect; }
 
   // copy pixels before modification
   std::memcpy(newPixels, rect->pixels, rect->pitch * rect->size.cy * 4);
 
-  std::uint8_t *originalPalPixels = reinterpret_cast<std::uint8_t *>(rect->pixelsPal);
+  std::uint8_t * originalPalPixels{ reinterpret_cast<std::uint8_t *>(rect->pixelsPal) };
 
   // create new object
   rect = new CLAVSubRect(*rect);
@@ -644,18 +655,18 @@ CLAVSubRect* CLAVSubtitleProvider::ProcessDVDHLI(CLAVSubRect *rect)
   // Need to assign a new Id since we're modifying it here..
   rect->id = m_SubPicId++;
 
-  std::uint8_t *palette = reinterpret_cast<std::uint8_t *>(ctx->palette.data());
+  std::uint8_t * palette{ reinterpret_cast<std::uint8_t *>(ctx->palette.data()) };
   for (int y{ 0 }; y < rect->size.cy; ++y) {
     if ((y+rect->position.y < m_pHLI->StartY) || (y+rect->position.y > m_pHLI->StopY)) {
       continue;
     }
-    std::uint8_t *pixelsPal = originalPalPixels + rect->pitch * y;
-    std::uint8_t *pixels = (reinterpret_cast<std::uint8_t *>(rect->pixels)) + rect->pitch * y * 4;
+    std::uint8_t * pixelsPal{ originalPalPixels + rect->pitch * y };
+    std::uint8_t * pixels{ (reinterpret_cast<std::uint8_t *>(rect->pixels)) + rect->pitch * y * 4 };
     for (int x{ 0 }; x < rect->size.cx; ++x) {
       if ((x+rect->position.x < m_pHLI->StartX) || (x+rect->position.x > m_pHLI->StopX)) {
         continue;
       }
-      std::uint8_t idx = pixelsPal[x];
+      std::uint8_t idx{ pixelsPal[x] };
       std::uint8_t alpha{ 0U };
       switch (idx) {
       case 0:
@@ -676,10 +687,10 @@ CLAVSubRect* CLAVSubtitleProvider::ProcessDVDHLI(CLAVSubRect *rect)
         break;
       }
       // Read RGB values from palette
-      BYTE const b = palette[(idx << 2) + 0];
-      BYTE const g = palette[(idx << 2) + 1];
-      BYTE const r = palette[(idx << 2) + 2];
-      BYTE const a = alpha << 4;
+      const BYTE b{ palette[(idx << 2) + 0] };
+      const BYTE g{ palette[(idx << 2) + 1] };
+      const BYTE r{ palette[(idx << 2) + 2] };
+      const BYTE a{ static_cast<BYTE>(alpha << 4) };
       // Store as RGBA pixel, pre-multiplied
       pixels[(x << 2) + 0] = FAST_DIV255(b * a);
       pixels[(x << 2) + 1] = FAST_DIV255(g * a);
@@ -692,7 +703,7 @@ CLAVSubRect* CLAVSubtitleProvider::ProcessDVDHLI(CLAVSubRect *rect)
 
 STDMETHODIMP CLAVSubtitleProvider::SetDVDComposit(BOOL bComposit)
 {
-  CAutoLock const lock(this);
+  const CAutoLock lock(this);
   m_bComposit = bComposit;
   return S_OK;
 }
@@ -711,7 +722,7 @@ CLAVSubtitleProviderControlThread::~CLAVSubtitleProviderControlThread()
 
 void CLAVSubtitleProviderControlThread::SetConsumer2(ISubRenderConsumer2 * pConsumer2)
 {
-  CAutoLock const lock(this);
+  const CAutoLock lock(this);
   m_pConsumer2 = pConsumer2;
 }
 
@@ -728,7 +739,7 @@ DWORD CLAVSubtitleProviderControlThread::ThreadProc()
     case CLAVSubtitleProvider::CNTRL_FLUSH:
       Reply(S_OK);
       {
-        CAutoLock const lock(this);
+        const CAutoLock lock(this);
         if (m_pConsumer2) {
           m_pConsumer2->Clear();
         }

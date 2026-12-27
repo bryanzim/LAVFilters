@@ -110,7 +110,7 @@ STDMETHODIMP CMediaPacketSample::SetPacket(Packet *pPacket)
     return S_OK;
 }
 
-STDMETHODIMP CMediaPacketSample::SetSideData(GUID guidType, const BYTE *pData, std::size_t size)
+STDMETHODIMP CMediaPacketSample::SetSideData([[maybe_unused]] GUID guidType, [[maybe_unused]] const BYTE *pData, [[maybe_unused]] std::size_t size)
 {
     return E_NOTIMPL;
 }
@@ -155,9 +155,9 @@ STDMETHODIMP CPacketAllocator::SetProperties(ALLOCATOR_PROPERTIES *pRequest, ALL
 {
     CheckPointer(pActual, E_POINTER);
     ValidateReadWritePtr(pActual, sizeof(ALLOCATOR_PROPERTIES));
-    CAutoLock const cObjectLock(this);
+    const CAutoLock cObjectLock(this);
 
-    ZeroMemory(pActual, sizeof(ALLOCATOR_PROPERTIES));
+    std::memset(pActual, 0, sizeof(ALLOCATOR_PROPERTIES));
 
     ASSERT(pRequest->cbBuffer > 0);
 
@@ -200,8 +200,8 @@ STDMETHODIMP CPacketAllocator::SetProperties(ALLOCATOR_PROPERTIES *pRequest, ALL
 
     // round length up to alignment - remember that prefix is included in
     // the alignment
-    LONG lSize = pRequest->cbBuffer + pRequest->cbPrefix;
-    LONG const lRemainder = lSize % pRequest->cbAlign;
+    LONG lSize{ pRequest->cbBuffer + pRequest->cbPrefix };
+    const LONG lRemainder{ lSize % pRequest->cbAlign };
     if (lRemainder != 0)
     {
         lSize = lSize - lRemainder + pRequest->cbAlign;
@@ -218,10 +218,10 @@ STDMETHODIMP CPacketAllocator::SetProperties(ALLOCATOR_PROPERTIES *pRequest, ALL
 
 HRESULT CPacketAllocator::Alloc(void)
 {
-    CAutoLock const lck(this);
+    const CAutoLock lck(this);
 
     /* Check he has called SetProperties */
-    HRESULT hr = CBaseAllocator::Alloc();
+    HRESULT hr{ CBaseAllocator::Alloc() };
     if (FAILED(hr))
     {
         return hr;
@@ -276,19 +276,18 @@ HRESULT CPacketAllocator::Alloc(void)
 // on return, the time etc properties will be invalid, but the buffer
 // pointer and size will be correct.
 
-HRESULT CPacketAllocator::GetBuffer(__deref_out IMediaSample **ppBuffer, __in_opt REFERENCE_TIME *pStartTime,
-                                    __in_opt REFERENCE_TIME *pEndTime, DWORD dwFlags)
+HRESULT CPacketAllocator::GetBuffer(__deref_out IMediaSample **ppBuffer,
+                                    [[maybe_unused]] __in_opt REFERENCE_TIME *pStartTime,
+                                    [[maybe_unused]] __in_opt REFERENCE_TIME *pEndTime,
+                                    DWORD dwFlags)
 {
-    UNREFERENCED_PARAMETER(pStartTime);
-    UNREFERENCED_PARAMETER(pEndTime);
-    UNREFERENCED_PARAMETER(dwFlags);
     CMediaSample *pSample;
 
     *ppBuffer = nullptr;
     for (;;)
     {
         { // scope for lock
-            CAutoLock const cObjectLock(this);
+            const CAutoLock cObjectLock(this);
 
             /* Check we are committed */
             if (!m_bCommitted)

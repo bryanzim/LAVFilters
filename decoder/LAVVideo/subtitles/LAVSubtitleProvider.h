@@ -24,7 +24,7 @@
 
 class CLAVVideo;
 
-typedef struct LAVSubtitleProviderContext
+struct LAVSubtitleProviderContext
 {
     LPWSTR name;      ///< name of the Provider
     LPWSTR version;   ///< Version of the Provider
@@ -35,7 +35,7 @@ typedef struct LAVSubtitleProviderContext
     bool combineBitmaps; ///< Control if the provider combines all bitmaps into one
     bool isBitmap{ false };
     bool isMovable{ false };
-} LAVSubtitleProviderContext;
+};
 
 struct _AM_PROPERTY_SPPAL;
 struct _AM_PROPERTY_SPHLI;
@@ -115,8 +115,8 @@ class CLAVSubtitleProvider
     AVCodecContext *m_pAVCtx{ nullptr };
     AVCodecParserContext *m_pParser{ nullptr };
 
-    REFERENCE_TIME m_rtLastFrame = AV_NOPTS_VALUE;
-    REFERENCE_TIME m_rtStartCache = AV_NOPTS_VALUE;
+    REFERENCE_TIME m_rtLastFrame{ AV_NOPTS_VALUE };
+    REFERENCE_TIME m_rtStartCache{ AV_NOPTS_VALUE };
     ULONGLONG m_SubPicId{ 0U };
     BOOL m_bComposit{ TRUE };
 
@@ -124,7 +124,7 @@ class CLAVSubtitleProvider
 
     std::list<CLAVSubRect *> m_SubFrames;
 
-    struct _AM_PROPERTY_SPHLI *m_pHLI = nullptr;
+    struct _AM_PROPERTY_SPHLI *m_pHLI{ nullptr };
 
     CLAVSubtitleProviderControlThread *m_ControlThread{ nullptr };
 };

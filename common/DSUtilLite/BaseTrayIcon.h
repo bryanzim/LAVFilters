@@ -25,6 +25,7 @@
 
 #include <array>
 
+
 class CBaseTrayIcon
 {
   public:
@@ -37,7 +38,7 @@ class CBaseTrayIcon
     virtual HRESULT CreateTrayIconData();
 
     virtual HMENU GetPopupMenu() { return nullptr; }
-    virtual HRESULT ProcessMenuCommand(HMENU hMenu, int cmd) { return E_NOTIMPL; }
+    virtual HRESULT ProcessMenuCommand([[maybe_unused]] HMENU hMenu, [[maybe_unused]] int cmd) { return E_NOTIMPL; }
 
     HRESULT OpenPropPage();
 

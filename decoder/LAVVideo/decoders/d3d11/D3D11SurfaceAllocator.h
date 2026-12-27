@@ -45,7 +45,7 @@ class CD3D11MediaSample
     STDMETHODIMP_(ULONG) Release();
 
     // IMediaSample
-    STDMETHODIMP GetPointer(BYTE **ppBuffer) { return E_NOTIMPL; }
+    STDMETHODIMP GetPointer([[maybe_unused]] BYTE **ppBuffer) { return E_NOTIMPL; }
 
     // IMediaSampleD3D11
     STDMETHODIMP GetD3D11Texture(int nView, ID3D11Texture2D **ppTexture, UINT *pArraySlice);
@@ -68,12 +68,12 @@ class CD3D11SurfaceAllocator : public CBaseAllocator
 
     STDMETHODIMP_(BOOL) DecommitInProgress()
     {
-        CAutoLock const cal(this);
+        const CAutoLock cal(this);
         return m_bDecommitInProgress;
     }
     STDMETHODIMP_(BOOL) IsCommited()
     {
-        CAutoLock const cal(this);
+        const CAutoLock cal(this);
         return m_bCommitted;
     }
 
@@ -82,7 +82,7 @@ class CD3D11SurfaceAllocator : public CBaseAllocator
     // LAV interface
     STDMETHODIMP_(void) DecoderDestruct()
     {
-        CAutoLock const cal(this);
+        const CAutoLock cal(this);
         m_pDec = nullptr;
     }
 

@@ -165,28 +165,28 @@ struct MediaSideDataDOVIMetadata
 {
     struct
     {
-        std::uint8_t rpu_type;
-        std::uint16_t rpu_format;
-        std::uint8_t vdr_rpu_profile;
-        std::uint8_t vdr_rpu_level;
-        std::uint8_t chroma_resampling_explicit_filter_flag;
+        std::uint8_t rpu_type{};
+        std::uint16_t rpu_format{};
+        std::uint8_t vdr_rpu_profile{};
+        std::uint8_t vdr_rpu_level{};
+        std::uint8_t chroma_resampling_explicit_filter_flag{};
         std::uint8_t coef_data_type; /* informative, lavc always converts to fixed */
-        std::uint8_t coef_log2_denom;
-        std::uint8_t vdr_rpu_normalized_idc;
-        std::uint8_t bl_video_full_range_flag;
+        std::uint8_t coef_log2_denom{};
+        std::uint8_t vdr_rpu_normalized_idc{};
+        std::uint8_t bl_video_full_range_flag{};
         std::uint8_t bl_bit_depth;  /* [8, 16] */
         std::uint8_t el_bit_depth;  /* [8, 16] */
         std::uint8_t vdr_bit_depth; /* [8, 16] */
-        std::uint8_t spatial_resampling_filter_flag;
-        std::uint8_t el_spatial_resampling_filter_flag;
-        std::uint8_t disable_residual_flag;
+        std::uint8_t spatial_resampling_filter_flag{};
+        std::uint8_t el_spatial_resampling_filter_flag{};
+        std::uint8_t disable_residual_flag{};
     } Header;
 
     struct
     {
-        std::uint8_t vdr_rpu_id;
-        std::uint8_t mapping_color_space;
-        std::uint8_t mapping_chroma_format_idc;
+        std::uint8_t vdr_rpu_id{};
+        std::uint8_t mapping_color_space{};
+        std::uint8_t mapping_chroma_format_idc{};
 
         struct
         {
@@ -207,23 +207,23 @@ struct MediaSideDataDOVIMetadata
 
         /* Non-linear inverse quantization */
         std::uint8_t nlq_method_idc; // -1 none, 0 linear dz
-        std::uint32_t num_x_partitions;
-        std::uint32_t num_y_partitions;
+        std::uint32_t num_x_partitions{};
+        std::uint32_t num_y_partitions{};
         struct
         {
-            std::uint16_t nlq_offset;
-            std::uint64_t vdr_in_max;
+            std::uint16_t nlq_offset{};
+            std::uint64_t vdr_in_max{};
 
             /* linear dz */
-            std::uint64_t linear_deadzone_slope;
-            std::uint64_t linear_deadzone_threshold;
+            std::uint64_t linear_deadzone_slope{};
+            std::uint64_t linear_deadzone_threshold{};
         } nlq[3U]; /* per component */
     } Mapping;
 
     struct
     {
-        std::uint8_t dm_metadata_id;
-        std::uint8_t scene_refresh_flag;
+        std::uint8_t dm_metadata_id{};
+        std::uint8_t scene_refresh_flag{};
 
         /**
          * Coefficients of the custom Dolby Vision IPT-PQ matrices. These are to be
@@ -240,88 +240,88 @@ struct MediaSideDataDOVIMetadata
         /**
          * Extra signal metadata (see Dolby patents for more info).
          */
-        std::uint16_t signal_eotf;
-        std::uint16_t signal_eotf_param0;
-        std::uint16_t signal_eotf_param1;
-        std::uint32_t signal_eotf_param2;
-        std::uint8_t signal_bit_depth;
-        std::uint8_t signal_color_space;
-        std::uint8_t signal_chroma_format;
+        std::uint16_t signal_eotf{};
+        std::uint16_t signal_eotf_param0{};
+        std::uint16_t signal_eotf_param1{};
+        std::uint32_t signal_eotf_param2{};
+        std::uint8_t signal_bit_depth{};
+        std::uint8_t signal_color_space{};
+        std::uint8_t signal_chroma_format{};
         std::uint8_t signal_full_range_flag; /* [0, 3] */
-        std::uint16_t source_min_pq;
-        std::uint16_t source_max_pq;
-        std::uint16_t source_diagonal;
+        std::uint16_t source_min_pq{};
+        std::uint16_t source_max_pq{};
+        std::uint16_t source_diagonal{};
     } ColorMetadata;
 
     #define LAV_DOVI_MAX_EXTENSIONS 32
     struct
     {
-        std::uint8_t level;
+        std::uint8_t level{};
         union {
             struct
             {
                 /* L1 Per-frame brightness metadata */
-                std::uint16_t min_pq;
-                std::uint16_t max_pq;
-                std::uint16_t avg_pq;
+                std::uint16_t min_pq{};
+                std::uint16_t max_pq{};
+                std::uint16_t avg_pq{};
             } Level1;
             struct
             {
-                std::uint16_t target_max_pq;
-                std::uint16_t trim_slope;
-                std::uint16_t trim_offset;
-                std::uint16_t trim_power;
-                std::uint16_t trim_chroma_weight;
-                std::uint16_t trim_saturation_gain;
-                std::int16_t ms_weight;
+                std::uint16_t target_max_pq{};
+                std::uint16_t trim_slope{};
+                std::uint16_t trim_offset{};
+                std::uint16_t trim_power{};
+                std::uint16_t trim_chroma_weight{};
+                std::uint16_t trim_saturation_gain{};
+                std::int16_t ms_weight{};
             } Level2;
             struct
             {
-                std::uint16_t min_pq_offset;
-                std::uint16_t max_pq_offset;
-                std::uint16_t avg_pq_offset;
+                std::uint16_t min_pq_offset{};
+                std::uint16_t max_pq_offset{};
+                std::uint16_t avg_pq_offset{};
             } Level3;
             struct
             {
-                std::uint16_t anchor_pq;
-                std::uint16_t anchor_power;
+                std::uint16_t anchor_pq{};
+                std::uint16_t anchor_power{};
             } Level4;
             struct
             {
                 /* Active area definition */
-                std::uint16_t left_offset;
-                std::uint16_t right_offset;
-                std::uint16_t top_offset;
-                std::uint16_t bottom_offset;
+                std::uint16_t left_offset{};
+                std::uint16_t right_offset{};
+                std::uint16_t top_offset{};
+                std::uint16_t bottom_offset{};
             } Level5;
             struct
             {
                 /* Static HDR10 metadata */
-                std::uint16_t max_luminance;
-                std::uint16_t min_luminance;
-                std::uint16_t max_cll;
-                std::uint16_t max_fall;
+                std::uint16_t max_luminance{};
+                std::uint16_t min_luminance{};
+                std::uint16_t max_cll{};
+                std::uint16_t max_fall{};
             } Level6;
             /* level 7 is currently unused */
             struct
             {
                 /* Extended version of level 2 */
-                std::uint8_t target_display_index;
-                std::uint16_t trim_slope;
-                std::uint16_t trim_offset;
-                std::uint16_t trim_power;
-                std::uint16_t trim_chroma_weight;
-                std::uint16_t trim_saturation_gain;
-                std::uint16_t ms_weight;
-                std::uint16_t target_mid_contrast;
-                std::uint16_t clip_trim;
+                std::uint8_t target_display_index{};
+                std::uint16_t trim_slope{};
+                std::uint16_t trim_offset{};
+                std::uint16_t trim_power{};
+                std::uint16_t trim_chroma_weight{};
+                std::uint16_t trim_saturation_gain{};
+                std::uint16_t ms_weight{};
+                std::uint16_t target_mid_contrast{};
+                std::uint16_t clip_trim{};
                 std::array<std::uint8_t, 6U> saturation_vector_field{};
                 std::array<std::uint8_t, 6U> hue_vector_field{};
             } Level8;
             struct
             {
                 /* Source display characteristics */
-                std::uint8_t source_primary_index;
+                std::uint8_t source_primary_index{};
                 double white_point_x{ 0.0 };
                 double white_point_y{ 0.0 };
                 /* primaries are in R-G-B order */
@@ -331,10 +331,10 @@ struct MediaSideDataDOVIMetadata
             struct
             {
                 /* Target display characteristics */
-                std::uint8_t target_display_index;
-                std::uint16_t target_max_pq;
-                std::uint16_t target_min_pq;
-                std::uint8_t target_primary_index;
+                std::uint8_t target_display_index{};
+                std::uint16_t target_max_pq{};
+                std::uint16_t target_min_pq{};
+                std::uint8_t target_primary_index{};
                 double white_point_x{ 0.0 };
                 double white_point_y{ 0.0 };
                 /* primaries are in R-G-B order */
@@ -343,15 +343,15 @@ struct MediaSideDataDOVIMetadata
             } Level10;
             struct
             {
-                std::uint8_t content_type;
-                std::uint8_t whitepoint;
-                std::uint8_t reference_mode_flag;
+                std::uint8_t content_type{};
+                std::uint8_t whitepoint{};
+                std::uint8_t reference_mode_flag{};
             } Level11;
             struct
             {
                 /* DMv2 info block, always present in samples with DMv2 metadata */
-                std::uint8_t dm_mode;
-                std::uint8_t dm_version_index;
+                std::uint8_t dm_mode{};
+                std::uint8_t dm_version_index{};
             } Level254;
             std::array<std::uint8_t, 128U> Reserved{};
         };

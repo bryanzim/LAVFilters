@@ -34,8 +34,7 @@ static struct
 {
     LPCSTR name, iso6392, iso6391, iso6392_2;
     LCID lcid;
-} s_isolangs[] = // TODO : fill LCID !!!
-    {
+} s_isolangs[]{ // TODO : fill LCID !!!
         // Based on ISO-639-2, sorted by primary language code. Some manual additions of deprecated tags.
         {"Afar", "aar", "aa"},
         {"Abkhazian", "abk", "ab"},
@@ -205,7 +204,7 @@ static struct
         {"Guarani", "grn", "gn"},
         {"Swiss German", "gsw", nullptr},
         {"Gujarati", "guj", "gu", nullptr, MAKELCID(MAKELANGID(LANG_GUJARATI, SUBLANG_DEFAULT), SORT_DEFAULT)},
-        {"Gwich´in", "gwi", nullptr},
+        {"Gwichï¿½in", "gwi", nullptr},
         {"Haida", "hai", nullptr},
         {"Haitian", "hat", "ht"},
         {"Hausa", "hau", "ha", nullptr, MAKELCID(MAKELANGID(LANG_HAUSA, SUBLANG_DEFAULT), SORT_DEFAULT)},
@@ -351,7 +350,7 @@ static struct
         {"Niger-Kordofanian (Other)", "nic", nullptr},
         {"Niuean", "niu", nullptr},
         {"Norwegian Nynorsk", "nno", "nn"},
-        {"Norwegian Bokmål", "nob", "nb"},
+        {"Norwegian Bokmï¿½l", "nob", "nb"},
         {"Nogai", "nog", nullptr},
         {"Norse, Old", "non", nullptr},
         {"Norwegian", "nor", "no", nullptr, MAKELCID(MAKELANGID(LANG_NORWEGIAN, SUBLANG_DEFAULT), SORT_DEFAULT)},
@@ -389,7 +388,7 @@ static struct
         {"Pohnpeian", "pon", nullptr},
         {"Portuguese", "por", "pt", nullptr, MAKELCID(MAKELANGID(LANG_PORTUGUESE, SUBLANG_DEFAULT), SORT_DEFAULT)},
         {"Prakrit languages", "pra", nullptr},
-        {"Provençal, Old (to 1500)", "pro", nullptr},
+        {"Provenï¿½al, Old (to 1500)", "pro", nullptr},
         {"Pushto", "pus", "ps"},
         {"Quechua", "que", "qu", nullptr, MAKELCID(MAKELANGID(LANG_QUECHUA, SUBLANG_DEFAULT), SORT_DEFAULT)},
         {"Rajasthani", "raj", nullptr},
@@ -498,7 +497,7 @@ static struct
         {"Vai", "vai", nullptr},
         {"Venda", "ven", "ve"},
         {"Vietnamese", "vie", "vi", nullptr, MAKELCID(MAKELANGID(LANG_VIETNAMESE, SUBLANG_DEFAULT), SORT_DEFAULT)},
-        {"Volapük", "vol", "vo"},
+        {"Volapï¿½k", "vol", "vo"},
         {"Votic", "vot", nullptr},
         {"Wakashan languages", "wak", nullptr},
         {"Walamo", "wal", nullptr},
@@ -525,7 +524,7 @@ static struct
         {"Zuni", "zun", nullptr},
         {"Zaza", "zza", nullptr},
         {nullptr, nullptr, nullptr},
-        {"No subtitles", "---", nullptr, nullptr, (LCID)LCID_NOSUBTITLES},
+        {"No subtitles", "---", nullptr, nullptr, static_cast<LCID>(LCID_NOSUBTITLES)},
     };
 
 std::string ISO6391ToLanguage(LPCSTR code)
@@ -534,12 +533,12 @@ std::string ISO6391ToLanguage(LPCSTR code)
     ::strncpy_s(tmp, code, 2);
     tmp[2U] = 0;
     _strlwr_s(tmp);
-    for (std::size_t i{ 0U }, j = countof(s_isolangs); i < j; ++i)
+    for (std::size_t i{ 0U }, j{ countof(s_isolangs) }; i < j; ++i)
     {
         if (s_isolangs[i].iso6391 && !std::strcmp(s_isolangs[i].iso6391, tmp))
         {
             std::string ret{ s_isolangs[i].name };
-            std::size_t const semi = ret.find(';');
+            const std::size_t semi{ ret.find(';') };
             if (semi != std::string::npos)
             {
                 ret = ret.substr(0, semi);
@@ -556,13 +555,13 @@ std::string ISO6392ToLanguage(LPCSTR code)
     ::strncpy_s(tmp, code, 3);
     tmp[3U] = 0;
     _strlwr_s(tmp);
-    for (std::size_t i{ 0U }, j = countof(s_isolangs); i < j; ++i)
+    for (std::size_t i{ 0U }, j{ countof(s_isolangs) }; i < j; ++i)
     {
         if ((s_isolangs[i].iso6392 && !std::strcmp(s_isolangs[i].iso6392, tmp)) ||
             (s_isolangs[i].iso6392_2 && !std::strcmp(s_isolangs[i].iso6392_2, tmp)))
         {
             std::string ret{ s_isolangs[i].name };
-            std::size_t const semi = ret.find(';');
+            const std::size_t semi{ ret.find(';') };
             if (semi != std::string::npos)
             {
                 ret = ret.substr(0, semi);
@@ -592,7 +591,7 @@ static std::string ISO6392Check(LPCSTR lang)
     ::strncpy_s(tmp, lang, 3);
     tmp[3U] = 0;
     _strlwr_s(tmp);
-    for (std::size_t i{ 0U }, j = countof(s_isolangs); i < j; ++i)
+    for (std::size_t i{ 0U }, j{ countof(s_isolangs) }; i < j; ++i)
     {
         if ((s_isolangs[i].iso6392 && !std::strcmp(s_isolangs[i].iso6392, tmp)) ||
             (s_isolangs[i].iso6392_2 && !std::strcmp(s_isolangs[i].iso6392_2, tmp)))
@@ -605,7 +604,7 @@ static std::string ISO6392Check(LPCSTR lang)
 
 static std::string LanguageToISO6392(LPCSTR code)
 {
-    for (std::size_t i{ 0U }, j = countof(s_isolangs); i < j; ++i)
+    for (std::size_t i{ 0U }, j{ countof(s_isolangs) }; i < j; ++i)
     {
         if ((s_isolangs[i].name && !::_stricmp(s_isolangs[i].name, code)))
         {
@@ -631,9 +630,9 @@ std::string ProbeForISO6392(LPCSTR lang)
         isoLang = LanguageToISO6392(lang);
         if (isoLang.empty())
         {
-            std::regex const ogmRegex("\\[([[:alpha:]]{3})\\]");
+            const std::regex ogmRegex("\\[([[:alpha:]]{3})\\]");
             std::cmatch res;
-            bool const found = std::regex_search(lang, res, ogmRegex);
+            const bool found{ std::regex_search(lang, res, ogmRegex) };
             if (found && !res[1U].str().empty())
             {
                 isoLang = ISO6392Check(res[1U].str().c_str());
@@ -652,7 +651,7 @@ LCID ISO6391ToLcid(LPCSTR code)
     ::strncpy_s(tmp, code, 2);
     tmp[2U] = 0;
     _strlwr_s(tmp);
-    for (std::size_t i{ 0U }, j = countof(s_isolangs); i < j; ++i)
+    for (std::size_t i{ 0U }, j{ countof(s_isolangs) }; i < j; ++i)
     {
         if (s_isolangs[i].iso6391 && !std::strcmp(s_isolangs[i].iso6391, tmp))
         {
@@ -668,7 +667,7 @@ LCID ISO6392ToLcid(LPCSTR code)
     ::strncpy_s(tmp, code, 3);
     tmp[3U] = 0;
     _strlwr_s(tmp);
-    for (std::size_t i{ 0U }, j = countof(s_isolangs); i < j; ++i)
+    for (std::size_t i{ 0U }, j{ countof(s_isolangs) }; i < j; ++i)
     {
         if ((s_isolangs[i].iso6392 && !std::strcmp(s_isolangs[i].iso6392, tmp)) ||
             (s_isolangs[i].iso6392_2 && !std::strcmp(s_isolangs[i].iso6392_2, tmp)))
@@ -685,7 +684,7 @@ std::string ISO6391To6392(LPCSTR code)
     ::strncpy_s(tmp, code, 2);
     tmp[2U] = 0;
     _strlwr_s(tmp);
-    for (std::size_t i{ 0U }, j = countof(s_isolangs); i < j; ++i)
+    for (std::size_t i{ 0U }, j{ countof(s_isolangs) }; i < j; ++i)
     {
         if (s_isolangs[i].iso6391 && !std::strcmp(s_isolangs[i].iso6391, tmp))
         {
@@ -701,7 +700,7 @@ std::string ISO6392To6391(LPCSTR code)
     ::strncpy_s(tmp, code, 3);
     tmp[3U] = 0;
     _strlwr_s(tmp);
-    for (std::size_t i{ 0U }, j = countof(s_isolangs); i < j; ++i)
+    for (std::size_t i{ 0U }, j{ countof(s_isolangs) }; i < j; ++i)
     {
         if ((s_isolangs[i].iso6392 && !std::strcmp(s_isolangs[i].iso6392, tmp)) ||
             (s_isolangs[i].iso6392_2 && !std::strcmp(s_isolangs[i].iso6392_2, tmp)))

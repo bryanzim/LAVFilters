@@ -67,7 +67,7 @@ HRESULT CVideoOutputPin::DecideAllocator(IMemInputPin *pPin, IMemAllocator **ppA
             prop.cbAlign = 1;
         }
 
-        HRESULT hr = InitAllocator(ppAlloc);
+        HRESULT hr{ InitAllocator(ppAlloc) };
         if (FAILED(hr) || (*ppAlloc == nullptr))
         {
             if (*ppAlloc != nullptr)

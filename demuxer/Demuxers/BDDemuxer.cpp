@@ -21,33 +21,32 @@
 
 #include "BDDemuxer.h"
 
+#include <libbluray/bdnav/mpls_data.h>
+
+extern "C"
+{
+#include <libavutil/avstring.h>
+};
+
 #include <array>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
 
-
-#include "libbluray/bdnav/mpls_data.h"
-
-extern "C"
-{
-#include "libavutil/avstring.h"
-};
-
 #define BD_READ_BUFFER_SIZE (6144 * 20)
 
 int CBDDemuxer::BDByteStreamRead(void *opaque, std::uint8_t *buf, int buf_size)
 {
-    CBDDemuxer *demux = reinterpret_cast<CBDDemuxer *>(opaque);
-    int const ret = bd_read(demux->m_pBD, buf, buf_size);
+    CBDDemuxer * demux{ reinterpret_cast<CBDDemuxer *>(opaque) };
+    const int ret{ bd_read(demux->m_pBD, buf, buf_size) };
     return (ret != 0) ? ret : AVERROR_EOF;
 }
 
 std::int64_t CBDDemuxer::BDByteStreamSeek(void *opaque, std::int64_t offset, int whence)
 {
-    CBDDemuxer *demux = reinterpret_cast<CBDDemuxer *>(opaque);
-    BLURAY *bd = demux->m_pBD;
+    CBDDemuxer * demux{ reinterpret_cast<CBDDemuxer *>(opaque) };
+    BLURAY * bd{ demux->m_pBD };
 
     std::int64_t pos{ 0 };
     if (whence == SEEK_SET)
@@ -57,7 +56,9 @@ std::int64_t CBDDemuxer::BDByteStreamSeek(void *opaque, std::int64_t offset, int
     else if (whence == SEEK_CUR)
     {
         if (offset == 0) { return bd_tell(bd); }
-        pos = bd_tell(bd) + offset;
+        {
+            pos = bd_tell(bd) + offset;
+        }
     }
     else if (whence == SEEK_END)
     {
@@ -73,16 +74,16 @@ std::int64_t CBDDemuxer::BDByteStreamSeek(void *opaque, std::int64_t offset, int
     if (pos < 0) {
         pos = 0;
     }
-    std::int64_t achieved = bd_seek(bd, pos);
+    std::int64_t achieved{ bd_seek(bd, pos) };
     if (pos > achieved)
     {
         offset = pos - achieved;
         DbgLog((LOG_TRACE, 10, L"BD Seek to %I64d, achieved %I64d, correcting target by %I64d", pos, achieved, offset));
-        std::uint8_t *dump_buffer = reinterpret_cast<std::uint8_t *>(CoTaskMemAlloc(6144));
+        std::uint8_t * dump_buffer{ reinterpret_cast<std::uint8_t *>(CoTaskMemAlloc(6144)) };
         while (offset > 0)
         {
-            int const to_read = static_cast<int>(min(offset, 6144));
-            int const did_read = bd_read(bd, dump_buffer, to_read);
+            const int to_read{ static_cast<int>(min(offset, 6144)) };
+            const int did_read{ bd_read(bd, dump_buffer, to_read) };
             offset -= did_read;
             if (did_read < to_read)
             {
@@ -111,8 +112,8 @@ static inline std::int64_t ConvertDSTimeTo90Khz(REFERENCE_TIME timestamp)
 #ifdef DEBUG
 static void bd_log(const char *log)
 {
-    const char *path = __FILE__;
-    const char *subpath = "libbluray\\src\\";
+    const char * path{ __FILE__ };
+    const char * subpath{ "libbluray\\src\\" };
     // skip the path these two have in common
     while (*log == *path)
     {
@@ -125,7 +126,7 @@ static void bd_log(const char *log)
         ++subpath;
     }
     std::array<wchar_t, 4096U> line{0};
-    std::size_t len = std::strlen(log);
+    std::size_t len{ std::strlen(log) };
     if (log[len - 1] == '\n')
     {
         --len;
@@ -181,7 +182,7 @@ STDMETHODIMP CBDDemuxer::NonDelegatingQueryInterface(REFIID riid, void **ppv)
     *ppv = nullptr;
 
     if (m_lavfDemuxer &&
-        (riid == __uuidof(IKeyFrameInfo) || riid == __uuidof(ITrackInfo) || riid == __uuidof(IPropertyBag)))
+        ((riid == __uuidof(IKeyFrameInfo)) || (riid == __uuidof(ITrackInfo)) || (riid == __uuidof(IPropertyBag))))
     {
         return m_lavfDemuxer->QueryInterface(riid, ppv);
     }
@@ -191,9 +192,9 @@ STDMETHODIMP CBDDemuxer::NonDelegatingQueryInterface(REFIID riid, void **ppv)
 
 /////////////////////////////////////////////////////////////////////////////
 // Demuxer Functions
-STDMETHODIMP CBDDemuxer::Open(LPCOLESTR pszFileName, LPCOLESTR pszUserAgent, LPCOLESTR pszReferrer)
+STDMETHODIMP CBDDemuxer::Open(LPCOLESTR pszFileName, [[maybe_unused]] LPCOLESTR pszUserAgent, [[maybe_unused]] LPCOLESTR pszReferrer)
 {
-    CAutoLock const lock(m_pLock);
+    const CAutoLock lock(m_pLock);
     HRESULT hr{ S_OK };
 
     // Convert the filename from wchar to char for libbluray
@@ -204,10 +205,10 @@ STDMETHODIMP CBDDemuxer::Open(LPCOLESTR pszFileName, LPCOLESTR pszUserAgent, LPC
 
     DbgLog((LOG_TRACE, 10, L"Initializing BluRay Demuxer; Entry Point: %s", pszFileName));
 
-    std::size_t const len = std::strlen(fileName.data());
+    const std::size_t len{ std::strlen(fileName.data()) };
     if (len > 16)
     {
-        char *bd_path = fileName.data();
+        char * bd_path{ fileName.data() };
         if (_strcmpi(bd_path + std::strlen(bd_path) - 16, "\\BDMV\\index.bdmv") == 0)
         {
             bd_path[std::strlen(bd_path) - 15] = 0;
@@ -218,7 +219,7 @@ STDMETHODIMP CBDDemuxer::Open(LPCOLESTR pszFileName, LPCOLESTR pszUserAgent, LPC
         }
         else if ((len > 25) && (::_strnicmp(bd_path + std::strlen(bd_path) - 25, "\\BDMV\\PLAYLIST\\", 15) == 0))
         {
-            char *playlist = &bd_path[std::strlen(bd_path) - 10];
+            char * playlist{ &bd_path[std::strlen(bd_path) - 10] };
             bd_path[std::strlen(bd_path) - 24] = 0;
 
             playlist[5U] = 0;
@@ -229,7 +230,7 @@ STDMETHODIMP CBDDemuxer::Open(LPCOLESTR pszFileName, LPCOLESTR pszUserAgent, LPC
             return E_FAIL;
         }
         // Open BluRay
-        BLURAY *bd = bd_open(bd_path, nullptr);
+        BLURAY * bd{ bd_open(bd_path, nullptr) };
         if (!bd)
         {
             return E_FAIL;
@@ -237,8 +238,8 @@ STDMETHODIMP CBDDemuxer::Open(LPCOLESTR pszFileName, LPCOLESTR pszUserAgent, LPC
         m_pBD = bd;
         ::strcpy_s(m_cBDRootPath.data(), m_cBDRootPath.size(),  bd_path);
 
-        std::uint32_t timelimit = (iPlaylist != -1) ? 0 : 180;
-        std::uint8_t flags = (iPlaylist != -1) ? TITLES_ALL : TITLES_RELEVANT;
+        std::uint32_t timelimit{ (iPlaylist != -1) ? 0U : 180U };
+        std::uint8_t flags{ static_cast<std::uint8_t>((iPlaylist != -1) ? TITLES_ALL : TITLES_RELEVANT) };
 
         // Fetch titles
     fetchtitles:
@@ -267,7 +268,7 @@ STDMETHODIMP CBDDemuxer::Open(LPCOLESTR pszFileName, LPCOLESTR pszUserAgent, LPC
         boolean found{ false };
         for (std::uint32_t i{ 0U }; i < m_nTitleCount; ++i)
         {
-            BLURAY_TITLE_INFO *info = bd_get_title_info(bd, i, 0);
+            BLURAY_TITLE_INFO * info{ bd_get_title_info(bd, i, 0) };
             if (info)
             {
                 DbgLog((LOG_TRACE, 20, L"Title %u, Playlist %u (%u clips, %u chapters), Duration %I64u (%I64u seconds)",
@@ -299,7 +300,7 @@ STDMETHODIMP CBDDemuxer::Open(LPCOLESTR pszFileName, LPCOLESTR pszUserAgent, LPC
 
 STDMETHODIMP CBDDemuxer::Start()
 {
-    HRESULT const hr = m_lavfDemuxer->Start();
+    const HRESULT hr{ m_lavfDemuxer->Start() };
     if (m_MVCPlayback && (!m_lavfDemuxer->m_bH264MVCCombine))
     {
         CloseMVCExtensionDemuxer();
@@ -327,7 +328,7 @@ void CBDDemuxer::ProcessBDEvents()
         if (event.event == BD_EVENT_PLAYITEM)
         {
             std::uint64_t clip_start, clip_in, bytepos;
-            int const ret = bd_get_clip_infos(m_pBD, event.param, &clip_start, &clip_in, &bytepos, nullptr);
+            const int ret{ bd_get_clip_infos(m_pBD, event.param, &clip_start, &clip_in, &bytepos, nullptr) };
             if (ret && (m_lavfDemuxer->GetStartTime() != AV_NOPTS_VALUE))
             {
                 m_rtNewOffset = Convert90KhzToDSTime(clip_start - clip_in) + m_lavfDemuxer->GetStartTime();
@@ -354,7 +355,7 @@ STDMETHODIMP CBDDemuxer::ProcessPacket(Packet *pPacket)
 
     if (pPacket && (pPacket->rtStart != Packet::INVALID_TIME))
     {
-        REFERENCE_TIME rtOffset = m_rtOffset[pPacket->StreamId];
+        REFERENCE_TIME rtOffset{ m_rtOffset[pPacket->StreamId] };
         if ((m_StreamClip[pPacket->StreamId] != m_NewClip) && (pPacket->bPosition != -1) &&
             (pPacket->bPosition >= m_bNewOffsetPos))
         {
@@ -406,16 +407,16 @@ void CBDDemuxer::CloseMVCExtensionDemuxer()
 STDMETHODIMP CBDDemuxer::OpenMVCExtensionDemuxer(int playItem)
 {
     int ret{ 0 };
-    MPLS_PL *pl = bd_get_title_mpls(m_pBD);
+    MPLS_PL * pl{ bd_get_title_mpls(m_pBD) };
     if (!pl) { return E_FAIL; }
 
-    const char *clip_id = pl->ext_sub_path[m_MVCExtensionSubPathIndex].sub_play_item[playItem].clip->clip_id;
-    char *fileName = av_asprintf("%sBDMV\\STREAM\\%s.m2ts", m_cBDRootPath.data(), clip_id);
+    const char * clip_id{ pl->ext_sub_path[m_MVCExtensionSubPathIndex].sub_play_item[playItem].clip->clip_id };
+    char * fileName{ av_asprintf("%sBDMV\\STREAM\\%s.m2ts", m_cBDRootPath.data(), clip_id) };
 
     DbgLog((LOG_TRACE, 10, "CBDDemuxer::OpenMVCExtensionDemuxer(): Opening MVC extension stream at %s", fileName));
 
     // Try to open the MVC stream
-    const AVInputFormat *format = av_find_input_format("mpegts");
+    const AVInputFormat * format{ av_find_input_format("mpegts") };
     ret = avformat_open_input(&m_MVCFormatContext, fileName, format, nullptr);
     if (ret < 0)
     {
@@ -468,10 +469,10 @@ STDMETHODIMP CBDDemuxer::FillMVCExtensionQueue(REFERENCE_TIME rtBase)
 {
     if (!m_MVCFormatContext) { return E_FAIL; }
 
-    int ret, count = 0;
-    bool found = (rtBase == Packet::INVALID_TIME);
+    int ret, count{ 0 };
+    bool found{ (rtBase == Packet::INVALID_TIME) };
 
-    AVPacket *pMVCPacket = av_packet_alloc();
+    AVPacket * pMVCPacket{ av_packet_alloc() };
 
     while (count < MVC_DEMUX_COUNT)
     {
@@ -493,12 +494,10 @@ STDMETHODIMP CBDDemuxer::FillMVCExtensionQueue(REFERENCE_TIME rtBase)
         }
         else
         {
-            AVStream *stream = m_MVCFormatContext->streams[pMVCPacket->stream_index];
+            AVStream * stream{ m_MVCFormatContext->streams[pMVCPacket->stream_index] };
 
-            REFERENCE_TIME const rtDTS =
-                m_lavfDemuxer->ConvertTimestampToRT(pMVCPacket->dts, stream->time_base.num, stream->time_base.den);
-            REFERENCE_TIME const rtPTS =
-                m_lavfDemuxer->ConvertTimestampToRT(pMVCPacket->pts, stream->time_base.num, stream->time_base.den);
+            const REFERENCE_TIME rtDTS{ m_lavfDemuxer->ConvertTimestampToRT(pMVCPacket->dts, stream->time_base.num, stream->time_base.den) };
+            const REFERENCE_TIME rtPTS{ m_lavfDemuxer->ConvertTimestampToRT(pMVCPacket->pts, stream->time_base.num, stream->time_base.den) };
 
             if ((rtBase == Packet::INVALID_TIME) || (rtDTS == Packet::INVALID_TIME))
             {
@@ -516,7 +515,7 @@ STDMETHODIMP CBDDemuxer::FillMVCExtensionQueue(REFERENCE_TIME rtBase)
                 found = true;
             }
 
-            Packet *pPacket = new Packet();
+            Packet * pPacket{ new Packet() };
             if (!pPacket)
             {
                 av_packet_free(&pMVCPacket);
@@ -562,7 +561,7 @@ STDMETHODIMP CBDDemuxer::SetTitle(int idx)
         return E_FAIL;
     }
 
-    MPLS_PL *mpls = bd_get_title_mpls(m_pBD);
+    MPLS_PL * mpls{ bd_get_title_mpls(m_pBD) };
     if (mpls)
     {
         for (int i{ 0 }; i < mpls->ext_sub_count; ++i)
@@ -586,7 +585,7 @@ STDMETHODIMP CBDDemuxer::SetTitle(int idx)
         av_free(m_pb);
     }
 
-    std::uint8_t *buffer = reinterpret_cast<std::uint8_t *>(av_mallocz(BD_READ_BUFFER_SIZE + AV_INPUT_BUFFER_PADDING_SIZE));
+    std::uint8_t * buffer{ reinterpret_cast<std::uint8_t *>(av_mallocz(BD_READ_BUFFER_SIZE + AV_INPUT_BUFFER_PADDING_SIZE)) };
     m_pb = avio_alloc_context(buffer, BD_READ_BUFFER_SIZE, 0, this, BDByteStreamRead, nullptr, BDByteStreamSeek);
 
     SafeRelease(&m_lavfDemuxer);
@@ -637,14 +636,14 @@ void CBDDemuxer::ProcessBluRayMetadata()
 {
     if (m_MVCPlayback)
     {
-        HRESULT const hr = OpenMVCExtensionDemuxer(m_NewClip);
+        const HRESULT hr{ OpenMVCExtensionDemuxer(m_NewClip) };
         if (SUCCEEDED(hr))
         {
-            AVStream *mvcStream = m_MVCFormatContext->streams[m_MVCStreamIndex];
+            AVStream * mvcStream{ m_MVCFormatContext->streams[m_MVCStreamIndex] };
 
             // Create a fake stream and set the appropriate properties
             m_lavfDemuxer->AddMPEGTSStream(mvcStream->id, 0x20);
-            AVStream *avstream = m_lavfDemuxer->GetAVStreamByPID(mvcStream->id);
+            AVStream * avstream{ m_lavfDemuxer->GetAVStreamByPID(mvcStream->id) };
             if (avstream)
             {
                 avstream->codecpar->codec_id = AV_CODEC_ID_H264_MVC;
@@ -665,26 +664,26 @@ void CBDDemuxer::ProcessBluRayMetadata()
     std::int64_t max_clip_duration{ 0 };
     for (std::uint32_t i{ 0U }; i < m_pTitle->clip_count; ++i)
     {
-        std::int64_t const clip_duration = (m_pTitle->clips[i].out_time - m_pTitle->clips[i].in_time);
+        const std::int64_t clip_duration{ static_cast<std::int64_t>(m_pTitle->clips[i].out_time - m_pTitle->clips[i].in_time) };
         bool overwrite_info{ false };
         if (clip_duration > max_clip_duration)
         {
             overwrite_info = true;
             max_clip_duration = clip_duration;
         }
-        CLPI_CL *clpi = bd_get_clpi(m_pBD, i);
+        CLPI_CL * clpi{ bd_get_clpi(m_pBD, i) };
         ProcessClipInfo(clpi, overwrite_info);
         bd_free_clpi(clpi);
     }
 
-    MPLS_PL *mpls = bd_get_title_mpls(m_pBD);
+    MPLS_PL * mpls{ bd_get_title_mpls(m_pBD) };
     if (mpls)
     {
         // Read the PG offsets and store them as metadata
         std::list<std::uint8_t> pg_sequences;
         for (int i{ 0 }; i < mpls->play_item[0U].stn.num_pg; ++i)
         {
-            AVStream *avstream = m_lavfDemuxer->GetAVStreamByPID(mpls->play_item[0U].stn.pg[i].pid);
+            AVStream * avstream{ m_lavfDemuxer->GetAVStreamByPID(mpls->play_item[0U].stn.pg[i].pid) };
             if (mpls->play_item[0U].stn.pg[i].ss_offset_sequence_id != 0xFF)
             {
                 pg_sequences.push_back(mpls->play_item[0U].stn.pg[i].ss_offset_sequence_id);
@@ -704,14 +703,14 @@ void CBDDemuxer::ProcessBluRayMetadata()
             pg_sequences.sort();
             pg_sequences.unique();
 
-            std::size_t const size = pg_sequences.size() * 4;
-            char *offsets = new char[size];
+            const std::size_t size{ pg_sequences.size() * 4 };
+            char * offsets{ new char[size] };
             offsets[0U] = 0;
 
             // Append all offsets to the string
-            for (auto it = pg_sequences.begin(); it != pg_sequences.end(); ++it)
+            for (auto it{ pg_sequences.begin() }; it != pg_sequences.end(); ++it)
             {
-                std::size_t len = std::strlen(offsets);
+                std::size_t len{ std::strlen(offsets) };
                 if (len > 0)
                 {
                     offsets[len] = ',';
@@ -742,14 +741,14 @@ void CBDDemuxer::ProcessBluRayMetadata()
                 ig_sequences.sort();
                 ig_sequences.unique();
 
-                std::size_t const size = ig_sequences.size() * 4;
-                char *offsets = new char[size];
+                const std::size_t size{ ig_sequences.size() * 4 };
+                char * offsets{ new char[size] };
                 offsets[0U] = 0;
 
                 // Append all offsets to the string
-                for (auto it = ig_sequences.begin(); it != ig_sequences.end(); ++it)
+                for (auto it{ ig_sequences.begin() }; it != ig_sequences.end(); ++it)
                 {
-                    std::size_t len = std::strlen(offsets);
+                    std::size_t len{ std::strlen(offsets) };
                     if (len > 0)
                     {
                         offsets[len] = ',';
@@ -774,18 +773,20 @@ STDMETHODIMP CBDDemuxer::GetTitleInfo(int idx, REFERENCE_TIME *rtDuration, WCHAR
 {
   if (idx >= m_nTitleCount) { return E_FAIL; }
 
-  BLURAY_TITLE_INFO *info = bd_get_title_info(m_pBD, idx, 0);
+  BLURAY_TITLE_INFO *info{ bd_get_title_info(m_pBD, idx, 0) };
   if (info) {
     if (rtDuration) {
       *rtDuration = Convert90KhzToDSTime(info->duration);
     }
     if (ppszName) {
       std::array<WCHAR, 80> buffer{};
-      swprintf_s(buffer, L"Title %d", idx + 1);
-      size_t size = (wcslen(buffer) + 1) * sizeof(WCHAR);
-      *ppszName = (WCHAR *)CoTaskMemAlloc(size);
+      swprintf_s(buffer.data(), buffer.size(), L"Title %d", idx + 1);
+      std::size_t size{ (std::wcslen(buffer.data()) + 1) * sizeof(WCHAR) };
+      *ppszName = static_cast<WCHAR *>(CoTaskMemAlloc(size));
       if (*ppszName)
-        memcpy(*ppszName, buffer, size);
+      {
+            std::memcpy(*ppszName, buffer.data(), size);
+      }
     }
 
     return S_OK;
@@ -804,8 +805,8 @@ void CBDDemuxer::ProcessClipInfo(CLPI_CL *clpi, bool overwrite)
     {
         for (int i{ 0 }; i < clpi->program.progs[k].num_streams; ++i)
         {
-            CLPI_PROG_STREAM *stream = &clpi->program.progs[k].streams[i];
-            AVStream *avstream = m_lavfDemuxer->GetAVStreamByPID(stream->pid);
+            CLPI_PROG_STREAM * stream{ &clpi->program.progs[k].streams[i] };
+            AVStream * avstream{ m_lavfDemuxer->GetAVStreamByPID(stream->pid) };
             if (!avstream)
             {
                 DbgLog((LOG_TRACE, 10,
@@ -890,11 +891,11 @@ void CBDDemuxer::ProcessClipInfo(CLPI_CL *clpi, bool overwrite)
 
 STDMETHODIMP CBDDemuxer::Seek(REFERENCE_TIME rTime)
 {
-    std::int64_t const target = bd_find_seek_point(m_pBD, ConvertDSTimeTo90Khz(rTime));
+    const std::int64_t target{ bd_find_seek_point(m_pBD, ConvertDSTimeTo90Khz(rTime)) };
     m_EndOfStreamPacketFlushProtection = FALSE;
 
     DbgLog((LOG_TRACE, 1, "Seek Request: %I64u (time); %I64u (byte), %I64u (prev byte)", rTime, target, prev));
-    HRESULT const hr = m_lavfDemuxer->SeekByte(target + 4, AVSEEK_FLAG_BACKWARD);
+    const HRESULT hr{ m_lavfDemuxer->SeekByte(target + 4, AVSEEK_FLAG_BACKWARD) };
 
     if (m_MVCPlayback && m_MVCFormatContext)
     {
@@ -908,7 +909,7 @@ STDMETHODIMP CBDDemuxer::Seek(REFERENCE_TIME rTime)
         std::int64_t seek_pts{ 0 };
         if (rTime > 0)
         {
-            AVStream *stream = m_MVCFormatContext->streams[m_MVCStreamIndex];
+            AVStream * stream{ m_MVCFormatContext->streams[m_MVCStreamIndex] };
 
             rTime -= m_rtNewOffset;
             rTime -=
@@ -962,13 +963,13 @@ STDMETHODIMP CBDDemuxer::GetMarkerTime(long MarkerNum, double *pMarkerTime)
 {
     CheckPointer(pMarkerTime, E_POINTER);
     // Chapters go by a 1-based index, doh
-    unsigned int const index = MarkerNum - 1;
+    const unsigned int index{ static_cast<unsigned int>(MarkerNum - 1) };
     if (index >= m_pTitle->chapter_count)
     {
         return E_FAIL;
     }
 
-    REFERENCE_TIME const rt = Convert90KhzToDSTime(m_pTitle->chapters[index].start);
+    const REFERENCE_TIME rt{ Convert90KhzToDSTime(m_pTitle->chapters[index].start) };
     *pMarkerTime = static_cast<double>(rt) / DSHOW_TIME_BASE;
 
     return S_OK;
@@ -978,7 +979,7 @@ STDMETHODIMP CBDDemuxer::GetMarkerName(long MarkerNum, BSTR *pbstrMarkerName)
 {
     CheckPointer(pbstrMarkerName, E_POINTER);
     // Chapters go by a 1-based index, doh
-    unsigned int const index = MarkerNum - 1;
+    const unsigned int index{ static_cast<unsigned int>(MarkerNum - 1) };
     if (index >= m_pTitle->chapter_count)
     {
         return E_FAIL;
