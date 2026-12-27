@@ -14,3 +14,6 @@
 /common/includes/version_rev.h
 /.vs
 /CMakeUserPresets.json
+__pycache__/
+*.py[cod]
+.ruff_cache/
