@@ -30,6 +30,7 @@ extern "C"
 #define __STDC_CONSTANT_MACROS
 #include <libavcodec/avcodec.h>
 #include <libavformat/avformat.h>
+#include <libavformat/packet_internal.h>
 #include <libavutil/channel_layout.h>
 #include <libavutil/display.h>
 #include <libavutil/intreadwrite.h>
