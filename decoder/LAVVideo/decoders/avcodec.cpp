@@ -1392,7 +1392,11 @@ void CDecAvcodec::ClearH264StartupStill()
 {
     if (m_pH264StartupStill)
     {
-        ReleaseFrame(&m_pH264StartupStill);
+        const HRESULT hrRelease{ ReleaseFrame(&m_pH264StartupStill) };
+        if (FAILED(hrRelease))
+        {
+            m_pH264StartupStill = nullptr;
+        }
     }
 }
 

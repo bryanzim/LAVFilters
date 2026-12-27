@@ -27,7 +27,7 @@ class CVideoOutputPin : public CTransformOutputPin
     CVideoOutputPin(LPCTSTR pObjectName, CLAVVideo *pFilter, HRESULT *phr, LPCWSTR pName);
     virtual ~CVideoOutputPin();
 
-    HRESULT InitAllocator(IMemAllocator **ppAlloc);
+    HRESULT InitAllocator(IMemAllocator **ppAlloc) override;
     // Prefer LAV's allocator with madVR so skip-flush cannot deadlock GetBuffer.
     HRESULT DecideAllocator(IMemInputPin *pPin, __deref_out IMemAllocator **ppAlloc) override;
 

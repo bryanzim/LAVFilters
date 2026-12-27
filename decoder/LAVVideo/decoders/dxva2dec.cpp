@@ -166,9 +166,14 @@ CDecDXVA2::~CDecDXVA2(void)
 
 STDMETHODIMP CDecDXVA2::DestroyDecoder(bool bFull, bool bNoAVCodec)
 {
+    HRESULT hrRelease{ S_OK };
     for (int i{ 0 }; i < DXVA2_QUEUE_SURFACES; ++i)
     {
-        ReleaseFrame(&m_FrameQueue[i]);
+        const HRESULT hrFrame{ ReleaseFrame(&m_FrameQueue[i]) };
+        if (FAILED(hrFrame) && SUCCEEDED(hrRelease))
+        {
+            hrRelease = hrFrame;
+        }
     }
 
     m_pCallback->ReleaseAllDXVAResources();
@@ -190,7 +195,7 @@ STDMETHODIMP CDecDXVA2::DestroyDecoder(bool bFull, bool bNoAVCodec)
         FreeD3DResources();
     }
 
-    return S_OK;
+    return hrRelease;
 }
 
 bool CDecDXVA2::SurfaceMarkedColorFill(IDirect3DSurface9 *pSurface) const
@@ -1754,24 +1759,33 @@ STDMETHODIMP CDecDXVA2::Flush()
 
 STDMETHODIMP CDecDXVA2::FlushDisplayQueue(BOOL bDeliver)
 {
+    HRESULT hr{ S_OK };
     for (int i{ 0 }; i < m_DisplayDelay; ++i)
     {
         if (m_FrameQueue[m_FrameQueuePosition])
         {
             if (bDeliver)
             {
-                DeliverDXVA2Frame(m_FrameQueue[m_FrameQueuePosition]);
+                const HRESULT hrDeliver{ DeliverDXVA2Frame(m_FrameQueue[m_FrameQueuePosition]) };
                 m_FrameQueue[m_FrameQueuePosition] = nullptr;
+                if (FAILED(hrDeliver) && SUCCEEDED(hr))
+                {
+                    hr = hrDeliver;
+                }
             }
             else
             {
-                ReleaseFrame(&m_FrameQueue[m_FrameQueuePosition]);
+                const HRESULT hrFrame{ ReleaseFrame(&m_FrameQueue[m_FrameQueuePosition]) };
+                if (FAILED(hrFrame) && SUCCEEDED(hr))
+                {
+                    hr = hrFrame;
+                }
             }
         }
         m_FrameQueuePosition = (m_FrameQueuePosition + 1) % m_DisplayDelay;
     }
 
-    return S_OK;
+    return hr;
 }
 
 STDMETHODIMP CDecDXVA2::EndOfStream()
@@ -1792,24 +1806,21 @@ HRESULT CDecDXVA2::HandleDXVA2Frame(LAVFrame *pFrame)
         {
             FlushDisplayQueue(TRUE);
         }
-        Deliver(pFrame);
-        return S_OK;
+        return Deliver(pFrame);
     }
     if (m_bNative || (m_DisplayDelay == 0))
     {
-        DeliverDXVA2Frame(pFrame);
+        return DeliverDXVA2Frame(pFrame);
     }
-    else
+
+    LAVFrame * pQueuedFrame{ m_FrameQueue[m_FrameQueuePosition] };
+    m_FrameQueue[m_FrameQueuePosition] = pFrame;
+
+    m_FrameQueuePosition = (m_FrameQueuePosition + 1) % m_DisplayDelay;
+
+    if (pQueuedFrame)
     {
-        LAVFrame * pQueuedFrame{ m_FrameQueue[m_FrameQueuePosition] };
-        m_FrameQueue[m_FrameQueuePosition] = pFrame;
-
-        m_FrameQueuePosition = (m_FrameQueuePosition + 1) % m_DisplayDelay;
-
-        if (pQueuedFrame)
-        {
-            DeliverDXVA2Frame(pQueuedFrame);
-        }
+        return DeliverDXVA2Frame(pQueuedFrame);
     }
 
     return S_OK;
@@ -1830,7 +1841,7 @@ HRESULT CDecDXVA2::DeliverDXVA2Frame(LAVFrame *pFrame)
         }
 
         GetPixelFormat(&pFrame->format, &pFrame->bpp, &pFrame->sw_format);
-        Deliver(pFrame);
+        return Deliver(pFrame);
     }
     else
     {
@@ -1856,7 +1867,7 @@ HRESULT CDecDXVA2::DeliverDXVA2Frame(LAVFrame *pFrame)
                     const HRESULT hrRelease{ ReleaseFrame(&pFrame) };
                     return FAILED(hrRelease) ? hrRelease : S_OK;
                 }
-                Deliver(pFrame);
+                return Deliver(pFrame);
             }
             else
             {
@@ -1995,9 +2006,7 @@ bool CDecDXVA2::DeliverDirect(LAVFrame *pFrame)
     pFrame->direct_lock = direct_lock;
     pFrame->direct_unlock = direct_unlock;
 
-    Deliver(pFrame);
-
-    return true;
+    return SUCCEEDED(Deliver(pFrame));
 }
 
 STDMETHODIMP_(DWORD) CDecDXVA2::GetHWAccelNumDevices()
