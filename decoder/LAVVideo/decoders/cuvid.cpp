@@ -95,10 +95,9 @@ static const std::array<DWORD, 15U> LevelCWhitelist{
 
 static BOOL IsLevelC(DWORD deviceId)
 {
-    int idx{ 0 };
     if (deviceId >= LEVEL_C_LOW_LIMIT)
     {
-        for (idx = 0; idx < LevelCBlacklist.size(); ++idx)
+        for (std::size_t idx{ 0U }; idx < LevelCBlacklist.size(); ++idx)
         {
             if (LevelCBlacklist[idx] == deviceId) { return FALSE; }
         }
@@ -106,7 +105,7 @@ static BOOL IsLevelC(DWORD deviceId)
     }
     else
     {
-        for (idx = 0; idx < LevelCWhitelist.size(); ++idx)
+        for (std::size_t idx{ 0U }; idx < LevelCWhitelist.size(); ++idx)
         {
             if (LevelCWhitelist[idx] == deviceId) { return TRUE; }
         }
