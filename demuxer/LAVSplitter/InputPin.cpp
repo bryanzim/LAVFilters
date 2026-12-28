@@ -198,7 +198,7 @@ void CLAVInputPin::ResumePendingRead()
 int CLAVInputPin::Read(void *opaque, std::uint8_t *buf, int buf_size)
 {
     CLAVInputPin * pin{ static_cast<CLAVInputPin *>(opaque) };
-    const CAutoLock lock(pin);
+    const CAutoLock lock{ pin };
 
     if (ReadWasCanceled(pin)) {
         return AVERROR_EXIT;
@@ -269,7 +269,7 @@ int CLAVInputPin::Read(void *opaque, std::uint8_t *buf, int buf_size)
 std::int64_t CLAVInputPin::Seek(void *opaque, std::int64_t offset, int whence)
 {
     CLAVInputPin * pin{ static_cast<CLAVInputPin *>(opaque) };
-    const CAutoLock lock(pin);
+    const CAutoLock lock{ pin };
 
     LONGLONG total{ 0 };
     LONGLONG available{ 0 };

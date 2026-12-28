@@ -31,13 +31,14 @@
 #include <cstddef>
 #include <cstring>
 #include <vector>
+#include <array>
 
 
 CLAVFAudioHelper g_AudioHelper;
 
 // Map codec ids to media subtypes
 // clang-format off
-static FormatMapping audio_map[]{ 
+static std::array<FormatMapping, 53U> audio_map{{ 
   { AV_CODEC_ID_AC3,        &MEDIASUBTYPE_DOLBY_AC3,         WAVE_FORMAT_DOLBY_AC3,  nullptr },
   { AV_CODEC_ID_AAC,        &MEDIASUBTYPE_AAC,               WAVE_FORMAT_AAC,        nullptr },
   { AV_CODEC_ID_AAC_LATM,   &MEDIASUBTYPE_LATM_AAC,          WAVE_FORMAT_LATM_AAC,   nullptr },
@@ -91,7 +92,7 @@ static FormatMapping audio_map[]{
   { AV_CODEC_ID_DSD_MSBF,   &MEDIASUBTYPE_DSDM,              0,                      nullptr },
   { AV_CODEC_ID_DSD_LSBF_PLANAR, &MEDIASUBTYPE_DSD1,         0,                      nullptr },
   { AV_CODEC_ID_DSD_MSBF_PLANAR, &MEDIASUBTYPE_DSD8,         0,                      nullptr },
-};
+}};
 // clang-format on
 
 CMediaType CLAVFAudioHelper::initAudioType(AVCodecParameters *codecpar, unsigned int &codecTag, [[maybe_unused]] std::string container)

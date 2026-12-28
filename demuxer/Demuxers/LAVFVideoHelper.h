@@ -25,8 +25,10 @@
 #include <dvdmedia.h>
 #endif
 
+#include <array>
+
 // clang-format off
-const AVCodecTag mp_bmp_tags[]{ 
+const std::array<AVCodecTag, 30U> mp_bmp_tags{{ 
   { AV_CODEC_ID_AMV,               MKTAG('A', 'M', 'V', 'V')},
   { AV_CODEC_ID_BETHSOFTVID,       MKTAG('B', 'E', 'T', 'H')},
   { AV_CODEC_ID_BFI,               MKTAG('B', 'F', 'I', 'V')},
@@ -57,10 +59,10 @@ const AVCodecTag mp_bmp_tags[]{
   { AV_CODEC_ID_XAN_WC3,           MKTAG('W', 'C', '3', 'V')},
   { AV_CODEC_ID_WEBP,              MKTAG('W', 'E', 'B', 'P')},
   { AV_CODEC_ID_NONE,              0}
-};
+}};
 // clang-format on
 
-const struct AVCodecTag *const mp_bmp_taglists[]{ avformat_get_riff_video_tags(), mp_bmp_tags, nullptr};
+const std::array<const AVCodecTag *, 3U> mp_bmp_taglists{ avformat_get_riff_video_tags(), mp_bmp_tags.data(), nullptr};
 
 class CLAVFVideoHelper
 {

@@ -1,12 +1,14 @@
 ---
 description: C++ style for first-party sources
 globs: "**/*.{h,hpp,ipp,cpp}"
-alwaysApply: false
+alwaysApply: true
 ---
 
 # C++ style
 
-Apply these rules to new and edited first-party C++. Do not restyle third-party code under `ffmpeg`, `libbluray`, `thirdparty`, `common/baseclasses`, or `qsdecoder`.
+Apply these rules to the entire first-party C++ tree, not only to new or edited lines. Do not restyle third-party code under `ffmpeg`, `libbluray`, `thirdparty`, `common/baseclasses`, or `qsdecoder`.
+
+After merging or integrating upstream LAV Filters, reapply every rule in this guide to incoming first-party C++ before treating the merge as complete. Upstream style does not override this guide.
 
 - Brace-initialize objects: `Vector{ x, y }`, `std::size_t count{ 0U }`. Keep parentheses when braces change meaning, such as `std::vector<T>(count)` or a constructor that would be narrowed by braces.
 - Suffix unsigned indices, sizes, and unsigned constants by value: `U` through 4294967295, `ULL` above that. Do not suffix signed, floating, or character literals.

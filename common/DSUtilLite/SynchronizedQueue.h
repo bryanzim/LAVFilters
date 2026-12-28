@@ -29,14 +29,14 @@ template <class T> class CSynchronizedQueue : public CCritSec
 
     void Push(T item)
     {
-        CAutoLock lock(this);
+        CAutoLock lock{ this };
 
         m_queue.push_back(item);
     }
 
     T Pop(void)
     {
-        CAutoLock lock(this);
+        CAutoLock lock{ this };
 
         if (m_queue.empty())
         {
@@ -51,14 +51,14 @@ template <class T> class CSynchronizedQueue : public CCritSec
 
     bool Empty()
     {
-        CAutoLock lock(this);
+        CAutoLock lock{ this };
 
         return m_queue.empty();
     }
 
     std::size_t Size()
     {
-        CAutoLock lock(this);
+        CAutoLock lock{ this };
 
         return m_queue.size();
     }

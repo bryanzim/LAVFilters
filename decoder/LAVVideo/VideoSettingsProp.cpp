@@ -196,7 +196,7 @@ HRESULT CLAVVideoSettingsProp::OnApplyChanges()
     return hr;
 }
 
-static void AddComboBoxEntryWithData(HWND hwnd, int nIDDlgItem, WCHAR *pszText, UINT Data)
+static void AddComboBoxEntryWithData(HWND hwnd, int nIDDlgItem, const WCHAR *pszText, UINT Data)
 {
     // add the entry
     const LRESULT ret{ SendDlgItemMessage(hwnd, nIDDlgItem, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(pszText)) };
@@ -256,12 +256,12 @@ HRESULT CLAVVideoSettingsProp::OnActivate()
     addHint(IDC_STREAMAR, L"Checked - Stream AR will be used.\nUnchecked - Frame AR will not be used.\nIndeterminate "
                           L"(Auto) - Stream AR will not be used on files with a container AR (recommended).");
 
-    WCHAR hwAccelNone[]{ L"None" };
-    WCHAR hwAccelCUDA[]{ L"NVIDIA CUVID (old)" };
-    WCHAR hwAccelQuickSync[]{ L"Intel\xae QuickSync (old)" };
-    WCHAR hwAccelDXVA2CB[]{ L"DXVA2 (copy-back)" };
-    WCHAR hwAccelDXVA2N[]{ L"DXVA2 (native)" };
-    WCHAR hwAccelD3D11[]{ L"D3D11" };
+    const WCHAR *const hwAccelNone{ L"None" };
+    const WCHAR *const hwAccelCUDA{ L"NVIDIA CUVID (old)" };
+    const WCHAR *const hwAccelQuickSync{ L"Intel\xae QuickSync (old)" };
+    const WCHAR *const hwAccelDXVA2CB{ L"DXVA2 (copy-back)" };
+    const WCHAR *const hwAccelDXVA2N{ L"DXVA2 (native)" };
+    const WCHAR *const hwAccelD3D11{ L"D3D11" };
     AddComboBoxEntryWithData(m_Dlg, IDC_HWACCEL, hwAccelNone, HWAccel_None);
     AddComboBoxEntryWithData(m_Dlg, IDC_HWACCEL, hwAccelDXVA2CB, HWAccel_DXVA2CopyBack);
     AddComboBoxEntryWithData(m_Dlg, IDC_HWACCEL, hwAccelDXVA2N, HWAccel_DXVA2Native);
@@ -290,11 +290,11 @@ HRESULT CLAVVideoSettingsProp::OnActivate()
     SendDlgItemMessage(m_Dlg, IDC_DEINT_MODE, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(stringBuffer.data()));
 
     // SW Deint Mode
-    WCHAR swdeintNone[]{ L"No Software Deinterlacing" };
-    WCHAR swdeintYADIF[]{ L"YADIF" };
-    WCHAR swdeintW3FDIFS[]{ L"Weston Three Field (Simple)" };
-    WCHAR swdeintW3FDIFC[]{ L"Weston Three Field (Complex)" };
-    WCHAR swdeintBWDIF[]{ L"BobWeaver (bwdif)" };
+    const WCHAR *const swdeintNone{ L"No Software Deinterlacing" };
+    const WCHAR *const swdeintYADIF{ L"YADIF" };
+    const WCHAR *const swdeintW3FDIFS{ L"Weston Three Field (Simple)" };
+    const WCHAR *const swdeintW3FDIFC{ L"Weston Three Field (Complex)" };
+    const WCHAR *const swdeintBWDIF{ L"BobWeaver (bwdif)" };
     SendDlgItemMessage(m_Dlg, IDC_SWDEINT_MODE, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(swdeintNone));
     SendDlgItemMessage(m_Dlg, IDC_SWDEINT_MODE, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(swdeintYADIF));
     SendDlgItemMessage(m_Dlg, IDC_SWDEINT_MODE, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(swdeintW3FDIFS));
@@ -454,20 +454,20 @@ HRESULT CLAVVideoSettingsProp::UpdateHWOptions()
     EnableWindow(GetDlgItem(m_Dlg, IDC_HWDEINT_OUT_FILM), bHWDeintEnabled);
     EnableWindow(GetDlgItem(m_Dlg, IDC_HWDEINT_OUT_VIDEO), bHWDeintEnabled);
 
-    WCHAR hwAccelEmpty[]{ L"" };
-    WCHAR hwAccelUnavailable[]{ L"N/A" };
-    WCHAR hwAccelAvailable[]{ L"OK" };
+    const WCHAR *const hwAccelEmpty{ L"" };
+    const WCHAR *const hwAccelUnavailable{ L"N/A" };
+    const WCHAR *const hwAccelAvailable{ L"OK" };
 
     SendDlgItemMessage(
         m_Dlg, IDC_HWACCEL_AVAIL, WM_SETTEXT, 0,
         reinterpret_cast<LPARAM>((hwAccel == HWAccel_None ? hwAccelEmpty : dwSupport == 0 ? hwAccelUnavailable : hwAccelAvailable)));
 
-    const WCHAR hwHintNoDeviceChoice[]{ L"The selected Hardware Decoder does not support using a specific device." };
-    const WCHAR hwHintDXVA2Display[]{ L"DXVA2 requires an active display for GPUs to be available.\nNote that GPUs "
-                                       L"are listed once for each connected display." };
-    const WCHAR hwHintD3D11NotSupported[]{ L"D3D11 requires Windows 8 or newer, and is not supported on this OS." };
-    const WCHAR hwHintD3D11DeviceHint[]{ L"Selecting a specific device for D3D11 disables Native mode and forces "
-                                          L"Copy-Back, use Automatic for the best performance." };
+    const WCHAR *const hwHintNoDeviceChoice{ L"The selected Hardware Decoder does not support using a specific device." };
+    const WCHAR *const hwHintDXVA2Display{ L"DXVA2 requires an active display for GPUs to be available.\nNote that GPUs "
+                                           L"are listed once for each connected display." };
+    const WCHAR *const hwHintD3D11NotSupported{ L"D3D11 requires Windows 8 or newer, and is not supported on this OS." };
+    const WCHAR *const hwHintD3D11DeviceHint{ L"Selecting a specific device for D3D11 disables Native mode and forces "
+                                              L"Copy-Back, use Automatic for the best performance." };
 
     SendDlgItemMessage(m_Dlg, IDC_HWACCEL_DEVICE_SELECT, CB_RESETCONTENT, 0, 0);
     SendDlgItemMessage(m_Dlg, IDC_HWACCEL_DEVICE_SELECT, CB_ADDSTRING, 0,

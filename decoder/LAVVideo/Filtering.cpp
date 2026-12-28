@@ -148,8 +148,11 @@ HRESULT CLAVVideo::Filter(LAVFrame *pFrame)
             } else if (m_settings.SWDeintMode == SWDeintMode_BWDIF) {
                 _snprintf_s(args.data(), args.size(), sizeof(args), "bwdif=mode=%s:parity=auto:deint=interlaced",
                             (m_settings.SWDeintOutput == DeintOutput_FramePerField) ? "send_field" : "send_frame");
-            } else
+            }
+            else
+            {
                 ASSERT(0);
+            }
 
             if ((ret = avfilter_graph_parse_ptr(m_pFilterGraph, args.data(), &inputs, &outputs, nullptr)) < 0)
             {

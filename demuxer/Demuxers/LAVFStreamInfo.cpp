@@ -41,6 +41,7 @@ extern "C"
 #include <cstring>
 #include <sstream>
 #include <vector>
+#include <array>
 
 
 CLAVFStreamInfo::CLAVFStreamInfo(AVFormatContext *avctx, AVStream *avstream, const char *containerFormat, HRESULT &hr, bool bIsVideoELStream)
@@ -67,7 +68,7 @@ STDMETHODIMP CLAVFStreamInfo::CreateAudioMediaType(AVFormatContext *avctx, AVStr
     // if no codec tag is set, or the tag is set to PCM (which is often wrong), lookup a new tag
     if ((avstream->codecpar->codec_tag == 0) || (avstream->codecpar->codec_tag == 1))
     {
-        avstream->codecpar->codec_tag = av_codec_get_tag(mp_wav_taglists, avstream->codecpar->codec_id);
+        avstream->codecpar->codec_tag = av_codec_get_tag(mp_wav_taglists.data(), avstream->codecpar->codec_id);
     }
 
     if ((avstream->codecpar->ch_layout.nb_channels == 0) || (avstream->codecpar->sample_rate == 0))
@@ -345,7 +346,7 @@ STDMETHODIMP CLAVFStreamInfo::CreateVideoMediaType(AVFormatContext *avctx, AVStr
 {
     if ((avstream->codecpar->codec_tag == 0) && (avstream->codecpar->codec_id != AV_CODEC_ID_DVVIDEO))
     {
-        avstream->codecpar->codec_tag = av_codec_get_tag(mp_bmp_taglists, avstream->codecpar->codec_id);
+        avstream->codecpar->codec_tag = av_codec_get_tag(mp_bmp_taglists.data(), avstream->codecpar->codec_id);
     }
 
     if (avstream->codecpar->codec_id == AV_CODEC_ID_H264_MVC)
@@ -763,7 +764,7 @@ static std::string GetDefaultVOBSubHeader(int w, int h)
 
 // Map codec ids to media subtypes
 // clang-format off
-static FormatMapping subtitle_format_map[]{ 
+static std::array<FormatMapping, 10U> subtitle_format_map{{ 
     { AV_CODEC_ID_TEXT,                 &MEDIASUBTYPE_UTF8 },
     { AV_CODEC_ID_SRT,                  &MEDIASUBTYPE_UTF8 },
     { AV_CODEC_ID_SUBRIP,               &MEDIASUBTYPE_UTF8 },
@@ -774,7 +775,7 @@ static FormatMapping subtitle_format_map[]{
     { AV_CODEC_ID_DVD_SUBTITLE,         &MEDIASUBTYPE_VOBSUB },
     { AV_CODEC_ID_DVB_SUBTITLE,         &MEDIASUBTYPE_DVB_SUBTITLES },
     { AV_CODEC_ID_WEBVTT,               &MEDIASUBTYPE_WEBVTT },
-};
+}};
 // clang-format on
 
 STDMETHODIMP CLAVFStreamInfo::CreateSubtitleMediaType(AVFormatContext *avctx, AVStream *avstream)

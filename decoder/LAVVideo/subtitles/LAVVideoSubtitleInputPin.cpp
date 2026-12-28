@@ -23,6 +23,7 @@
 
 #include "LAVVideo.h"
 #include "moreuuids.h"
+#include <array>
 
 
 struct LAV_TYPE_MAP
@@ -32,11 +33,11 @@ struct LAV_TYPE_MAP
     const enum AVCodecID nFFCodec;
 };
 
-static const LAV_TYPE_MAP lav_subtitle_codecs[]{ 
+static const std::array<LAV_TYPE_MAP, 4U> lav_subtitle_codecs{{ 
     {&MEDIATYPE_DVD_ENCRYPTED_PACK, &MEDIASUBTYPE_DVD_SUBPICTURE, AV_CODEC_ID_DVD_SUBTITLE},
     {&MEDIATYPE_MPEG2_PACK, &MEDIASUBTYPE_DVD_SUBPICTURE, AV_CODEC_ID_DVD_SUBTITLE},
     {&MEDIATYPE_MPEG2_PES, &MEDIASUBTYPE_DVD_SUBPICTURE, AV_CODEC_ID_DVD_SUBTITLE},
-    {&MEDIATYPE_Video, &MEDIASUBTYPE_DVD_SUBPICTURE, AV_CODEC_ID_DVD_SUBTITLE}};
+    {&MEDIATYPE_Video, &MEDIASUBTYPE_DVD_SUBPICTURE, AV_CODEC_ID_DVD_SUBTITLE}}};
 
 CLAVVideoSubtitleInputPin::CLAVVideoSubtitleInputPin(TCHAR *pObjectName, CLAVVideo *pFilter, CCritSec *pcsFilter,
                                                      HRESULT *phr, LPWSTR pName)
@@ -75,7 +76,7 @@ HRESULT CLAVVideoSubtitleInputPin::CheckMediaType(const CMediaType *mtIn)
 
 HRESULT CLAVVideoSubtitleInputPin::SetMediaType(const CMediaType *pmt)
 {
-    const CAutoLock lock(&m_csReceive);
+    const CAutoLock lock{ &m_csReceive };
     SetCSSMediaType(pmt);
 
     ASSERT(m_pConsumer);
@@ -121,7 +122,7 @@ STDMETHODIMP CLAVVideoSubtitleInputPin::BeginFlush()
 
 STDMETHODIMP CLAVVideoSubtitleInputPin::EndFlush()
 {
-    const CAutoLock lock(&m_csReceive);
+    const CAutoLock lock{ &m_csReceive };
     DbgLog((LOG_TRACE, 10, L"CLAVVideoSubtitleInputPin::EndFlush()"));
     if (m_pProvider)
     {
@@ -149,7 +150,7 @@ HRESULT CLAVVideoSubtitleInputPin::SetSubtitleConsumer(ISubRenderConsumer *pCons
 
 STDMETHODIMP CLAVVideoSubtitleInputPin::Receive(IMediaSample *pSample)
 {
-    const CAutoLock lock(&m_csReceive);
+    const CAutoLock lock{ &m_csReceive };
     HRESULT hr{ S_OK };
     Decrypt(pSample);
 

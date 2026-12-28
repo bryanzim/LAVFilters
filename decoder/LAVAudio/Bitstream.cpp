@@ -129,16 +129,18 @@ constexpr int kBitstreamPrimePeriods{ 12 };
     return masterAudio ? LAV_BITSTREAM_DTS_HD_MA_RATE : LAV_BITSTREAM_DTS_HD_HR_RATE;
 }
 
-static struct
+struct LavfBitstreamConfigEntry
 {
     AVCodecID codec;
     LAVBitstreamCodec config;
-} lavf_bitstream_config[]{ 
+};
+
+static std::array<LavfBitstreamConfigEntry, 4U> lavf_bitstream_config{{ 
     {AV_CODEC_ID_AC3, Bitstream_AC3},
     {AV_CODEC_ID_EAC3, Bitstream_EAC3},
     {AV_CODEC_ID_TRUEHD, Bitstream_TRUEHD},
     {AV_CODEC_ID_DTS, Bitstream_DTS} // DTS-HD is still DTS, and handled special below
-};
+}};
 
 // Check whether a codec is bitstreaming eligible and enabled
 BOOL CLAVAudio::IsBitstreaming(AVCodecID codec)

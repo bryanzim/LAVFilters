@@ -87,7 +87,7 @@ CLAVSplitter::~CLAVSplitter()
 
 STDMETHODIMP CLAVSplitter::Close()
 {
-    const CAutoLock cAutoLock(this);
+    const CAutoLock cAutoLock{ this };
 
     AbortOperation();
     CAMThread::CallWorker(CMD_EXIT);
@@ -103,7 +103,7 @@ STDMETHODIMP CLAVSplitter::Close()
 
 STDMETHODIMP CLAVSplitter::CreateTrayIcon()
 {
-    const CAutoLock cObjectLock(m_pLock);
+    const CAutoLock cObjectLock{ m_pLock };
     if (m_pTrayIcon) { return E_UNEXPECTED; }
     if (CBaseTrayIcon::ProcessBlackList()) {
         return S_FALSE;
@@ -114,7 +114,7 @@ STDMETHODIMP CLAVSplitter::CreateTrayIcon()
 
 STDMETHODIMP CLAVSplitter::JoinFilterGraph(IFilterGraph *pGraph, LPCWSTR pName)
 {
-    const CAutoLock cObjectLock(m_pLock);
+    const CAutoLock cObjectLock{ m_pLock };
     const HRESULT hr{ __super::JoinFilterGraph(pGraph, pName) };
     if (pGraph && !m_pTrayIcon && m_settings.TrayIcon)
     {
@@ -438,13 +438,13 @@ STDMETHODIMP CLAVSplitter::GetSite(REFIID riid, void **ppvSite)
 // IBufferInfo
 STDMETHODIMP_(int) CLAVSplitter::GetCount()
 {
-    const CAutoLock pinLock(&m_csPins);
+    const CAutoLock pinLock{ &m_csPins };
     return static_cast<int>(m_pPins.size());
 }
 
 STDMETHODIMP CLAVSplitter::GetStatus(int i, int &samples, int &size)
 {
-    const CAutoLock pinLock(&m_csPins);
+    const CAutoLock pinLock{ &m_csPins };
     if (static_cast<std::size_t>(i) >= m_pPins.size()) {
         return E_FAIL;
     }
@@ -480,7 +480,7 @@ STDMETHODIMP CLAVSplitter::AbortOperation()
 // CBaseSplitter
 int CLAVSplitter::GetPinCount()
 {
-    const CAutoLock lock(&m_csPins);
+    const CAutoLock lock{ &m_csPins };
 
     int count{ static_cast<int>(m_pPins.size()) };
     if (m_pInput) {
@@ -492,7 +492,7 @@ int CLAVSplitter::GetPinCount()
 
 CBasePin *CLAVSplitter::GetPin(int n)
 {
-    const CAutoLock lock(&m_csPins);
+    const CAutoLock lock{ &m_csPins };
 
     if ((n < 0) || (n >= GetPinCount())) {
         return nullptr;
@@ -525,7 +525,7 @@ STDMETHODIMP CLAVSplitter::GetClassID(CLSID *pClsID)
 
 CLAVOutputPin *CLAVSplitter::GetOutputPin(DWORD streamId, BOOL bActiveOnly)
 {
-    const CAutoLock lock(&m_csPins);
+    const CAutoLock lock{ &m_csPins };
 
     const auto &vec{ bActiveOnly ? m_pActivePins : m_pPins };
     for (CLAVOutputPin *pPin : vec)
@@ -769,10 +769,10 @@ STDMETHODIMP CLAVSplitter::InitDemuxer()
 
 STDMETHODIMP CLAVSplitter::DeleteOutputs()
 {
-    const CAutoLock lock(this);
+    const CAutoLock lock{ this };
     if (m_State != State_Stopped) { return VFW_E_NOT_STOPPED; }
 
-    const CAutoLock pinLock(&m_csPins);
+    const CAutoLock pinLock{ &m_csPins };
     // Release pins
     for (CLAVOutputPin *pPin : m_pPins)
     {
@@ -1078,7 +1078,7 @@ STDMETHODIMP CLAVSplitter::Stop()
         m_ePlaybackInit.Set();
     }
 
-    const CAutoLock cAutoLock(this);
+    const CAutoLock cAutoLock{ this };
 
     DeliverBeginFlush();
     CAMThread::CallWorker(CMD_EXIT);
@@ -1103,7 +1103,7 @@ STDMETHODIMP CLAVSplitter::Stop()
 
 STDMETHODIMP CLAVSplitter::Pause()
 {
-    const CAutoLock cAutoLock(this);
+    const CAutoLock cAutoLock{ this };
     CheckPointer(m_pDemuxer, E_UNEXPECTED);
 
     const FILTER_STATE fs{ m_State };
@@ -1135,7 +1135,7 @@ STDMETHODIMP CLAVSplitter::Pause()
 
 STDMETHODIMP CLAVSplitter::Run(REFERENCE_TIME tStart)
 {
-    const CAutoLock cAutoLock(this);
+    const CAutoLock cAutoLock{ this };
 
     HRESULT hr{ S_OK };
     if (FAILED(hr = __super::Run(tStart)))
@@ -1273,7 +1273,7 @@ STDMETHODIMP CLAVSplitter::SetPositionsInternal(void *caller, LONGLONG *pCurrent
             caller, m_rtCurrent, pCurrent ? *pCurrent : -1, dwCurrentFlags, pStop ? *pStop : -1, dwStopFlags));
     bool seek{ false };
     {
-    const CAutoLock cAutoLock(this);
+    const CAutoLock cAutoLock{ this };
 
     if ((!pCurrent && !pStop) || (((dwCurrentFlags & AM_SEEKING_PositioningBitsMask) == AM_SEEKING_NoPositioning) &&
                                   ((dwStopFlags & AM_SEEKING_PositioningBitsMask) == AM_SEEKING_NoPositioning)))
@@ -1347,7 +1347,7 @@ STDMETHODIMP CLAVSplitter::SetPositionsInternal(void *caller, LONGLONG *pCurrent
     if (seek)
     {
         CallWorker(CMD_SEEK);
-        const CAutoLock seekLock(this);
+        const CAutoLock seekLock{ this };
         DeliverEndFlush();
     }
     DbgLog((LOG_TRACE, 20, " -> Seek finished", m_rtNewStart));
@@ -1606,7 +1606,7 @@ STDMETHODIMP CLAVSplitter::RenameOutputPin(DWORD TrackNumSrc, DWORD TrackNumDst,
     }
     else if (pPin)
     {
-        const CAutoLock lock(this);
+        const CAutoLock lock{ this };
         // In normal operations, this won't make much sense
         // However, in graphstudio it is now possible to change the stream before connecting
         pPin->SetStreamId(TrackNumDst);
@@ -1759,8 +1759,8 @@ STDMETHODIMP CLAVSplitter::Info(long lIndex, AM_MEDIA_TYPE **ppmt, DWORD *pdwFla
                 }
                 if (ppszName)
                 {
-                    WCHAR str[]{ L"S: " NO_SUB_STRING };
-                    const std::size_t len{ std::wcslen(str) + 1 };
+                    const WCHAR *const str{ L"S: " NO_SUB_STRING };
+                    const std::size_t len{ std::wcslen(str) + 1U };
                     *ppszName = reinterpret_cast<WCHAR *>(CoTaskMemAlloc(len * sizeof(WCHAR)));
                     if (*ppszName) {
                         ::wcsncpy_s(*ppszName, len, str, _TRUNCATE);
@@ -1775,8 +1775,8 @@ STDMETHODIMP CLAVSplitter::Info(long lIndex, AM_MEDIA_TYPE **ppmt, DWORD *pdwFla
                 }
                 if (ppszName)
                 {
-                    WCHAR str[]{ L"S: " FORCED_SUB_STRING };
-                    const std::size_t len{ std::wcslen(str) + 1 };
+                    const WCHAR *const str{ L"S: " FORCED_SUB_STRING };
+                    const std::size_t len{ std::wcslen(str) + 1U };
                     *ppszName = reinterpret_cast<WCHAR *>(CoTaskMemAlloc(len * sizeof(WCHAR)));
                     if (*ppszName) {
                         ::wcsncpy_s(*ppszName, len, str, _TRUNCATE);

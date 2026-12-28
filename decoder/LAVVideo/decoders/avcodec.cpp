@@ -81,10 +81,12 @@ static DXVA2_ExtendedFormat GetDXVA2ExtendedFlags(AVFrame *frame)
     return fmt;
 }
 
-static AVCodecID ff_interlace_capable[]{ AV_CODEC_ID_DNXHD,  AV_CODEC_ID_DVVIDEO,  AV_CODEC_ID_FRWU,
-                                           AV_CODEC_ID_MJPEG,  AV_CODEC_ID_MPEG4,    AV_CODEC_ID_MPEG2VIDEO,
-                                           AV_CODEC_ID_H264,   AV_CODEC_ID_VC1,      AV_CODEC_ID_PNG,
-                                           AV_CODEC_ID_PRORES, AV_CODEC_ID_RAWVIDEO, AV_CODEC_ID_UTVIDEO};
+static const std::array ff_interlace_capable{
+    AV_CODEC_ID_DNXHD,  AV_CODEC_ID_DVVIDEO,  AV_CODEC_ID_FRWU,
+    AV_CODEC_ID_MJPEG,  AV_CODEC_ID_MPEG4,    AV_CODEC_ID_MPEG2VIDEO,
+    AV_CODEC_ID_H264,   AV_CODEC_ID_VC1,      AV_CODEC_ID_PNG,
+    AV_CODEC_ID_PRORES, AV_CODEC_ID_RAWVIDEO, AV_CODEC_ID_UTVIDEO
+};
 
 ////////////////////////////////////////////////////////////////////////////////
 // AVCodec decoder implementation
@@ -534,7 +536,7 @@ STDMETHODIMP CDecAvcodec::InitDecoder(AVCodecID codec, const CMediaType *pmt, co
     }
 
     m_iInterlaced = 0;
-    for (int i{ 0 }; i < countof(ff_interlace_capable); ++i)
+    for (std::size_t i{ 0U }; i < ff_interlace_capable.size(); ++i)
     {
         if (codec == ff_interlace_capable[i])
         {

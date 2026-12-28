@@ -42,7 +42,7 @@
 #define PROP_WIDTH_OFFSET 400
 #define PROP_HEIGHT_OFFSET 250
 
-static const WCHAR *noTrayProcesses[]{ L"dllhost.exe", L"explorer.exe", L"ReClockHelper.dll"};
+static const std::array<const WCHAR *, 3U> noTrayProcesses{ L"dllhost.exe", L"explorer.exe", L"ReClockHelper.dll"};
 
 BOOL CBaseTrayIcon::ProcessBlackList()
 {

@@ -57,6 +57,7 @@ extern "C"
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
+#include <array>
 
 extern "C"
 {
@@ -122,7 +123,7 @@ CLAVAudio::~CLAVAudio()
 
 STDMETHODIMP CLAVAudio::CreateTrayIcon()
 {
-    const CAutoLock cObjectLock(m_pLock);
+    const CAutoLock cObjectLock{ m_pLock };
     if (m_pTrayIcon) { return E_UNEXPECTED; }
     if (CBaseTrayIcon::ProcessBlackList()) {
         return S_FALSE;
@@ -133,7 +134,7 @@ STDMETHODIMP CLAVAudio::CreateTrayIcon()
 
 STDMETHODIMP CLAVAudio::JoinFilterGraph(IFilterGraph *pGraph, LPCWSTR pName)
 {
-    const CAutoLock cObjectLock(m_pLock);
+    const CAutoLock cObjectLock{ m_pLock };
     const HRESULT hr{ __super::JoinFilterGraph(pGraph, pName) };
     if (pGraph && !m_pTrayIcon && m_settings.TrayIcon)
     {
@@ -197,9 +198,9 @@ HRESULT CLAVAudio::LoadDefaults()
     return S_OK;
 }
 
-static const WCHAR *bitstreamingCodecs[Bitstream_NB]{ L"ac3", L"eac3", L"truehd", L"dts", L"dtshd"};
+static const std::array<const WCHAR *, Bitstream_NB> bitstreamingCodecs{ L"ac3", L"eac3", L"truehd", L"dts", L"dtshd"};
 
-static const WCHAR *sampleFormats[SampleFormat_Bitstream]{ L"s16", L"s24", L"s32", L"u8", L"fp32"};
+static const std::array<const WCHAR *, SampleFormat_Bitstream> sampleFormats{ L"s16", L"s24", L"s32", L"u8", L"fp32"};
 
 HRESULT CLAVAudio::LoadSettings()
 {
@@ -951,7 +952,7 @@ HRESULT CLAVAudio::GetDecodeDetails(const char **pCodec, const char **pDecodeFor
             {
                 if ((m_nCodecId == AV_CODEC_ID_DTS) && m_pAVCtx && (m_pAVCtx->profile != AV_PROFILE_UNKNOWN))
                 {
-                    static const char *DTSProfiles[]{ nullptr,     nullptr,      "dts",       "dts-es",
+                    static const std::array<const char *, 8U> DTSProfiles{ nullptr,     nullptr,      "dts",       "dts-es",
                                                         "dts 96/24", "dts-hd hra", "dts-hd ma", "dts express"};
                     const int index{ m_pAVCtx->profile / 10 };
                     if ((index >= 0) && (index < countof(DTSProfiles)) && DTSProfiles[index]) {
@@ -1373,7 +1374,7 @@ HRESULT CLAVAudio::DecideBufferSize(IMemAllocator *pAllocator, ALLOCATOR_PROPERT
 
 HRESULT CLAVAudio::ffmpeg_init(AVCodecID codec, const void *format, const GUID format_type, DWORD formatlen)
 {
-    const CAutoLock lock(&m_csReceive);
+    const CAutoLock lock{ &m_csReceive };
     ffmpeg_shutdown();
     DbgLog((LOG_TRACE, 10, L"::ffmpeg_init(): Initializing decoder for codec %S", avcodec_get_name(codec)));
 
@@ -1793,7 +1794,7 @@ HRESULT CLAVAudio::CompleteConnect(PIN_DIRECTION dir, IPin *pReceivePin)
 HRESULT CLAVAudio::EndOfStream()
 {
     DbgLog((LOG_TRACE, 10, L"CLAVAudio::EndOfStream()"));
-    const CAutoLock cAutoLock(&m_csReceive);
+    const CAutoLock cAutoLock{ &m_csReceive };
 
     // Flush the last data out of the parser
     ProcessBuffer(nullptr);
@@ -1805,7 +1806,7 @@ HRESULT CLAVAudio::EndOfStream()
 
 HRESULT CLAVAudio::PerformFlush()
 {
-    const CAutoLock cAutoLock(&m_csReceive);
+    const CAutoLock cAutoLock{ &m_csReceive };
 
     m_buff.Clear();
     FlushOutput(FALSE);
@@ -1846,7 +1847,7 @@ HRESULT CLAVAudio::BeginFlush()
 HRESULT CLAVAudio::EndFlush()
 {
     DbgLog((LOG_TRACE, 10, L"CLAVAudio::EndFlush()"));
-    const CAutoLock cAutoLock(&m_csReceive);
+    const CAutoLock cAutoLock{ &m_csReceive };
 
     if (m_bDVDPlayback) {
         PerformFlush();
@@ -1860,7 +1861,7 @@ HRESULT CLAVAudio::EndFlush()
 HRESULT CLAVAudio::NewSegment(REFERENCE_TIME tStart, REFERENCE_TIME tStop, double dRate)
 {
     DbgLog((LOG_TRACE, 10, L"CLAVAudio::NewSegment() tStart: %I64d, tStop: %I64d, dRate: %.2f", tStart, tStop, dRate));
-    const CAutoLock cAutoLock(&m_csReceive);
+    const CAutoLock cAutoLock{ &m_csReceive };
 
     PerformFlush();
 
@@ -1895,7 +1896,7 @@ HRESULT CLAVAudio::FlushDecoder()
 
 HRESULT CLAVAudio::Receive(IMediaSample *pIn)
 {
-    const CAutoLock cAutoLock(&m_csReceive);
+    const CAutoLock cAutoLock{ &m_csReceive };
 
     HRESULT hr{ S_OK };
 
@@ -2813,7 +2814,7 @@ HRESULT CLAVAudio::QueueOutput(BufferDetails &buffer)
 
 HRESULT CLAVAudio::FlushOutput(BOOL bDeliver)
 {
-    const CAutoLock cAutoLock(&m_csReceive);
+    const CAutoLock cAutoLock{ &m_csReceive };
 
     HRESULT hr{ S_OK };
     if (bDeliver && (m_OutputQueue.nSamples > 0)) {

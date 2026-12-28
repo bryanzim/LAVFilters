@@ -19,6 +19,8 @@
 
 #pragma once
 
+#include <array>
+
 /* Align dimensions for hardware and codec requirements */
 DWORD dxva_align_dimensions(AVCodecID codec, DWORD dim);
 
@@ -36,7 +38,7 @@ struct dxva_mode_t
     const int level{ 0 };
 };
 
-extern const dxva_mode_t dxva_modes[];
+extern const std::array<dxva_mode_t, 63U> dxva_modes;
 
 const dxva_mode_t *get_dxva_mode_from_guid(const GUID *guid);
 int check_dxva_mode_compatibility(const dxva_mode_t *mode, int codec, int profile, int level, bool b8Bit);

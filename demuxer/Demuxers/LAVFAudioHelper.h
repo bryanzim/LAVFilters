@@ -27,9 +27,11 @@
 #include <dvdmedia.h>
 #endif
 
+#include <array>
+
 
 // clang-format off
-const AVCodecTag mp_wav_tags[]{ 
+const std::array<AVCodecTag, 34U> mp_wav_tags{{ 
   { AV_CODEC_ID_WAVPACK,           0x5756 },
   { AV_CODEC_ID_TTA,               0x77A1 },
   { AV_CODEC_ID_ADPCM_4XM,         MKTAG('4', 'X', 'M', 'A')},
@@ -64,10 +66,10 @@ const AVCodecTag mp_wav_tags[]{
   { AV_CODEC_ID_XAN_DPCM,          MKTAG('A', 'x', 'a', 'n')},
   { AV_CODEC_ID_MP4ALS,            MKTAG('A', 'L', 'S', ' ')},
   { AV_CODEC_ID_NONE,              0}
-};
+}};
 // clang-format on
 
-const struct AVCodecTag *const mp_wav_taglists[]{ avformat_get_riff_audio_tags(), mp_wav_tags, nullptr};
+const std::array<const AVCodecTag *, 3U> mp_wav_taglists{ avformat_get_riff_audio_tags(), mp_wav_tags.data(), nullptr};
 
 class CLAVFAudioHelper
 {

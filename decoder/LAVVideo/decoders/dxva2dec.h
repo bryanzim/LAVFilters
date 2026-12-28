@@ -23,6 +23,7 @@
 
 #include <libavcodec/dxva2.h>
 
+#include <array>
 
 #define DXVA2_MAX_SURFACES 64
 #define DXVA2_QUEUE_SURFACES 4
@@ -46,7 +47,7 @@ class CDXVA2SurfaceAllocator;
 class CDecDXVA2 : public CDecAvcodec
 {
   public:
-    CDecDXVA2(void);
+    explicit CDecDXVA2(void);
     virtual ~CDecDXVA2(void);
 
     // ILAVDecoder
@@ -154,17 +155,17 @@ class CDecDXVA2 : public CDecAvcodec
     DXVA2_ConfigPictureDecode m_DXVAVideoDecoderConfig;
 
     int m_NumSurfaces{ 0 };
-    d3d_surface_t m_pSurfaces[DXVA2_MAX_SURFACES];
+    std::array<d3d_surface_t, DXVA2_MAX_SURFACES> m_pSurfaces{};
     std::uint64_t m_CurrentSurfaceAge{ 1U };
 
-    LPDIRECT3DSURFACE9 m_pRawSurface[DXVA2_MAX_SURFACES];
+    std::array<LPDIRECT3DSURFACE9, DXVA2_MAX_SURFACES> m_pRawSurface{};
 
     BOOL m_bFailHWDecode{ FALSE };
     // AMD H.264 copy-back: recreate after seek on the next Decode, not inside
     // Flush under the receive lock (CreateDXVA2Decoder + LockDevice can hang madVR seeks).
     BOOL m_bPendingCopyBackDecoderRecreate{ FALSE };
 
-    LAVFrame *m_FrameQueue[DXVA2_QUEUE_SURFACES];
+    std::array<LAVFrame *, DXVA2_QUEUE_SURFACES> m_FrameQueue{};
     int m_FrameQueuePosition{ 0 };
 
     AVPixelFormat m_DecoderPixelFormat{ AV_PIX_FMT_NONE };
@@ -173,7 +174,7 @@ class CDecDXVA2 : public CDecAvcodec
     D3DFORMAT m_eSurfaceFormat{ D3DFMT_UNKNOWN };
     DWORD m_dwVendorId{ 0U };
     DWORD m_dwDeviceId{ 0U };
-    char m_cDeviceName[512U]{0};
+    std::array<char, 512U> m_cDeviceName{};
     GUID m_guidDecoderDevice{ GUID_NULL };
     int m_DisplayDelay{ DXVA2_QUEUE_SURFACES };
 

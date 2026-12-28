@@ -45,14 +45,14 @@ CDSMResourceBag::~CDSMResourceBag()
 
 STDMETHODIMP_(DWORD) CDSMResourceBag::ResGetCount()
 {
-    const CAutoLock lock(&m_csResources);
+    const CAutoLock lock{ &m_csResources };
     return static_cast<DWORD>(m_resources.size());
 }
 
 STDMETHODIMP CDSMResourceBag::ResGet(DWORD iIndex, BSTR *ppName, BSTR *ppDesc, BSTR *ppMime, BYTE **ppData,
                                      DWORD *pDataLen, DWORD_PTR *pTag)
 {
-    const CAutoLock lock(&m_csResources);
+    const CAutoLock lock{ &m_csResources };
 
     if (ppData && !pDataLen) { return E_INVALIDARG; }
 
@@ -93,7 +93,7 @@ STDMETHODIMP CDSMResourceBag::ResGet(DWORD iIndex, BSTR *ppName, BSTR *ppDesc, B
 STDMETHODIMP CDSMResourceBag::ResSet(DWORD iIndex, LPCWSTR pName, LPCWSTR pDesc, LPCWSTR pMime, const BYTE *pData,
                                      DWORD len, DWORD_PTR tag)
 {
-    const CAutoLock lock(&m_csResources);
+    const CAutoLock lock{ &m_csResources };
 
     if (iIndex >= m_resources.size()) {
         return E_INVALIDARG;
@@ -130,14 +130,14 @@ STDMETHODIMP CDSMResourceBag::ResSet(DWORD iIndex, LPCWSTR pName, LPCWSTR pDesc,
 STDMETHODIMP CDSMResourceBag::ResAppend(LPCWSTR pName, LPCWSTR pDesc, LPCWSTR pMime, BYTE *pData, DWORD len,
                                         DWORD_PTR tag)
 {
-    const CAutoLock lock(&m_csResources);
+    const CAutoLock lock{ &m_csResources };
     m_resources.push_back(CDSMResource());
     return ResSet(static_cast<DWORD>(m_resources.size()) - 1, pName, pDesc, pMime, pData, len, tag);
 }
 
 STDMETHODIMP CDSMResourceBag::ResRemoveAt(DWORD iIndex)
 {
-    const CAutoLock lock(&m_csResources);
+    const CAutoLock lock{ &m_csResources };
 
     if (iIndex >= m_resources.size()) {
         return E_INVALIDARG;
@@ -150,7 +150,7 @@ STDMETHODIMP CDSMResourceBag::ResRemoveAt(DWORD iIndex)
 
 STDMETHODIMP CDSMResourceBag::ResRemoveAll(DWORD_PTR tag)
 {
-    const CAutoLock lock(&m_csResources);
+    const CAutoLock lock{ &m_csResources };
 
     if (tag)
     {

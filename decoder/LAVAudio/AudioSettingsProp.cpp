@@ -487,16 +487,18 @@ HRESULT CLAVAudioMixingProp::OnDisconnect()
     return S_OK;
 }
 
-static DWORD dwSpkLayouts[]{ 
+static const std::array<DWORD, 6U> dwSpkLayouts{
     AV_CH_LAYOUT_MONO,    AV_CH_LAYOUT_STEREO,  AV_CH_LAYOUT_2_2,
     AV_CH_LAYOUT_5POINT1, AV_CH_LAYOUT_6POINT1, AV_CH_LAYOUT_7POINT1,
 };
 static DWORD get_speaker_index(DWORD dwLayout)
 {
-    int i{ 0 };
-    for (i = 0; i < countof(dwSpkLayouts); ++i)
+    for (std::size_t i{ 0U }; i < dwSpkLayouts.size(); ++i)
     {
-        if (dwSpkLayouts[i] == dwLayout) { return i; }
+        if (dwSpkLayouts[i] == dwLayout)
+        {
+            return static_cast<DWORD>(i);
+        }
     }
     return static_cast<DWORD>(-1);
 }
@@ -561,12 +563,12 @@ HRESULT CLAVAudioMixingProp::OnActivate()
     }
     ASSERT(m_pAudioSettings != nullptr);
 
-    WCHAR spkMono[]{ L"Mono" };
-    WCHAR spkStereo[]{ L"Stereo" };
-    WCHAR spkQuadro[]{ L"4.0" };
-    WCHAR spk51Surround[]{ L"5.1" };
-    WCHAR spk61Surround[]{ L"6.1" };
-    WCHAR spk71Surround[]{ L"7.1" };
+    const WCHAR *const spkMono{ L"Mono" };
+    const WCHAR *const spkStereo{ L"Stereo" };
+    const WCHAR *const spkQuadro{ L"4.0" };
+    const WCHAR *const spk51Surround{ L"5.1" };
+    const WCHAR *const spk61Surround{ L"6.1" };
+    const WCHAR *const spk71Surround{ L"7.1" };
 
     SendDlgItemMessage(m_Dlg, IDC_OUTPUT_SPEAKERS, CB_RESETCONTENT, 0, 0);
     SendDlgItemMessage(m_Dlg, IDC_OUTPUT_SPEAKERS, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(spkMono));

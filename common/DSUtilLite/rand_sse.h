@@ -21,10 +21,10 @@ inline void rand_sse(int *result)
     __declspec(align(16)) __m128i mod_mask;
     __declspec(align(16)) __m128i sra_mask;
     __declspec(align(16)) __m128i sseresult;
-    alignas(16) static std::array<const unsigned int, 4U> mult{214013, 17405, 214013, 69069};
-    alignas(16) static std::array<const unsigned int, 4U> gadd{2531011, 10395331, 13737667, 1};
-    alignas(16) static std::array<const unsigned int, 4U> mask{0xFFFFFFFF, 0, 0xFFFFFFFF, 0};
-    alignas(16) static std::array<const unsigned int, 4U> masklo{0x00007FFF, 0x00007FFF, 0x00007FFF, 0x00007FFF};
+    alignas(16) static std::array<const unsigned int, 4U> mult{ 214013U, 17405U, 214013U, 69069U };
+    alignas(16) static std::array<const unsigned int, 4U> gadd{ 2531011U, 10395331U, 13737667U, 1U };
+    alignas(16) static std::array<const unsigned int, 4U> mask{ 0xFFFFFFFFU, 0U, 0xFFFFFFFFU, 0U };
+    alignas(16) static std::array<const unsigned int, 4U> masklo{ 0x00007FFFU, 0x00007FFFU, 0x00007FFFU, 0x00007FFFU };
 
     adder = _mm_load_si128(reinterpret_cast<const __m128i *>(gadd.data()));
     multiplier = _mm_load_si128(reinterpret_cast<const __m128i *>(mult.data()));

@@ -19,6 +19,7 @@
 
 #include "stdafx.h"
 
+#include <array>
 #include <cstring>
 
 
@@ -33,7 +34,9 @@ struct lavf_iformat_map
     const char *orig_format{ nullptr };
     const char *new_format{ nullptr };
     const char *new_description{ nullptr };
-} lavf_input_formats[]{ 
+};
+
+std::array<lavf_iformat_map, 44U> lavf_input_formats{{ 
     // Shorten these formats
     {"matroska,webm", "matroska", nullptr},
     {"mov,mp4,m4a,3gp,3g2,mj2", "mp4", "MPEG-4/QuickTime format"},
@@ -85,7 +88,7 @@ struct lavf_iformat_map
     {"spdif", nullptr, nullptr},
     {"tty", nullptr, nullptr},
     {"vc1test", nullptr, nullptr},
-};
+}};
 
 void lavf_get_iformat_infos(const AVInputFormat *pFormat, const char **pszName, const char **pszDescription)
 {

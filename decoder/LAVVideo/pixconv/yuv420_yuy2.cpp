@@ -283,10 +283,14 @@ static int __stdcall yuv420yuy2_dispatch(LAVPixelFormat inputFormat, int bpp, co
         } else if (bpp == 14) {
             return yuv420yuy2_process_lines<LAVPixFmt_YUV420, 6, uyvy, dithertype>(
                 srcY, srcU, srcV, dst, width, height, srcStrideY, srcStrideUV, dstStride, dithers);
-        } else
+        }
+        else
+        {
             ASSERT(0);
+        }
         break;
-    default: ASSERT(0);
+    default:
+        ASSERT(0);
     }
     return 0;
 }

@@ -44,10 +44,10 @@
 CDeCSSPinHelper::CDeCSSPinHelper()
 {
     m_varient = -1;
-    std::memset(m_Challenge, 0, sizeof(m_Challenge));
-    std::memset(m_KeyCheck, 0, sizeof(m_KeyCheck));
-    std::memset(m_DiscKey, 0, sizeof(m_DiscKey));
-    std::memset(m_TitleKey, 0, sizeof(m_TitleKey));
+    m_Challenge.fill(0);
+    m_KeyCheck.fill(0);
+    m_DiscKey.fill(0);
+    m_TitleKey.fill(0);
 }
 
 void CDeCSSPinHelper::Decrypt(IMediaSample *pSample)
@@ -59,7 +59,7 @@ void CDeCSSPinHelper::Decrypt(IMediaSample *pSample)
     {
         if ((m_mt.majortype == MEDIATYPE_DVD_ENCRYPTED_PACK) && (len == 2048) && (p[0x14] & 0x30))
         {
-            CSSdescramble(p, m_TitleKey);
+            CSSdescramble(p, m_TitleKey.data());
             p[0x14] &= ~0x30;
 
             IMediaSample2 *pMS2{ nullptr };
@@ -303,9 +303,9 @@ STDMETHODIMP CDeCSSPinHelper::Set(REFGUID PropSet, ULONG Id, [[maybe_unused]] LP
             m_Challenge[i] = pChlgKey->ChlgKey[9 - i];
         }
 
-        CSSkey2(m_varient, m_Challenge, &m_Key[5U]);
+        CSSkey2(m_varient, m_Challenge.data(), &m_Key[5U]);
 
-        CSSbuskey(m_varient, m_Key, m_KeyCheck);
+        CSSbuskey(m_varient, m_Key.data(), m_KeyCheck.data());
     }
     break;
     case AM_PROPERTY_DVDCOPY_DISC_KEY: { // 5. receive the disckey
@@ -326,7 +326,7 @@ STDMETHODIMP CDeCSSPinHelper::Set(REFGUID PropSet, ULONG Id, [[maybe_unused]] LP
                 }
                 DiscKey[5U] = 0;
 
-                CSSdisckey(DiscKey.data(), g_PlayerKeys[j]);
+                CSSdisckey(DiscKey.data(), g_PlayerKeys[j].data());
 
                 std::array<BYTE, 6U> Hash{};
                 for (int i{ 0 }; i < 5; ++i)
@@ -339,7 +339,7 @@ STDMETHODIMP CDeCSSPinHelper::Set(REFGUID PropSet, ULONG Id, [[maybe_unused]] LP
 
                 if (!std::memcmp(Hash.data(), DiscKey.data(), 6))
                 {
-                    std::memcpy(m_DiscKey, DiscKey.data(), 6);
+                    std::memcpy(m_DiscKey.data(), DiscKey.data(), 6);
                     j = g_nPlayerKeys;
                     fSuccess = true;
                     break;
@@ -365,9 +365,9 @@ STDMETHODIMP CDeCSSPinHelper::Set(REFGUID PropSet, ULONG Id, [[maybe_unused]] LP
 
         for (int i{ 31 }; i >= 0; --i)
         {
-            CSSkey1(i, m_Challenge, m_KeyCheck);
+            CSSkey1(i, m_Challenge.data(), m_KeyCheck.data());
 
-            if (std::memcmp(m_KeyCheck, &m_Key[0U], 5) == 0)
+            if (std::memcmp(m_KeyCheck.data(), m_Key.data(), 5) == 0)
             {
                 m_varient = i;
             }
@@ -383,7 +383,7 @@ STDMETHODIMP CDeCSSPinHelper::Set(REFGUID PropSet, ULONG Id, [[maybe_unused]] LP
             m_TitleKey[i] = pTitleKey->TitleKey[i] ^ m_KeyCheck[4 - i];
         }
         m_TitleKey[5U] = 0;
-        CSStitlekey(m_TitleKey, m_DiscKey);
+        CSStitlekey(m_TitleKey.data(), m_DiscKey.data());
     }
     break;
     default: return E_PROP_ID_UNSUPPORTED;

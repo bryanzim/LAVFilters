@@ -33,18 +33,18 @@
 
 #define OFFSET(x) offsetof(LAVSubtitleConsumerContext, x)
 // clang-format off
-static const SubRenderOption options[]{ 
+static const std::array<SubRenderOption, 4U> options{{ 
   { "name",              OFFSET(name),              SROPT_TYPE_STRING, SROPT_FLAG_READONLY },
   { "version",           OFFSET(version),           SROPT_TYPE_STRING, SROPT_FLAG_READONLY },
   { "originalVideoSize", OFFSET(originalVideoSize), SROPT_TYPE_SIZE,   SROPT_FLAG_READONLY },
   { nullptr }
-};
+}};
 // clang-format on
 
 #define FAST_DIV255(x) ((((x) + 128) * 257) >> 16)
 
 CLAVSubtitleConsumer::CLAVSubtitleConsumer(CLAVVideo *pLAVVideo)
-    : CSubRenderOptionsImpl(::options, &context)
+    : CSubRenderOptionsImpl(::options.data(), &context)
     , CUnknown(L"CLAVSubtitleConsumer", nullptr)
     , m_pLAVVideo{pLAVVideo}
 {
@@ -137,7 +137,7 @@ STDMETHODIMP CLAVSubtitleConsumer::ProcessFrame(LAVFrame *pFrame)
             return S_FALSE;
         }
 
-        BYTE *data[4U]{ nullptr};
+        std::array<BYTE *, 4U> data{ nullptr};
         std::array<std::ptrdiff_t, 4U> stride{0};
         const LAVPixelFormat format{ pFrame->format };
         const int bpp{ pFrame->bpp };
@@ -180,7 +180,7 @@ STDMETHODIMP CLAVSubtitleConsumer::ProcessFrame(LAVFrame *pFrame)
                 DbgLog((LOG_TRACE, 10, L"GetBitmap() failed on index %d", i));
                 break;
             }
-            ProcessSubtitleBitmap(format, bpp, videoRect, data, stride.data(), subRect, position, size, rgbData, pitch);
+            ProcessSubtitleBitmap(format, bpp, videoRect, data.data(), stride.data(), subRect, position, size, rgbData, pitch);
         }
 
         if (pSurface) {
@@ -194,25 +194,27 @@ STDMETHODIMP CLAVSubtitleConsumer::ProcessFrame(LAVFrame *pFrame)
     return S_FALSE;
 }
 
-static struct
+struct LavFfSubtitlePixfmtMapEntry
 {
     LAVPixelFormat pixfmt;
     AVPixelFormat ffpixfmt;
-} lav_ff_subtitle_pixfmt_map[]{ 
+};
+
+static std::array<LavFfSubtitlePixfmtMapEntry, 12U> lav_ff_subtitle_pixfmt_map{{ 
     {LAVPixFmt_YUV420, AV_PIX_FMT_YUVA420P}, {LAVPixFmt_YUV420bX, AV_PIX_FMT_YUVA420P},
     {LAVPixFmt_YUV422, AV_PIX_FMT_YUVA422P}, {LAVPixFmt_YUV422bX, AV_PIX_FMT_YUVA422P},
     {LAVPixFmt_YUV444, AV_PIX_FMT_YUVA444P}, {LAVPixFmt_YUV444bX, AV_PIX_FMT_YUVA444P},
     {LAVPixFmt_NV12, AV_PIX_FMT_YUVA420P},   {LAVPixFmt_P016, AV_PIX_FMT_YUVA420P},
     {LAVPixFmt_YUY2, AV_PIX_FMT_YUVA422P},   {LAVPixFmt_RGB24, AV_PIX_FMT_BGRA},
     {LAVPixFmt_RGB32, AV_PIX_FMT_BGRA},      {LAVPixFmt_ARGB32, AV_PIX_FMT_BGRA},
-};
+}};
 
-static LAVPixFmtDesc ff_sub_pixfmt_desc[]{ 
+static std::array<LAVPixFmtDesc, 4U> ff_sub_pixfmt_desc{{ 
     {1, 4, {1, 2, 2, 1}, {1, 2, 2, 1}}, ///< PIX_FMT_YUVA420P
     {1, 4, {1, 2, 2, 1}, {1, 1, 1, 1}}, ///< PIX_FMT_YUVA422P
     {1, 4, {1, 1, 1, 1}, {1, 1, 1, 1}}, ///< PIX_FMT_YUVA444P
     {4, 1, {1}, {1}},                   ///< PIX_FMT_BGRA
-};
+}};
 
 static LAVPixFmtDesc getFFSubPixelFormatDesc(AVPixelFormat pixFmt)
 {
@@ -295,7 +297,7 @@ STDMETHODIMP CLAVSubtitleConsumer::ProcessSubtitleBitmap(LAVPixelFormat pixFmt, 
         bpp = 16;
     }
 
-    BYTE *subData[4U]{ nullptr, nullptr, nullptr, nullptr};
+    std::array<BYTE *, 4U> subData{ nullptr, nullptr, nullptr, nullptr};
     std::array<std::ptrdiff_t, 4U> subStride{0, 0, 0, 0};
 
     // If we need scaling (either scaling or pixel conversion), do it here before starting the blend process
@@ -332,7 +334,7 @@ STDMETHODIMP CLAVSubtitleConsumer::ProcessSubtitleBitmap(LAVPixelFormat pixFmt, 
             sws_getCachedContext(m_pSwsContext, subSize.cx, subSize.cy, AV_PIX_FMT_BGRA, newSize.cx, newSize.cy,
                                  avPixFmt, SWS_BILINEAR | SWS_FULL_CHR_H_INP, nullptr, nullptr, nullptr);
 
-        const std::uint8_t *src[4U]{ reinterpret_cast<const std::uint8_t *>(rgbData), nullptr, nullptr, nullptr};
+        std::array<const std::uint8_t *, 4U> src{ reinterpret_cast<const std::uint8_t *>(rgbData), nullptr, nullptr, nullptr};
         std::array<const std::ptrdiff_t, 4U> srcStride{pitch, 0, 0, 0};
 
         const LAVPixFmtDesc desc{ getFFSubPixelFormatDesc(avPixFmt) };
@@ -375,7 +377,8 @@ STDMETHODIMP CLAVSubtitleConsumer::ProcessSubtitleBitmap(LAVPixelFormat pixFmt, 
             src[0U] = tmpBuf;
         }
 
-        (void)sws_scale2(m_pSwsContext, src, srcStride.data(), 0, subSize.cy, subData, subStride.data());
+        [[maybe_unused]] const int scaleResult{
+            sws_scale2(m_pSwsContext, src.data(), srcStride.data(), 0, subSize.cy, subData.data(), subStride.data()) };
         subSize = newSize;
 
         if (tmpBuf) {
@@ -392,7 +395,7 @@ STDMETHODIMP CLAVSubtitleConsumer::ProcessSubtitleBitmap(LAVPixelFormat pixFmt, 
     ASSERT((subPosition.y + subSize.cy) <= videoRect.bottom);
 
     if (blend) {
-        (this->*blend)(videoData, videoStride, videoRect, subData, subStride.data(), subPosition, subSize, pixFmt, bpp);
+        (this->*blend)(videoData, videoStride, videoRect, subData.data(), subStride.data(), subPosition, subSize, pixFmt, bpp);
     }
 
     if (bNeedScaling)

@@ -35,6 +35,8 @@ extern "C"
 #include <dxgi.h>
 #endif
 
+#include <array>
+
 #define D3D11_QUEUE_SURFACES 4
 
 using PFN_CREATE_DXGI_FACTORY1 = HRESULT (WINAPI *)(REFIID riid, void **ppFactory);
@@ -136,7 +138,7 @@ class CDecD3D11 : public CDecAvcodec
 
     ID3D11Texture2D *m_pD3D11StagingTexture{ nullptr };
 
-    LAVFrame *m_FrameQueue[D3D11_QUEUE_SURFACES];
+    std::array<LAVFrame *, D3D11_QUEUE_SURFACES> m_FrameQueue{};
     int m_FrameQueuePosition{ 0 };
     int m_DisplayDelay{ D3D11_QUEUE_SURFACES };
 

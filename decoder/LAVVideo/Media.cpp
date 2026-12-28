@@ -43,7 +43,7 @@ struct FFMPEG_SUBTYPE_MAP
 
 // clang-format off
 // Map Media Subtype <> FFMPEG Codec Id
-static const FFMPEG_SUBTYPE_MAP lavc_video_codecs[]{ 
+static const std::array<FFMPEG_SUBTYPE_MAP, 273U> lavc_video_codecs{{ 
   // H264
   { &MEDIASUBTYPE_H264, AV_CODEC_ID_H264 },
   { &MEDIASUBTYPE_h264, AV_CODEC_ID_H264 },
@@ -359,7 +359,7 @@ static const FFMPEG_SUBTYPE_MAP lavc_video_codecs[]{
   // Special raw formats
   { &MEDIASUBTYPE_v210, AV_CODEC_ID_V210 },
   { &MEDIASUBTYPE_LAV_RAWVIDEO, AV_CODEC_ID_RAWVIDEO },
-};
+}};
 
 // Define Input Media Types
 const AMOVIESETUP_MEDIATYPE CLAVVideo::sudPinTypesIn[]{ 
@@ -713,7 +713,7 @@ AVCodecID FindCodecId(const CMediaType *mt)
 // AV_CODEC_ID_NONE means there is some special handling going on.
 // Order is Important, has to be the same as the CC Enum
 // Also, the order is used for storage in the Registry
-static codec_config_t m_codec_config[]{ 
+static std::array<codec_config_t, 67U> m_codec_config{{ 
   { 1, { AV_CODEC_ID_H264 }},                                                // Codec_H264
   { 2, { AV_CODEC_ID_VC1, AV_CODEC_ID_VC1IMAGE }},                           // Codec_VC1
   { 1, { AV_CODEC_ID_MPEG1VIDEO }, "mpeg1"},                                 // Codec_MPEG1
@@ -781,7 +781,7 @@ static codec_config_t m_codec_config[]{
   { 2, { AV_CODEC_ID_WEBP, AV_CODEC_ID_WEBP_ANIM }},                          // Codec_WEBP
   { 1, { AV_CODEC_ID_RV60 }},                                                // Codec_RV60
   { 1, { AV_CODEC_ID_PRORES_RAW }},                                          // Codec_ProResRAW
-};
+}};
 // clang-format off
 
 const codec_config_t *get_codec_config(LAVVideoCodec codec)

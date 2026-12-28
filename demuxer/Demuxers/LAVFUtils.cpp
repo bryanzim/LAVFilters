@@ -67,7 +67,7 @@ struct s_id_map
     const char *name{ nullptr };
 };
 
-struct s_id_map nice_codec_names[]{ 
+std::array<struct s_id_map, 14U> nice_codec_names{{ 
     // Video
     {AV_CODEC_ID_H264, "h264"}, // XXX: Do not remove, required for custom profile/level formatting
     {AV_CODEC_ID_HEVC, "hevc"}, // XXX: Do not remove, required for custom profile/level formatting
@@ -85,7 +85,7 @@ struct s_id_map nice_codec_names[]{
     {AV_CODEC_ID_DVB_SUBTITLE, "dvbsub"},
     {AV_CODEC_ID_SSA, "ssa/ass"},
     {AV_CODEC_ID_XSUB, "xsub"},
-};
+}};
 
 // Uppercase the given string
 static std::string tolower(const char *str)

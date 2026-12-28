@@ -155,7 +155,7 @@ STDMETHODIMP CPacketAllocator::SetProperties(ALLOCATOR_PROPERTIES *pRequest, ALL
 {
     CheckPointer(pActual, E_POINTER);
     ValidateReadWritePtr(pActual, sizeof(ALLOCATOR_PROPERTIES));
-    const CAutoLock cObjectLock(this);
+    const CAutoLock cObjectLock{ this };
 
     std::memset(pActual, 0, sizeof(ALLOCATOR_PROPERTIES));
 
@@ -218,7 +218,7 @@ STDMETHODIMP CPacketAllocator::SetProperties(ALLOCATOR_PROPERTIES *pRequest, ALL
 
 HRESULT CPacketAllocator::Alloc(void)
 {
-    const CAutoLock lck(this);
+    const CAutoLock lck{ this };
 
     /* Check he has called SetProperties */
     HRESULT hr{ CBaseAllocator::Alloc() };
@@ -287,7 +287,7 @@ HRESULT CPacketAllocator::GetBuffer(__deref_out IMediaSample **ppBuffer,
     for (;;)
     {
         { // scope for lock
-            const CAutoLock cObjectLock(this);
+            const CAutoLock cObjectLock{ this };
 
             /* Check we are committed */
             if (!m_bCommitted)

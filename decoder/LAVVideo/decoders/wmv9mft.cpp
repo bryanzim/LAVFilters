@@ -65,7 +65,7 @@ STDMETHODIMP CDecWMV9MFT::DestroyDecoder(bool bFull)
 {
     SAFE_DELETE(m_vc1Header);
     {
-        const CAutoLock lock(&m_BufferCritSec);
+        const CAutoLock lock{ &m_BufferCritSec };
         for (auto it{ m_BufferQueue.begin() }; it != m_BufferQueue.end(); ++it)
         {
             SafeRelease(&(*it)->pBuffer);
@@ -433,7 +433,7 @@ static inline void memcpy_plane(BYTE *dst, const BYTE *src, std::ptrdiff_t width
 
 IMFMediaBuffer *CDecWMV9MFT::GetBuffer(DWORD dwRequiredSize)
 {
-    const CAutoLock lock(&m_BufferCritSec);
+    const CAutoLock lock{ &m_BufferCritSec };
     HRESULT hr{ S_OK };
 
     Buffer *buffer{ nullptr };
@@ -480,7 +480,7 @@ IMFMediaBuffer *CDecWMV9MFT::GetBuffer(DWORD dwRequiredSize)
 
 void CDecWMV9MFT::ReleaseBuffer(IMFMediaBuffer *pBuffer)
 {
-    const CAutoLock lock(&m_BufferCritSec);
+    const CAutoLock lock{ &m_BufferCritSec };
     for (auto it{ m_BufferQueue.begin() }; it != m_BufferQueue.end(); ++it)
     {
         if ((*it)->pBuffer == pBuffer)

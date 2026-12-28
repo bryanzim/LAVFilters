@@ -67,7 +67,7 @@ struct LAV_INOUT_PIXFMT_MAP
 {
     LAVPixelFormat in_pix_fmt;
     int maxbpp{ 0 };
-    LAVOutPixFmts lav_pix_fmts[LAVOutPixFmt_NB + 1];
+    std::array<LAVOutPixFmts, LAVOutPixFmt_NB + 1> lav_pix_fmts{};
 };
 
 #define PIXOUT_420_8 LAVOutPixFmt_NV12, LAVOutPixFmt_YV12
@@ -85,7 +85,7 @@ struct LAV_INOUT_PIXFMT_MAP
 #define PIXOUT_RGB_16 LAVOutPixFmt_RGB48
 
 // clang-format off
-static LAV_INOUT_PIXFMT_MAP lav_pixfmt_map[]{ 
+static std::array<LAV_INOUT_PIXFMT_MAP, 29U> lav_pixfmt_map{{ 
   // Default
   { LAVPixFmt_None, 8,      { PIXOUT_420_8, PIXOUT_420_10, PIXOUT_420_16, PIXOUT_422_16, PIXOUT_422_10, PIXOUT_422_8, PIXOUT_RGB_8, PIXOUT_RGB_16, PIXOUT_444_16, PIXOUT_444_10, PIXOUT_444_8 } },
 
@@ -130,9 +130,9 @@ static LAV_INOUT_PIXFMT_MAP lav_pixfmt_map[]{
   { LAVPixFmt_D3D11,  8,    { PIXOUT_420_8, PIXOUT_420_10, PIXOUT_420_16, PIXOUT_422_16, PIXOUT_422_10, PIXOUT_422_8, PIXOUT_RGB_8, PIXOUT_444_16, PIXOUT_444_10, PIXOUT_444_8, PIXOUT_RGB_16 } },
   { LAVPixFmt_D3D11, 10,    { PIXOUT_420_10, PIXOUT_420_16, PIXOUT_420_8, PIXOUT_422_16, PIXOUT_422_10, PIXOUT_422_8, PIXOUT_RGB_8, PIXOUT_RGB_16, PIXOUT_444_16, PIXOUT_444_10, PIXOUT_444_8 } },
   { LAVPixFmt_D3D11, 16,    { PIXOUT_420_16, PIXOUT_420_10, PIXOUT_420_8, PIXOUT_422_16, PIXOUT_422_10, PIXOUT_422_8, PIXOUT_RGB_8, PIXOUT_RGB_16, PIXOUT_444_16, PIXOUT_444_10, PIXOUT_444_8 } },
-};
+}};
 
-LAVOutPixFmtDesc lav_pixfmt_desc[]{ 
+std::array<LAVOutPixFmtDesc, 18U> lav_pixfmt_desc{{ 
   { MEDIASUBTYPE_YV12,  12, 1, 3, { 1, 2, 2 }, { 1, 2, 2 } },        // YV12
   { MEDIASUBTYPE_NV12,  12, 1, 2, { 1, 2 }, { 1, 1 } },              // NV12
   { MEDIASUBTYPE_YUY2,  16, 2, 0, { 1 }, { 1 } },                    // YUY2 (packed)
@@ -151,7 +151,7 @@ LAVOutPixFmtDesc lav_pixfmt_desc[]{
   { MEDIASUBTYPE_YV16,  16, 1, 3, { 1, 1, 1 }, { 1, 2, 2 } },        // YV16
   { MEDIASUBTYPE_YV24,  24, 1, 3, { 1, 1, 1 }, { 1, 1, 1 } },        // YV24
   { FOURCCMap('0BGR'),  48, 6, 0, { 1 }, { 1 } },                    // RGB48
-};
+}};
 // clang-format on
 
 static LAV_INOUT_PIXFMT_MAP *lookupFormatMap(LAVPixelFormat informat, int bpp, BOOL bFallbackToDefault = TRUE)
@@ -625,7 +625,7 @@ HRESULT CLAVPixFmtConverter::Convert(const BYTE *const src[4U], const std::ptrdi
         out = m_pAlignedBuffer;
     }
 
-    std::uint8_t *dstArray[4U]{ nullptr};
+    std::array<std::uint8_t *, 4U> dstArray{ nullptr};
     std::array<std::ptrdiff_t, 4U> dstStrideArray{0};
     const std::ptrdiff_t byteStride{ outStride * lav_pixfmt_desc[m_OutputPixFmt].codedbytes };
 
@@ -639,7 +639,7 @@ HRESULT CLAVPixFmtConverter::Convert(const BYTE *const src[4U], const std::ptrdi
         dstStrideArray[i] = byteStride / lav_pixfmt_desc[m_OutputPixFmt].planeWidth[i];
     }
 
-    const HRESULT hr{ (this->*convert)(src, srcStride, dstArray, dstStrideArray.data(), width, height, m_InputPixFmt, m_InBpp,
+    const HRESULT hr{ (this->*convert)(src, srcStride, dstArray.data(), dstStrideArray.data(), width, height, m_InputPixFmt, m_InBpp,
                                   m_OutputPixFmt) };
     if (out != dst)
     {
@@ -667,7 +667,7 @@ HRESULT CLAVPixFmtConverter::ConvertDirect(LAVFrame *pFrame, std::uint8_t *dst, 
     LAVDirectBuffer buffer{};
     if (pFrame->direct_lock(pFrame, &buffer))
     {
-        std::uint8_t *dstArray[4U]{ nullptr};
+        std::array<std::uint8_t *, 4U> dstArray{ nullptr};
         std::array<std::ptrdiff_t, 4U> dstStrideArray{0};
         const std::ptrdiff_t byteStride{ dstStride * lav_pixfmt_desc[m_OutputPixFmt].codedbytes };
 
@@ -681,7 +681,7 @@ HRESULT CLAVPixFmtConverter::ConvertDirect(LAVFrame *pFrame, std::uint8_t *dst, 
             dstStrideArray[i] = byteStride / lav_pixfmt_desc[m_OutputPixFmt].planeWidth[i];
         }
 
-        hr = (this->*convert_direct)(buffer.data, buffer.stride.data(), dstArray, dstStrideArray.data(), width, height, m_InputPixFmt,
+        hr = (this->*convert_direct)(buffer.data, buffer.stride.data(), dstArray.data(), dstStrideArray.data(), width, height, m_InputPixFmt,
                                      m_InBpp, m_OutputPixFmt);
         pFrame->direct_unlock(pFrame);
     }

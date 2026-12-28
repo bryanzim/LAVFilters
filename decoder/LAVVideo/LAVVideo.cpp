@@ -41,6 +41,7 @@
 #include <Shlwapi.h>
 #endif
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
@@ -100,7 +101,7 @@ CLAVVideo::~CLAVVideo()
 
 HRESULT CLAVVideo::CreateTrayIcon()
 {
-    const CAutoLock cObjectLock(m_pLock);
+    const CAutoLock cObjectLock{ m_pLock };
     if (m_pTrayIcon) { return E_UNEXPECTED; }
     if (CBaseTrayIcon::ProcessBlackList()) {
         return S_FALSE;
@@ -111,7 +112,7 @@ HRESULT CLAVVideo::CreateTrayIcon()
 
 STDMETHODIMP CLAVVideo::JoinFilterGraph(IFilterGraph *pGraph, LPCWSTR pName)
 {
-    const CAutoLock cObjectLock(m_pLock);
+    const CAutoLock cObjectLock{ m_pLock };
     const HRESULT hr{ __super::JoinFilterGraph(pGraph, pName) };
     if (pGraph && !m_pTrayIcon && m_settings.TrayIcon)
     {
@@ -188,7 +189,7 @@ HRESULT CLAVVideo::LoadDefaults()
     return S_OK;
 }
 
-static const WCHAR *pixFmtSettingsMap[LAVOutPixFmt_NB]{ L"yv12",  L"nv12", L"yuy2", L"uyvy", L"ayuv", L"p010",
+static const std::array<const WCHAR *, LAVOutPixFmt_NB> pixFmtSettingsMap{ L"yv12",  L"nv12", L"yuy2", L"uyvy", L"ayuv", L"p010",
                                                           L"p210",  L"y410", L"p016", L"p216", L"y416", L"rgb32",
                                                           L"rgb24", L"v210", L"v410", L"yv16", L"yv24", L"rgb48"};
 
@@ -710,7 +711,7 @@ BOOL CLAVVideo::IsInterlacedOutput()
            m_Decoder.IsInterlaced(TRUE) && !(m_settings.DeintMode == DeintMode_Disable);
 }
 
-static const LPWSTR stream_ar_blacklist[]{ 
+static const std::array<LPCWSTR, 5U> stream_ar_blacklist{
     L".mkv", L".webm", L".mp4", L".mov", L".m4v",
 };
 
@@ -824,7 +825,7 @@ HRESULT CLAVVideo::CreateDecoder(const CMediaType *pmt)
     {
         DbgLog((LOG_TRACE, 10, L"-> File extension: %s", pszExtension));
 
-        for (int i{ 0 }; i < countof(stream_ar_blacklist); ++i)
+        for (std::size_t i{ 0U }; i < stream_ar_blacklist.size(); ++i)
         {
             if (::_wcsicmp(stream_ar_blacklist[i], pszExtension) == 0)
             {
@@ -998,7 +999,7 @@ HRESULT CLAVVideo::SetMediaType(PIN_DIRECTION dir, const CMediaType *pmt)
 HRESULT CLAVVideo::EndOfStream()
 {
     DbgLog((LOG_TRACE, 1, L"EndOfStream, flushing decoder"));
-    const CAutoLock cAutoLock(&m_csReceive);
+    const CAutoLock cAutoLock{ &m_csReceive };
 
     m_Decoder.EndOfStream();
     LAVFrame *const pFlush{ GetFlushFrame() };
@@ -1019,7 +1020,7 @@ HRESULT CLAVVideo::EndOfStream()
 HRESULT CLAVVideo::EndOfSegment()
 {
     DbgLog((LOG_TRACE, 1, L"EndOfSegment, flushing decoder"));
-    const CAutoLock cAutoLock(&m_csReceive);
+    const CAutoLock cAutoLock{ &m_csReceive };
 
     m_Decoder.EndOfStream();
     LAVFrame *const pFlush{ GetFlushFrame() };
@@ -1106,7 +1107,7 @@ HRESULT CLAVVideo::EndFlush()
 
     BOOL bRedrawMadVRStill{ FALSE };
     {
-        const CAutoLock cAutoLock(&m_csReceive);
+        const CAutoLock cAutoLock{ &m_csReceive };
 
         RefreshMadVRFlags();
 
@@ -1164,7 +1165,7 @@ HRESULT CLAVVideo::ReleaseLastSequenceFrame()
 
 HRESULT CLAVVideo::PerformFlush()
 {
-    const CAutoLock cAutoLock(&m_csReceive);
+    const CAutoLock cAutoLock{ &m_csReceive };
 
     if (m_bMadVR == static_cast<DWORD>(-1)) {
         m_bMadVR = FilterInGraph(PINDIR_OUTPUT, CLSID_madVR);
@@ -1346,7 +1347,7 @@ HRESULT CLAVVideo::CompleteConnect(PIN_DIRECTION dir, IPin *pReceivePin)
 
 HRESULT CLAVVideo::StartStreaming()
 {
-    const CAutoLock cAutoLock(&m_csReceive);
+    const CAutoLock cAutoLock{ &m_csReceive };
 
     if (m_pSubtitleInput)
     {
@@ -1416,7 +1417,7 @@ STDMETHODIMP CLAVVideo::Stop()
 {
     // Get the receiver lock and prevent frame delivery
     {
-        const CAutoLock lck3(&m_csReceive);
+        const CAutoLock lck3{ &m_csReceive };
         m_bFlushing = TRUE;
     }
 
@@ -1986,7 +1987,7 @@ done:
 
 HRESULT CLAVVideo::Receive(IMediaSample *pIn)
 {
-    const CAutoLock cAutoLock(&m_csReceive);
+    const CAutoLock cAutoLock{ &m_csReceive };
     HRESULT hr{ S_OK };
 
     const AM_SAMPLE2_PROPERTIES *pProps{ m_pInput->SampleProps() };
@@ -2796,7 +2797,7 @@ HRESULT CLAVVideo::RedrawStillImage()
         }
     }
 
-    const CAutoLock lock(&m_csReceive);
+    const CAutoLock lock{ &m_csReceive };
     return RedrawStillImageHoldingReceiveLock();
 }
 

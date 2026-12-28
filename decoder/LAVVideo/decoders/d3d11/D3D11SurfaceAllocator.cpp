@@ -155,7 +155,7 @@ HRESULT CD3D11SurfaceAllocator::Alloc(void)
     DbgLog((LOG_TRACE, 10, L"CD3D11SurfaceAllocator::Alloc()"));
     HRESULT hr{ S_OK };
 
-    const CAutoLock cObjectLock(this);
+    const CAutoLock cObjectLock{ this };
 
     if (m_pDec == nullptr) { return E_FAIL; }
 
@@ -206,7 +206,7 @@ HRESULT CD3D11SurfaceAllocator::Alloc(void)
 
 void CD3D11SurfaceAllocator::Free(void)
 {
-    const CAutoLock lock(this);
+    const CAutoLock lock{ this };
     CMediaSample *pSample{ nullptr };
 
     do
@@ -240,7 +240,7 @@ STDMETHODIMP CD3D11SurfaceAllocator::ReleaseBuffer(IMediaSample *pSample)
 STDMETHODIMP_(void) CD3D11SurfaceAllocator::ForceDecommit()
 {
     {
-        const CAutoLock lock(this);
+        const CAutoLock lock{ this };
 
         if (m_bCommitted || !m_bDecommitInProgress) {
             return;

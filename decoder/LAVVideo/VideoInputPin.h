@@ -49,7 +49,7 @@ class CVideoInputPin
 
     AM_SimpleRateChange GetDVDRateChange()
     {
-        const CAutoLock cAutoLock(&m_csRateLock);
+        const CAutoLock cAutoLock{ &m_csRateLock };
         return m_ratechange;
     }
 

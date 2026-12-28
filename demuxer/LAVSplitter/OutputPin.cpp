@@ -88,7 +88,7 @@ void CLAVOutputPin::SetQueueSizes()
 
 HRESULT CLAVOutputPin::GetQueueSize(int &samples, int &size)
 {
-    const CAutoLock lock(&m_queue);
+    const CAutoLock lock{ &m_queue };
     samples = static_cast<int>(m_queue.Size());
     size = static_cast<int>(m_queue.DataSize());
     return S_OK;
@@ -217,7 +217,7 @@ HRESULT CLAVOutputPin::GetMediaType(int iPosition, CMediaType *pmt)
 {
     DbgLog((LOG_TRACE, 10, L"CLAVOutputPin::GetMediaType(): %s, position: %d",
             CBaseDemuxer::CStreamList::ToStringW(m_pinType), iPosition));
-    const CAutoLock cAutoLock(m_pLock);
+    const CAutoLock cAutoLock{ m_pLock };
 
     if (iPosition < 0) { return E_INVALIDARG; }
     if (static_cast<std::size_t>(iPosition) >= m_mts.size()) {
@@ -233,7 +233,7 @@ HRESULT CLAVOutputPin::Active()
 {
     DbgLog((LOG_TRACE, 30, L"CLAVOutputPin::Active() - activated %s pin",
             CBaseDemuxer::CStreamList::ToStringW(m_pinType)));
-    const CAutoLock cAutoLock(m_pLock);
+    const CAutoLock cAutoLock{ m_pLock };
 
     if (m_Connected) {
         Create();
@@ -246,7 +246,7 @@ HRESULT CLAVOutputPin::Inactive()
 {
     DbgLog((LOG_TRACE, 30, L"CLAVOutputPin::Inactive() - de-activated %s pin",
             CBaseDemuxer::CStreamList::ToStringW(m_pinType)));
-    const CAutoLock cAutoLock(m_pLock);
+    const CAutoLock cAutoLock{ m_pLock };
 
     CAMThread::CallWorker(CMD_EXIT);
     CAMThread::Close();
@@ -385,7 +385,7 @@ HRESULT CLAVOutputPin::QueuePacket(Packet *pPacket)
     }
 
     {
-        const CAutoLock lock(&m_csMT);
+        const CAutoLock lock{ &m_csMT };
         if (m_newMT && pPacket)
         {
             DbgLog((LOG_TRACE, 10, L"::QueuePacket() - Found new Media Type"));
@@ -450,7 +450,7 @@ DWORD CLAVOutputPin::ThreadProc()
 
             // Get a packet from the queue (scoped for lock)
             {
-                const CAutoLock cAutoLock(&m_queue);
+                const CAutoLock cAutoLock{ &m_queue };
                 if ((cnt = m_queue.Size()) > 0)
                 {
                     pPacket = m_queue.Get();
@@ -558,7 +558,7 @@ HRESULT CLAVOutputPin::DeliverPacket(Packet *pPacket)
         pSample->SetMediaType(pPacket->pmt);
         pPacket->bDiscontinuity = true;
 
-        const CAutoLock cAutoLock(m_pLock);
+        const CAutoLock cAutoLock{ m_pLock };
         const CMediaType pmt{ *(pPacket->pmt) };
         m_mts.clear();
         m_mts.push_back(pmt);

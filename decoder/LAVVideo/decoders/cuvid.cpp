@@ -48,16 +48,18 @@ ILAVDecoder *CreateDecoderCUVID()
 // CUVID codec map
 ////////////////////////////////////////////////////////////////////////////////
 
-static struct
+struct CudaCodecsEntry
 {
     AVCodecID ffcodec;
     cudaVideoCodec cudaCodec;
-} cuda_codecs[]{ 
+};
+
+static std::array<CudaCodecsEntry, 7U> cuda_codecs{{ 
     {AV_CODEC_ID_MPEG1VIDEO, cudaVideoCodec_MPEG1}, {AV_CODEC_ID_MPEG2VIDEO, cudaVideoCodec_MPEG2},
     {AV_CODEC_ID_VC1, cudaVideoCodec_VC1},          {AV_CODEC_ID_H264, cudaVideoCodec_H264},
     {AV_CODEC_ID_MPEG4, cudaVideoCodec_MPEG4},      {AV_CODEC_ID_HEVC, cudaVideoCodec_HEVC},
     {AV_CODEC_ID_VP9, cudaVideoCodec_VP9},
-};
+}};
 
 ////////////////////////////////////////////////////////////////////////////////
 // Compatibility tables
@@ -65,7 +67,7 @@ static struct
 
 #define LEVEL_C_LOW_LIMIT 0x0A20
 
-static DWORD LevelCBlacklist[]{ 
+static const std::array<DWORD, 9U> LevelCBlacklist{
     0x0A22, 0x0A67, // Geforce 315, no VDPAU at all
     0x0A68, 0x0A69, // Geforce G105M, only B
     0x0CA0, 0x0CA7, // Geforce GT 330, only A
@@ -73,7 +75,7 @@ static DWORD LevelCBlacklist[]{
     0x10C3          // Geforce 8400GS, only A
 };
 
-static DWORD LevelCWhitelist[]{ 
+static const std::array<DWORD, 15U> LevelCWhitelist{
     0x06C0, // Geforce GTX 480
     0x06C4, // Geforce GTX 465
     0x06CA, // Geforce GTX 480M
@@ -96,7 +98,7 @@ static BOOL IsLevelC(DWORD deviceId)
     int idx{ 0 };
     if (deviceId >= LEVEL_C_LOW_LIMIT)
     {
-        for (idx = 0; idx < countof(LevelCBlacklist); ++idx)
+        for (idx = 0; idx < LevelCBlacklist.size(); ++idx)
         {
             if (LevelCBlacklist[idx] == deviceId) { return FALSE; }
         }
@@ -104,7 +106,7 @@ static BOOL IsLevelC(DWORD deviceId)
     }
     else
     {
-        for (idx = 0; idx < countof(LevelCWhitelist); ++idx)
+        for (idx = 0; idx < LevelCWhitelist.size(); ++idx)
         {
             if (LevelCWhitelist[idx] == deviceId) { return TRUE; }
         }
@@ -306,11 +308,11 @@ static int _ConvertSMVer2CoresDrvApi(int major, int minor)
         int Cores{ 0 };
     };
 
-    const sSMtoCores nGpuArchCoresPerSM[]{ {0x10, 8},   {0x11, 8},   {0x12, 8},   {0x13, 8},   {0x20, 32},
+    const std::array<sSMtoCores, 19U> nGpuArchCoresPerSM{{ {0x10, 8},   {0x11, 8},   {0x12, 8},   {0x13, 8},   {0x20, 32},
                                        {0x21, 48},  {0x30, 192}, {0x32, 192}, {0x35, 192}, {0x37, 192},
                                        {0x50, 128}, {0x52, 128}, {0x61, 128}, {0x70, 64} , {0x75, 64},
                                        {0x80, 128}, {0x86, 128}, {0x89, 128},
-                                       {-1, -1}};
+                                       {-1, -1}}};
 
     int index{ 0 };
     while (nGpuArchCoresPerSM[index].SM != -1)

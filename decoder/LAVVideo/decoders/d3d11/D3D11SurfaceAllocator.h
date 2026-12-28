@@ -68,12 +68,12 @@ class CD3D11SurfaceAllocator : public CBaseAllocator
 
     STDMETHODIMP_(BOOL) DecommitInProgress()
     {
-        const CAutoLock cal(this);
+        const CAutoLock cal{ this };
         return m_bDecommitInProgress;
     }
     STDMETHODIMP_(BOOL) IsCommited()
     {
-        const CAutoLock cal(this);
+        const CAutoLock cal{ this };
         return m_bCommitted;
     }
 
@@ -82,7 +82,7 @@ class CD3D11SurfaceAllocator : public CBaseAllocator
     // LAV interface
     STDMETHODIMP_(void) DecoderDestruct()
     {
-        const CAutoLock cal(this);
+        const CAutoLock cal{ this };
         m_pDec = nullptr;
     }
 
