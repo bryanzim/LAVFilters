@@ -43,6 +43,8 @@ extern "C"
 #include <Shlwapi.h>
 #endif
 
+#include <array>
+
 ////////////////////////////////////////////////////////////////////////////////
 // Constructor
 ////////////////////////////////////////////////////////////////////////////////
@@ -99,19 +101,19 @@ done:
 
 // List of PCI Device ID of ATI cards with UVD or UVD+ decoding block.
 // The IDs mask the last digit off to cover the full series
-static DWORD UVDDeviceID[]{ 0x9400, // R600
-                              0x9440, // R700 / RV770
-                              0x9450, // RV770
-                              0x9460, // RV770 / RV790
-                              0x94C0, // RV610
-                              0x9500, // RV670
-                              0x9510, // RV670 / R680
-                              0x9580, // RV630
-                              0x9590, // RV635
-                              0x95C0, // RV620
-                              0x9610, // RS780
-                              0x9710, // RS880
-                              0x0000};
+static const std::array<DWORD, 13U> UVDDeviceID{ 0x9400, // R600
+                                                 0x9440, // R700 / RV770
+                                                 0x9450, // RV770
+                                                 0x9460, // RV770 / RV790
+                                                 0x94C0, // RV610
+                                                 0x9500, // RV670
+                                                 0x9510, // RV670 / R680
+                                                 0x9580, // RV630
+                                                 0x9590, // RV635
+                                                 0x95C0, // RV620
+                                                 0x9610, // RS780
+                                                 0x9710, // RS880
+                                                 0x0000 };
 
 static int IsAMDUVD(DWORD dwDeviceId)
 {
@@ -480,11 +482,17 @@ STDMETHODIMP CDecDXVA2::LoadDXVA2Functions()
     return S_OK;
 }
 
-static const struct
+struct DxvaVendorName
 {
     unsigned id{};
-    char name[32U];
-} vendors[]{ {VEND_ID_ATI, "ATI"}, {VEND_ID_NVIDIA, "NVIDIA"}, {VEND_ID_INTEL, "Intel"}, {0, ""}};
+    std::array<char, 32U> name{};
+};
+static const std::array<DxvaVendorName, 4U> vendors{
+    DxvaVendorName{ VEND_ID_ATI, { "ATI" } },
+    DxvaVendorName{ VEND_ID_NVIDIA, { "NVIDIA" } },
+    DxvaVendorName{ VEND_ID_INTEL, { "Intel" } },
+    DxvaVendorName{ 0U, { "" } }
+};
 
 HRESULT CDecDXVA2::CreateD3DDeviceManager(IDirect3DDevice9 *pDevice, UINT *pReset, IDirect3DDeviceManager9 **ppManager)
 {
@@ -649,7 +657,7 @@ HRESULT CDecDXVA2::InitD3DAdapterIdentifier(UINT lAdapter)
     {
         if (vendors[i].id == d3dai.VendorId)
         {
-            vendor = vendors[i].name;
+            vendor = vendors[i].name.data();
             break;
         }
     }
@@ -827,7 +835,7 @@ HRESULT CDecDXVA2::RetrieveVendorId(IDirect3DDeviceManager9 *pDevManager)
 
     m_dwVendorId = adIdentifier.VendorId;
     m_dwDeviceId = adIdentifier.DeviceId;
-    std::memcpy(m_cDeviceName, adIdentifier.Description, sizeof(m_cDeviceName));
+    std::memcpy(m_cDeviceName.data(), adIdentifier.Description, m_cDeviceName.size());
 
 done:
     SafeRelease(&pD3D);
@@ -945,10 +953,10 @@ HRESULT CDecDXVA2::SetD3DDeviceManager(IDirect3DDeviceManager9 *pDevManager)
             goto done;
         }
 
-        LPDIRECT3DSURFACE9 pSurfaces[DXVA2_MAX_SURFACES]{0};
+        std::array<LPDIRECT3DSURFACE9, DXVA2_MAX_SURFACES> pSurfaces{};
         UINT numSurfaces{ static_cast<UINT>(max(config.ConfigMinRenderTargetBuffCount, 1)) };
         hr = m_pDXVADecoderService->CreateSurface(m_dwSurfaceWidth, m_dwSurfaceHeight, numSurfaces, output,
-                                                  D3DPOOL_DEFAULT, 0, DXVA2_VideoDecoderRenderTarget, pSurfaces,
+                                                  D3DPOOL_DEFAULT, 0, DXVA2_VideoDecoderRenderTarget, pSurfaces.data(),
                                                   nullptr);
         if (FAILED(hr))
         {
@@ -957,7 +965,7 @@ HRESULT CDecDXVA2::SetD3DDeviceManager(IDirect3DDeviceManager9 *pDevManager)
         }
 
         IDirectXVideoDecoder * decoder{ nullptr };
-        hr = m_pDXVADecoderService->CreateVideoDecoder(input, &desc, &config, pSurfaces, numSurfaces, &decoder);
+        hr = m_pDXVADecoderService->CreateVideoDecoder(input, &desc, &config, pSurfaces.data(), numSurfaces, &decoder);
 
         // Release resources, decoder and surfaces
         SafeRelease(&decoder);
@@ -1261,7 +1269,7 @@ HRESULT CDecDXVA2::CreateDXVA2Decoder(int nSurfaces, IDirect3DSurface9 **ppSurfa
 {
     DbgLog((LOG_TRACE, 10, L"-> CDecDXVA2::CreateDXVA2Decoder"));
     HRESULT hr{ S_OK };
-    LPDIRECT3DSURFACE9 pSurfaces[DXVA2_MAX_SURFACES];
+    std::array<LPDIRECT3DSURFACE9, DXVA2_MAX_SURFACES> pSurfaces{};
 
     if (!m_pDXVADecoderService)
     {
@@ -1283,7 +1291,7 @@ HRESULT CDecDXVA2::CreateDXVA2Decoder(int nSurfaces, IDirect3DSurface9 **ppSurfa
 
         m_NumSurfaces = GetBufferCount();
         hr = m_pDXVADecoderService->CreateSurface(m_dwSurfaceWidth, m_dwSurfaceHeight, m_NumSurfaces - 1, output,
-                                                  D3DPOOL_DEFAULT, 0, DXVA2_VideoDecoderRenderTarget, pSurfaces,
+                                                  D3DPOOL_DEFAULT, 0, DXVA2_VideoDecoderRenderTarget, pSurfaces.data(),
                                                   nullptr);
         if (FAILED(hr))
         {
@@ -1291,7 +1299,7 @@ HRESULT CDecDXVA2::CreateDXVA2Decoder(int nSurfaces, IDirect3DSurface9 **ppSurfa
             m_NumSurfaces = 0;
             return E_FAIL;
         }
-        ppSurfaces = pSurfaces;
+        ppSurfaces = pSurfaces.data();
     }
     else
     {
@@ -1370,7 +1378,7 @@ HRESULT CDecDXVA2::CreateDXVA2Decoder(int nSurfaces, IDirect3DSurface9 **ppSurfa
     /* fill hwaccel_context */
     FillHWContext(reinterpret_cast<dxva_context *>(m_pAVCtx->hwaccel_context));
 
-    std::memset(m_pRawSurface, 0, sizeof(m_pRawSurface));
+    std::memset(m_pRawSurface.data(), 0, sizeof(m_pRawSurface));
     for (int i{ 0 }; i < m_NumSurfaces; ++i)
     {
         m_pRawSurface[i] = m_pSurfaces[i].d3d;
@@ -1383,7 +1391,7 @@ HRESULT CDecDXVA2::FillHWContext(dxva_context *ctx)
 {
     ctx->cfg = &m_DXVAVideoDecoderConfig;
     ctx->decoder = m_pDecoder;
-    ctx->surface = m_pRawSurface;
+    ctx->surface = m_pRawSurface.data();
     ctx->surface_count = m_NumSurfaces;
 
     if ((m_dwVendorId == VEND_ID_INTEL) && (m_guidDecoderDevice == DXVADDI_Intel_ModeH264_E))
@@ -1742,10 +1750,10 @@ STDMETHODIMP CDecDXVA2::Flush()
         {
             // The allocator needs to be locked because flushes can happen async to other graph events
             // and in the worst case the allocator is decommited while we're using it.
-            const CAutoLock allocatorLock(m_pDXVA2Allocator);
+            const CAutoLock allocatorLock{ m_pDXVA2Allocator };
             if (m_pDXVA2Allocator->IsCommited())
             {
-                CreateDXVA2Decoder(m_NumSurfaces, m_pRawSurface);
+                CreateDXVA2Decoder(m_NumSurfaces, m_pRawSurface.data());
             }
         }
         else if (!m_bNative)
@@ -1946,9 +1954,9 @@ __forceinline bool CDecDXVA2::CopyFrame(LAVFrame *pFrame)
 
     // Copy surface onto memory buffers
 
-    const std::uint8_t *src[4U]{ reinterpret_cast<const std::uint8_t *>(LockedRect.pBits), (reinterpret_cast<const std::uint8_t *>(LockedRect.pBits)) + (LockedRect.Pitch * surfaceDesc.Height), 0, 0};
-    const std::ptrdiff_t src_pitch[4U]{LockedRect.Pitch, LockedRect.Pitch, 0, 0};
-    av_image_copy_uc_from(pFrame->data, pFrame->stride.data(), src, src_pitch,
+    const std::array<const std::uint8_t *, 4U> src{ reinterpret_cast<const std::uint8_t *>(LockedRect.pBits), (reinterpret_cast<const std::uint8_t *>(LockedRect.pBits)) + (LockedRect.Pitch * surfaceDesc.Height), 0, 0};
+    const std::array<std::ptrdiff_t, 4U> src_pitch{LockedRect.Pitch, LockedRect.Pitch, 0, 0};
+    av_image_copy_uc_from(pFrame->data, pFrame->stride.data(), src.data(), src_pitch.data(),
                           (pFrame->format == LAVPixFmt_P016) ? AV_PIX_FMT_P010 : AV_PIX_FMT_NV12, pFrame->width,
                           pFrame->height);
 
@@ -2067,18 +2075,18 @@ STDMETHODIMP CDecDXVA2::GetHWAccelActiveDevice(BSTR *pstrDeviceName)
 {
     CheckPointer(pstrDeviceName, E_POINTER);
 
-    if (std::strlen(m_cDeviceName) == 0)
+    if (std::strlen(m_cDeviceName.data()) == 0)
     {
         return E_UNEXPECTED;
     }
 
-    int len{ MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, m_cDeviceName, -1, nullptr, 0) };
+    int len{ MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, m_cDeviceName.data(), -1, nullptr, 0) };
     if (len == 0)
     {
         return E_FAIL;
     }
 
     *pstrDeviceName = SysAllocStringLen(nullptr, len);
-    MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, m_cDeviceName, -1, *pstrDeviceName, len);
+    MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, m_cDeviceName.data(), -1, *pstrDeviceName, len);
     return S_OK;
 }

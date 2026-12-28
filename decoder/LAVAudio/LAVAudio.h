@@ -344,7 +344,7 @@ class __declspec(uuid("E8E73B6B-4CB3-44A4-BE99-4F7BCB96E491")) CLAVAudio
     BOOL m_bRuntimeConfig{ FALSE };
 
     BOOL m_bVolumeStats{ FALSE };          // Volume Stats gathering enabled
-    FloatingAverage<float> m_faVolume[MAX_VOLUME_STAT_CHANNEL]; // Floating Average for volume (8 channels)
+    std::array<FloatingAverage<float>, MAX_VOLUME_STAT_CHANNEL> m_faVolume; // Floating Average for volume (8 channels)
 
     BOOL m_bQueueResync{ FALSE };
     BOOL m_bResyncTimestamp{ FALSE };

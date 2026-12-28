@@ -52,7 +52,7 @@ class CPacketQueue : public CCritSec
 
     bool IsEmpty()
     {
-        const CAutoLock cAutoLock(this);
+        const CAutoLock cAutoLock{ this };
         return m_queue.empty();
     }
 

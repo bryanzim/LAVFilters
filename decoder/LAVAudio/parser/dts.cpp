@@ -280,8 +280,8 @@ int parse_dts_header(DTSParserContext *pContext, DTSHeader *pHeader, std::uint8_
     unsigned ExtDescriptor{ 0U };
     unsigned ExtCoding{ 0U };
 
-    std::uint8_t dts_buffer[32 + AV_INPUT_BUFFER_PADDING_SIZE]{ 0U };
-    const int ret{ avpriv_dca_convert_bitstream(pBuffer, uSize, dts_buffer, 32) };
+    std::array<std::uint8_t, 32U + AV_INPUT_BUFFER_PADDING_SIZE> dts_buffer{};
+    const int ret{ avpriv_dca_convert_bitstream(pBuffer, uSize, dts_buffer.data(), 32) };
 
     const bool is16be{ (AV_RB32(pBuffer) == DCA_MARKER_RAW_BE) };
 
@@ -291,7 +291,7 @@ int parse_dts_header(DTSParserContext *pContext, DTSHeader *pHeader, std::uint8_
         pHeader->HasCore = 1;
 
         GetBitContext * gb{ pContext->gb };
-        init_get_bits(gb, dts_buffer, 32 << 3);
+        init_get_bits(gb, dts_buffer.data(), 32 << 3);
 
         skip_bits_long(gb, 32);                         /* Sync code */
         skip_bits1(gb);                                 /* Frame type */

@@ -46,7 +46,7 @@ CDecodeManager::~CDecodeManager(void)
 
 STDMETHODIMP CDecodeManager::Close()
 {
-    const CAutoLock decoderLock(this);
+    const CAutoLock decoderLock{ this };
     SAFE_DELETE(m_pDecoder);
     FreeSideDataCache();
 
@@ -120,7 +120,7 @@ void CDecodeManager::FreeSideDataCache()
 
 STDMETHODIMP CDecodeManager::CreateDecoder(const CMediaType *pmt, AVCodecID codec, const MediaSideDataFFMpeg *pSideData)
 {
-    const CAutoLock decoderLock(this);
+    const CAutoLock decoderLock{ this };
 
     DbgLog(
         (LOG_TRACE, 10, L"CDecodeThread::CreateDecoder(): Creating new decoder for codec %S", avcodec_get_name(codec)));
@@ -225,7 +225,7 @@ done:
 
 STDMETHODIMP CDecodeManager::Decode(IMediaSample *pSample)
 {
-    const CAutoLock decoderLock(this);
+    const CAutoLock decoderLock{ this };
     HRESULT hr{ S_OK };
 
     if (!m_pDecoder) { return E_UNEXPECTED; }
@@ -266,7 +266,7 @@ STDMETHODIMP CDecodeManager::Decode(IMediaSample *pSample)
 
 STDMETHODIMP CDecodeManager::Flush()
 {
-    const CAutoLock decoderLock(this);
+    const CAutoLock decoderLock{ this };
 
     if (!m_pDecoder) { return E_UNEXPECTED; }
 
@@ -275,7 +275,7 @@ STDMETHODIMP CDecodeManager::Flush()
 
 STDMETHODIMP CDecodeManager::EndOfStream()
 {
-    const CAutoLock decoderLock(this);
+    const CAutoLock decoderLock{ this };
 
     if (!m_pDecoder) { return E_UNEXPECTED; }
 
@@ -284,7 +284,7 @@ STDMETHODIMP CDecodeManager::EndOfStream()
 
 STDMETHODIMP CDecodeManager::InitAllocator(IMemAllocator **ppAlloc)
 {
-    const CAutoLock decoderLock(this);
+    const CAutoLock decoderLock{ this };
 
     if (!m_pDecoder) { return E_UNEXPECTED; }
 
@@ -293,7 +293,7 @@ STDMETHODIMP CDecodeManager::InitAllocator(IMemAllocator **ppAlloc)
 
 STDMETHODIMP CDecodeManager::PostConnect(IPin *pPin)
 {
-    const CAutoLock decoderLock(this);
+    const CAutoLock decoderLock{ this };
     HRESULT hr{ S_OK };
     if (m_pDecoder)
     {
@@ -310,7 +310,7 @@ STDMETHODIMP CDecodeManager::PostConnect(IPin *pPin)
 
 STDMETHODIMP CDecodeManager::BreakConnect()
 {
-    const CAutoLock decoderLock(this);
+    const CAutoLock decoderLock{ this };
 
     if (!m_pDecoder) { return E_UNEXPECTED; }
 

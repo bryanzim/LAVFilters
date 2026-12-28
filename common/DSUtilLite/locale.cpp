@@ -24,17 +24,20 @@
 #include "DShowUtil.h"
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstring>
 #include <regex>
 #include <string>
 
 
-static struct
+struct SIsolangsEntry
 {
     LPCSTR name, iso6392, iso6391, iso6392_2;
     LCID lcid;
-} s_isolangs[]{ // TODO : fill LCID !!!
+};
+
+static std::array<SIsolangsEntry, 489U> s_isolangs{{ // TODO : fill LCID !!!
         // Based on ISO-639-2, sorted by primary language code. Some manual additions of deprecated tags.
         {"Afar", "aar", "aa"},
         {"Abkhazian", "abk", "ab"},
@@ -525,17 +528,17 @@ static struct
         {"Zaza", "zza", nullptr},
         {nullptr, nullptr, nullptr},
         {"No subtitles", "---", nullptr, nullptr, static_cast<LCID>(LCID_NOSUBTITLES)},
-    };
+    }};
 
 std::string ISO6391ToLanguage(LPCSTR code)
 {
-    CHAR tmp[2 + 1];
-    ::strncpy_s(tmp, code, 2);
+    std::array<CHAR, 2 + 1> tmp{};
+    ::strncpy_s(tmp.data(), tmp.size(), code, 2);
     tmp[2U] = 0;
-    _strlwr_s(tmp);
+    _strlwr_s(tmp.data(), tmp.size());
     for (std::size_t i{ 0U }, j{ countof(s_isolangs) }; i < j; ++i)
     {
-        if (s_isolangs[i].iso6391 && !std::strcmp(s_isolangs[i].iso6391, tmp))
+        if (s_isolangs[i].iso6391 && !std::strcmp(s_isolangs[i].iso6391, tmp.data()))
         {
             std::string ret{ s_isolangs[i].name };
             const std::size_t semi{ ret.find(';') };
@@ -551,14 +554,14 @@ std::string ISO6391ToLanguage(LPCSTR code)
 
 std::string ISO6392ToLanguage(LPCSTR code)
 {
-    CHAR tmp[3 + 1];
-    ::strncpy_s(tmp, code, 3);
+    std::array<CHAR, 3 + 1> tmp{};
+    ::strncpy_s(tmp.data(), tmp.size(), code, 3);
     tmp[3U] = 0;
-    _strlwr_s(tmp);
+    _strlwr_s(tmp.data(), tmp.size());
     for (std::size_t i{ 0U }, j{ countof(s_isolangs) }; i < j; ++i)
     {
-        if ((s_isolangs[i].iso6392 && !std::strcmp(s_isolangs[i].iso6392, tmp)) ||
-            (s_isolangs[i].iso6392_2 && !std::strcmp(s_isolangs[i].iso6392_2, tmp)))
+        if ((s_isolangs[i].iso6392 && !std::strcmp(s_isolangs[i].iso6392, tmp.data())) ||
+            (s_isolangs[i].iso6392_2 && !std::strcmp(s_isolangs[i].iso6392_2, tmp.data())))
         {
             std::string ret{ s_isolangs[i].name };
             const std::size_t semi{ ret.find(';') };
@@ -587,19 +590,19 @@ std::string ProbeLangForLanguage(LPCSTR code)
 
 static std::string ISO6392Check(LPCSTR lang)
 {
-    CHAR tmp[3 + 1];
-    ::strncpy_s(tmp, lang, 3);
+    std::array<CHAR, 3 + 1> tmp{};
+    ::strncpy_s(tmp.data(), tmp.size(), lang, 3);
     tmp[3U] = 0;
-    _strlwr_s(tmp);
+    _strlwr_s(tmp.data(), tmp.size());
     for (std::size_t i{ 0U }, j{ countof(s_isolangs) }; i < j; ++i)
     {
-        if ((s_isolangs[i].iso6392 && !std::strcmp(s_isolangs[i].iso6392, tmp)) ||
-            (s_isolangs[i].iso6392_2 && !std::strcmp(s_isolangs[i].iso6392_2, tmp)))
+        if ((s_isolangs[i].iso6392 && !std::strcmp(s_isolangs[i].iso6392, tmp.data())) ||
+            (s_isolangs[i].iso6392_2 && !std::strcmp(s_isolangs[i].iso6392_2, tmp.data())))
         {
             return std::string(s_isolangs[i].iso6392);
         }
     }
-    return std::string(tmp);
+    return std::string(tmp.data());
 }
 
 static std::string LanguageToISO6392(LPCSTR code)
@@ -647,13 +650,13 @@ std::string ProbeForISO6392(LPCSTR lang)
 
 LCID ISO6391ToLcid(LPCSTR code)
 {
-    CHAR tmp[2 + 1];
-    ::strncpy_s(tmp, code, 2);
+    std::array<CHAR, 2 + 1> tmp{};
+    ::strncpy_s(tmp.data(), tmp.size(), code, 2);
     tmp[2U] = 0;
-    _strlwr_s(tmp);
+    _strlwr_s(tmp.data(), tmp.size());
     for (std::size_t i{ 0U }, j{ countof(s_isolangs) }; i < j; ++i)
     {
-        if (s_isolangs[i].iso6391 && !std::strcmp(s_isolangs[i].iso6391, tmp))
+        if (s_isolangs[i].iso6391 && !std::strcmp(s_isolangs[i].iso6391, tmp.data()))
         {
             return s_isolangs[i].lcid;
         }
@@ -663,14 +666,14 @@ LCID ISO6391ToLcid(LPCSTR code)
 
 LCID ISO6392ToLcid(LPCSTR code)
 {
-    CHAR tmp[3 + 1];
-    ::strncpy_s(tmp, code, 3);
+    std::array<CHAR, 3 + 1> tmp{};
+    ::strncpy_s(tmp.data(), tmp.size(), code, 3);
     tmp[3U] = 0;
-    _strlwr_s(tmp);
+    _strlwr_s(tmp.data(), tmp.size());
     for (std::size_t i{ 0U }, j{ countof(s_isolangs) }; i < j; ++i)
     {
-        if ((s_isolangs[i].iso6392 && !std::strcmp(s_isolangs[i].iso6392, tmp)) ||
-            (s_isolangs[i].iso6392_2 && !std::strcmp(s_isolangs[i].iso6392_2, tmp)))
+        if ((s_isolangs[i].iso6392 && !std::strcmp(s_isolangs[i].iso6392, tmp.data())) ||
+            (s_isolangs[i].iso6392_2 && !std::strcmp(s_isolangs[i].iso6392_2, tmp.data())))
         {
             return s_isolangs[i].lcid;
         }
@@ -680,13 +683,13 @@ LCID ISO6392ToLcid(LPCSTR code)
 
 std::string ISO6391To6392(LPCSTR code)
 {
-    CHAR tmp[2 + 1];
-    ::strncpy_s(tmp, code, 2);
+    std::array<CHAR, 2 + 1> tmp{};
+    ::strncpy_s(tmp.data(), tmp.size(), code, 2);
     tmp[2U] = 0;
-    _strlwr_s(tmp);
+    _strlwr_s(tmp.data(), tmp.size());
     for (std::size_t i{ 0U }, j{ countof(s_isolangs) }; i < j; ++i)
     {
-        if (s_isolangs[i].iso6391 && !std::strcmp(s_isolangs[i].iso6391, tmp))
+        if (s_isolangs[i].iso6391 && !std::strcmp(s_isolangs[i].iso6391, tmp.data()))
         {
             return s_isolangs[i].iso6392;
         }
@@ -696,14 +699,14 @@ std::string ISO6391To6392(LPCSTR code)
 
 std::string ISO6392To6391(LPCSTR code)
 {
-    CHAR tmp[3 + 1];
-    ::strncpy_s(tmp, code, 3);
+    std::array<CHAR, 3 + 1> tmp{};
+    ::strncpy_s(tmp.data(), tmp.size(), code, 3);
     tmp[3U] = 0;
-    _strlwr_s(tmp);
+    _strlwr_s(tmp.data(), tmp.size());
     for (std::size_t i{ 0U }, j{ countof(s_isolangs) }; i < j; ++i)
     {
-        if ((s_isolangs[i].iso6392 && !std::strcmp(s_isolangs[i].iso6392, tmp)) ||
-            (s_isolangs[i].iso6392_2 && !std::strcmp(s_isolangs[i].iso6392_2, tmp)))
+        if ((s_isolangs[i].iso6392 && !std::strcmp(s_isolangs[i].iso6392, tmp.data())) ||
+            (s_isolangs[i].iso6392_2 && !std::strcmp(s_isolangs[i].iso6392_2, tmp.data())))
         {
             return s_isolangs[i].iso6391;
         }

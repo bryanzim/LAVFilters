@@ -270,7 +270,7 @@ int CLAVFDemuxer::avio_interrupt_cb(void *opaque)
     return 0;
 }
 
-static LPCWSTR wszImageExtensions[]{ 
+static std::array<LPCWSTR, 11U> wszImageExtensions{ 
     L".png",  L".mng",  L".pns", // PNG
     L".tif",  L".tiff",          // TIFF
     L".jpeg", L".jpg",  L".jps", // JPEG
@@ -279,9 +279,9 @@ static LPCWSTR wszImageExtensions[]{
     L".j2c",                     // JPEG2000
 };
 
-static LPCWSTR wszBlockedExtensions[]{ L".ifo", L".bup"};
+static std::array<LPCWSTR, 2U> wszBlockedExtensions{ L".ifo", L".bup"};
 
-static std::pair<const char *, const char *> rtmpParametersTranslate[]{ 
+static const std::array<std::pair<const char *, const char *>, 14U> rtmpParametersTranslate{ 
     std::make_pair("app", "rtmp_app"),
     std::make_pair("buffer", "rtmp_buffer"),
     std::make_pair("conn", "rtmp_conn"),
@@ -301,7 +301,7 @@ STDMETHODIMP CLAVFDemuxer::OpenInputStream(AVIOContext *byteContext, LPCOLESTR p
                                            BOOL bForce, BOOL bFileSource, LPCOLESTR pszUserAgent,
                                            LPCOLESTR pszReferrer)
 {
-    const CAutoLock lock(m_pLock);
+    const CAutoLock lock{ m_pLock };
     HRESULT hr{ S_OK };
 
     int ret; // return code from avformat functions
@@ -510,7 +510,7 @@ trynoformat:
         const char * token{ ::strtok_s(buff.data(), " ", &next_token) };
         while (token)
         {
-            for (std::size_t i{ 0U }; i < _countof(rtmpParametersTranslate); ++i)
+            for (std::size_t i{ 0U }; i < rtmpParametersTranslate.size(); ++i)
             {
                 const std::size_t len{ std::strlen(rtmpParametersTranslate[i].first) };
                 if (::_strnicmp(token, rtmpParametersTranslate[i].first, len) == 0)
@@ -763,16 +763,18 @@ void CLAVFDemuxer::UpdateParserFlags(AVStream *st)
     av_lav_stream_parser_update_flags(st, flags);
 }
 
-static struct sCoverMimeTypes
+struct sCoverMimeTypes
 {
     AVCodecID codec;
     LPCWSTR mime;
     LPCWSTR ext;
-} CoverMimeTypes[]{ 
+};
+
+static std::array<sCoverMimeTypes, 5U> CoverMimeTypes{{ 
     {AV_CODEC_ID_MJPEG, L"image/jpeg", L".jpg"}, {AV_CODEC_ID_PNG, L"image/png", L".png"},
     {AV_CODEC_ID_GIF, L"image/gif", L".gif"},    {AV_CODEC_ID_BMP, L"image/bmp", L".bmp"},
     {AV_CODEC_ID_TIFF, L"image/tiff", L".tiff"},
-};
+}};
 
 STDMETHODIMP CLAVFDemuxer::InitAVFormat(LPCOLESTR pszFileName, BOOL bForce)
 {
@@ -817,7 +819,7 @@ STDMETHODIMP CLAVFDemuxer::InitAVFormat(LPCOLESTR pszFileName, BOOL bForce)
     // TODO: make both durations below configurable
     // decrease analyze duration for network streams
     if ((m_avFormat->flags & AVFMT_FLAG_NETWORK) ||
-        (m_avFormat->flags & AVFMT_FLAG_CUSTOM_IO && !m_avFormat->pb->seekable))
+        ((m_avFormat->flags & AVFMT_FLAG_CUSTOM_IO) && !m_avFormat->pb->seekable))
     {
         // require at least 0.2 seconds
         av_opt_set_int(m_avFormat, "analyzeduration",
@@ -2682,12 +2684,14 @@ STDMETHODIMP_(BSTR) CLAVFDemuxer::GetTrackCodecName(UINT aTrackIdx)
 /////////////////////////////////////////////////////////////////////////////
 // IPropertyBag
 
-static struct
+struct MappedPropertysEntry
 {
     const char *original{ nullptr };
     const char *map{ nullptr };
     int stream; // 0 = none, 1 = video, 2 = audio, 3 = sub
-} mappedPropertys[]{ 
+};
+
+static std::array<MappedPropertysEntry, 7U> mappedPropertys{{ 
     {"rotation", "rotate", 1},
     {"rotate", nullptr, 1},
     {"stereoscopic3dmode", "stereo_mode", 1},
@@ -2695,7 +2699,7 @@ static struct
     {"stereo_subtitle_offset_id", "3d-plane", 3},
     {"stereo_subtitle_offset_ids", "pg_offset_sequences", 0},
     {"stereo_interactive_offset_ids", "ig_offset_sequences", 0},
-};
+}};
 
 STDMETHODIMP CLAVFDemuxer::Read(LPCOLESTR pszPropName, VARIANT *pVar, [[maybe_unused]] IErrorLog *pErrorLog)
 {
@@ -2863,7 +2867,7 @@ STDMETHODIMP CLAVFDemuxer::AddStream(int streamId, bool bIsVideoEnhancementLayer
 STDMETHODIMP CLAVFDemuxer::CreateStreams()
 {
     DbgLog((LOG_TRACE, 10, L"CLAVFDemuxer::CreateStreams()"));
-    const CAutoLock lock(m_pLock);
+    const CAutoLock lock{ m_pLock };
 
     for (int i{ 0 }; i < countof(m_streams); ++i)
     {

@@ -24,9 +24,10 @@
 #include <cstddef>
 #include <cstdlib>
 #include <cstring>
+#include <array>
 
 
-static LAVPixFmtDesc lav_pixfmt_desc[]{ 
+static std::array<LAVPixFmtDesc, 17U> lav_pixfmt_desc{{ 
     {1, 3, {1, 2, 2}, {1, 2, 2}}, ///< LAVPixFmt_YUV420
     {2, 3, {1, 2, 2}, {1, 2, 2}}, ///< LAVPixFmt_YUV420bX
     {1, 3, {1, 2, 2}, {1, 1, 1}}, ///< LAVPixFmt_YUV422
@@ -44,25 +45,27 @@ static LAVPixFmtDesc lav_pixfmt_desc[]{
     {4, 1, {1}, {1}},             ///< LAVPixFmt_Y410
     {8, 1, {1}, {1}},             ///< LAVPixFmt_Y416
     {4, 1, {1}, {1}},             ///< LAVPixFmt_Y216
-};
+}};
 
 LAVPixFmtDesc getPixelFormatDesc(LAVPixelFormat pixFmt)
 {
     return lav_pixfmt_desc[pixFmt];
 }
 
-static struct
+struct LavFfPixfmtMapEntry
 {
     LAVPixelFormat pixfmt;
     AVPixelFormat ffpixfmt;
-} lav_ff_pixfmt_map[]{ 
+};
+
+static std::array<LavFfPixfmtMapEntry, 12U> lav_ff_pixfmt_map{{ 
     {LAVPixFmt_YUV420, AV_PIX_FMT_YUV420P}, {LAVPixFmt_YUV422, AV_PIX_FMT_YUV422P},
     {LAVPixFmt_YUV444, AV_PIX_FMT_YUV444P}, {LAVPixFmt_NV12, AV_PIX_FMT_NV12},
     {LAVPixFmt_YUY2, AV_PIX_FMT_YUYV422},   {LAVPixFmt_RGB24, AV_PIX_FMT_BGR24},
     {LAVPixFmt_RGB32, AV_PIX_FMT_BGRA},     {LAVPixFmt_ARGB32, AV_PIX_FMT_BGRA},
     {LAVPixFmt_RGB48, AV_PIX_FMT_RGB48LE},  {LAVPixFmt_AYUV, AV_PIX_FMT_VUYX},
     {LAVPixFmt_Y410, AV_PIX_FMT_XV30},      {LAVPixFmt_Y416, AV_PIX_FMT_XV48},
-};
+}};
 
 AVPixelFormat getFFPixelFormatFromLAV(LAVPixelFormat pixFmt, int bpp)
 {
@@ -110,7 +113,7 @@ AVPixelFormat getFFPixelFormatFromLAV(LAVPixelFormat pixFmt, int bpp)
 
 // This mapping table should contain all pixel formats, except hardware formats (VDPAU, XVMC, DXVA, etc)
 // A format that is not listed will be converted to YUV420
-static const AVPixelFormatMapping ff_pix_map[]{ 
+static const std::array<AVPixelFormatMapping, 87U> ff_pix_map{{ 
     {AV_PIX_FMT_YUV420P, LAVPixFmt_YUV420, FALSE},
     {AV_PIX_FMT_YUYV422, LAVPixFmt_YUY2, FALSE},
     {AV_PIX_FMT_BGR24, LAVPixFmt_RGB24, FALSE},
@@ -216,7 +219,7 @@ static const AVPixelFormatMapping ff_pix_map[]{
 
     {AV_PIX_FMT_DXVA2_VLD, LAVPixFmt_DXVA2, FALSE},
     {AV_PIX_FMT_D3D11, LAVPixFmt_D3D11, FALSE},
-};
+}};
 
 AVPixelFormatMapping getFFToLAVPixFmtMapping(AVPixelFormat pixfmt)
 {

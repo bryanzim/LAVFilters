@@ -71,7 +71,7 @@ using YUVRGBConversionFunc = int (__stdcall *)(const std::uint8_t *srcY, const s
                                              std::ptrdiff_t srcStrideUV, std::ptrdiff_t dstStride, std::ptrdiff_t sliceYStart,
                                              std::ptrdiff_t sliceYEnd, const RGBCoeffs *coeffs, const std::uint16_t *dithers);
 
-extern LAVOutPixFmtDesc lav_pixfmt_desc[];
+extern std::array<LAVOutPixFmtDesc, 18U> lav_pixfmt_desc;
 
 class CLAVPixFmtConverter
 {

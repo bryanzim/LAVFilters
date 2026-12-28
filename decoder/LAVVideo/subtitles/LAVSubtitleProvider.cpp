@@ -38,7 +38,7 @@
 
 #define OFFSET(x) offsetof(LAVSubtitleProviderContext, x)
 // clang-format off
-static const SubRenderOption options[]{ 
+static const std::array<SubRenderOption, 9U> options{{ 
   { "name",           OFFSET(name),            SROPT_TYPE_STRING, SROPT_FLAG_READONLY },
   { "version",        OFFSET(version),         SROPT_TYPE_STRING, SROPT_FLAG_READONLY },
   { "yuvMatrix",      OFFSET(yuvMatrix),       SROPT_TYPE_STRING, SROPT_FLAG_READONLY },
@@ -48,14 +48,14 @@ static const SubRenderOption options[]{
   { "isMovable",      OFFSET(isMovable),       SROPT_TYPE_BOOL,   SROPT_FLAG_READONLY },
   { "combineBitmaps", OFFSET(combineBitmaps),  SROPT_TYPE_BOOL,   0                   },
   { nullptr }
-};
+}};
 // clang-format on
 
 #define COLOR_PRIM_NTSC _T("601_525")
 #define COLOR_PRIM_PAL  _T("601_625")
 
 CLAVSubtitleProvider::CLAVSubtitleProvider(CLAVVideo *pLAVVideo, ISubRenderConsumer *pConsumer)
-  : CSubRenderOptionsImpl(::options, &context)
+  : CSubRenderOptionsImpl(::options.data(), &context)
   , CUnknown(L"CLAVSubtitleProvider", nullptr)
   , m_pLAVVideo{pLAVVideo}
 {
@@ -85,7 +85,7 @@ CLAVSubtitleProvider::~CLAVSubtitleProvider(void)
 
 void CLAVSubtitleProvider::CloseDecoder()
 {
-  const CAutoLock lock(this);
+  const CAutoLock lock{ this };
   m_pAVCodec = nullptr;
   if (m_pAVCtx) {
     if (m_pAVCtx->extradata) {
@@ -103,7 +103,7 @@ void CLAVSubtitleProvider::CloseDecoder()
 
 STDMETHODIMP CLAVSubtitleProvider::SetConsumer(ISubRenderConsumer *pConsumer)
 {
-  const CAutoLock lock(this);
+  const CAutoLock lock{ this };
   if (m_pConsumer) {
     DisconnectConsumer();
   }
@@ -125,7 +125,7 @@ STDMETHODIMP CLAVSubtitleProvider::SetConsumer(ISubRenderConsumer *pConsumer)
 
 STDMETHODIMP CLAVSubtitleProvider::DisconnectConsumer(void)
 {
-  const CAutoLock lock(this);
+  const CAutoLock lock{ this };
   CheckPointer(m_pConsumer, S_FALSE);
   m_ControlThread->SetConsumer2(nullptr);
   m_pConsumer->Disconnect();
@@ -168,7 +168,7 @@ STDMETHODIMP CLAVSubtitleProvider::RequestFrame(REFERENCE_TIME start, REFERENCE_
 
   // Scope this so we limit the provider-lock to the part where its needed
   {
-    const CAutoLock lock(this);
+    const CAutoLock lock{ this };
     for (auto it{ m_SubFrames.begin() }; it != m_SubFrames.end(); ++it) {
       CLAVSubRect * pRect{ *it };
       if (((pRect->rtStart == AV_NOPTS_VALUE) || (pRect->rtStart <= mid))
@@ -206,7 +206,7 @@ STDMETHODIMP CLAVSubtitleProvider::Disconnect(void)
 
 STDMETHODIMP CLAVSubtitleProvider::InitDecoder(const CMediaType *pmt, AVCodecID codecId)
 {
-  const CAutoLock lock(this);
+  const CAutoLock lock{ this };
   m_pAVCodec = avcodec_find_decoder(codecId);
   CheckPointer(m_pAVCodec, VFW_E_TYPE_NOT_ACCEPTED);
 
@@ -249,7 +249,7 @@ STDMETHODIMP CLAVSubtitleProvider::InitDecoder(const CMediaType *pmt, AVCodecID 
 
 STDMETHODIMP CLAVSubtitleProvider::Flush()
 {
-  const CAutoLock lock(this);
+  const CAutoLock lock{ this };
   ClearSubtitleRects();
   SAFE_DELETE(m_pHLI);
 
@@ -264,7 +264,7 @@ STDMETHODIMP CLAVSubtitleProvider::Flush()
 
 void CLAVSubtitleProvider::ClearSubtitleRects()
 {
-  const CAutoLock lock(this);
+  const CAutoLock lock{ this };
   for (auto it{ m_SubFrames.begin() }; it != m_SubFrames.end(); ++it) {
     (*it)->Release();
   }
@@ -273,7 +273,7 @@ void CLAVSubtitleProvider::ClearSubtitleRects()
 
 void CLAVSubtitleProvider::TimeoutSubtitleRects(REFERENCE_TIME rt)
 {
-  const CAutoLock lock(this);
+  const CAutoLock lock{ this };
   const REFERENCE_TIME timestamp{ rt - 10 * 10000000 }; // Timeout all subs 10 seconds in the past
   auto it{ m_SubFrames.begin() };
   while (it != m_SubFrames.end()) {
@@ -366,7 +366,7 @@ void CLAVSubtitleProvider::ProcessSubtitleFrame(AVSubtitle *sub, REFERENCE_TIME 
   DbgLog((LOG_TRACE, 10, L"Decoded Sub: rtStart: %I64d, start_display_time: %d, end_display_time: %d, num_rects: %u, num_dvd_palette: %d", rtStart, sub->start_display_time, sub->end_display_time, sub->num_rects, sub->num_dvd_palette));
   if (sub->num_rects > 0) {
     if (m_pAVCtx->codec_id == AV_CODEC_ID_DVD_SUBTITLE) {
-      const CAutoLock lock(this);
+      const CAutoLock lock{ this };
 
       // DVD subs have the limitation that only one subtitle can be shown at a given time,
       // so we need to timeout unlimited subs when a new one appears, as well as limit the duration of timed subs
@@ -552,7 +552,7 @@ void CLAVSubtitleProvider::ProcessSubtitleRect(AVSubtitleRect *rect, REFERENCE_T
 
 void CLAVSubtitleProvider::AddSubtitleRect(CLAVSubRect *rect)
 {
-  const CAutoLock lock(this);
+  const CAutoLock lock{ this };
   rect->AddRef();
   m_SubFrames.push_back(rect);
 }
@@ -577,7 +577,7 @@ extern "C" __declspec(dllimport) std::uint8_t ff_crop_tab[256 + 2 * MAX_NEG_CROP
 STDMETHODIMP CLAVSubtitleProvider::SetDVDPalette(AM_PROPERTY_SPPAL *pPal)
 {
   DbgLog((LOG_TRACE, 10, L"CLAVSubtitleProvider(): Setting new DVD Palette"));
-  const CAutoLock lock(this);
+  const CAutoLock lock{ this };
   if (!m_pAVCtx || (m_pAVCtx->codec_id != AV_CODEC_ID_DVD_SUBTITLE) || !pPal) { return E_FAIL; }
 
   DVDSubContext * ctx{ reinterpret_cast<DVDSubContext *>(m_pAVCtx->priv_data) };
@@ -606,7 +606,7 @@ STDMETHODIMP CLAVSubtitleProvider::SetDVDHLI(struct _AM_PROPERTY_SPHLI *pHLI)
   // Scoped lock so the lock is lifted when the redraw is issued
   // Otherwise we can deadlock in the decoder - this one holding the provider lock, the decoder holding the decoder lock...
   {
-    const CAutoLock lock(this);
+    const CAutoLock lock{ this };
     if (pHLI) {
   #define DHLI(var) (pHLI->var != m_pHLI->var)
       if (!m_pHLI || DHLI(StartX) || DHLI(StopX) || DHLI(StartY) || DHLI(StopY) || (std::memcmp(&pHLI->ColCon, &m_pHLI->ColCon, sizeof(pHLI->ColCon)) != 0)) {
@@ -703,7 +703,7 @@ CLAVSubRect* CLAVSubtitleProvider::ProcessDVDHLI(CLAVSubRect *rect)
 
 STDMETHODIMP CLAVSubtitleProvider::SetDVDComposit(BOOL bComposit)
 {
-  const CAutoLock lock(this);
+  const CAutoLock lock{ this };
   m_bComposit = bComposit;
   return S_OK;
 }
@@ -722,7 +722,7 @@ CLAVSubtitleProviderControlThread::~CLAVSubtitleProviderControlThread()
 
 void CLAVSubtitleProviderControlThread::SetConsumer2(ISubRenderConsumer2 * pConsumer2)
 {
-  const CAutoLock lock(this);
+  const CAutoLock lock{ this };
   m_pConsumer2 = pConsumer2;
 }
 
@@ -739,7 +739,7 @@ DWORD CLAVSubtitleProviderControlThread::ThreadProc()
     case CLAVSubtitleProvider::CNTRL_FLUSH:
       Reply(S_OK);
       {
-        const CAutoLock lock(this);
+        const CAutoLock lock{ this };
         if (m_pConsumer2) {
           m_pConsumer2->Clear();
         }

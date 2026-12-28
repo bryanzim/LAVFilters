@@ -24,6 +24,7 @@
 #include <mfxvideo.h>
 #include <mfxmvc.h>
 
+#include <array>
 #include <cstddef>
 #include <deque>
 #include <vector>
@@ -117,7 +118,7 @@ class CDecMSDKMVC : public CDecBase
     BOOL m_bDecodeReady{ FALSE };
     mfxVideoParam m_mfxVideoParams{};
 
-    mfxExtBuffer *m_mfxExtParam[1U]{ nullptr};
+    std::array<mfxExtBuffer *, 1U> m_mfxExtParam{ nullptr};
     mfxExtMVCSeqDesc m_mfxExtMVCSeq{};
 
     CCritSec m_BufferCritSec;
@@ -126,7 +127,7 @@ class CDecMSDKMVC : public CDecBase
     GrowableArray<BYTE> m_buff;
     int m_nMP4NALUSize{ 0 };
 
-    MVCBuffer *m_pOutputQueue[ASYNC_QUEUE_SIZE]{ nullptr};
+    std::array<MVCBuffer *, ASYNC_QUEUE_SIZE> m_pOutputQueue{ nullptr};
     int m_nOutputQueuePosition{ 0 };
 
     std::deque<MVCGOP> m_GOPs;

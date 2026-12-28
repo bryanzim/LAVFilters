@@ -19,6 +19,8 @@
 
 #include "stdafx.h"
 
+#include "Media.h"
+
 #include "LAVAudio.h"
 #include "moreuuids.h"
 
@@ -47,7 +49,7 @@ struct FFMPEG_SUBTYPE_MAP
 
 // clang-format off
 // Map Media Subtype <> FFMPEG Codec Id
-static const FFMPEG_SUBTYPE_MAP lavc_audio_codecs[]{ 
+static const std::array<FFMPEG_SUBTYPE_MAP, 81U> lavc_audio_codecs{{ 
   // AAC
   { &MEDIASUBTYPE_AAC,          AV_CODEC_ID_AAC      },
   { &MEDIASUBTYPE_LATM_AAC,     AV_CODEC_ID_AAC_LATM },
@@ -154,7 +156,7 @@ static const FFMPEG_SUBTYPE_MAP lavc_audio_codecs[]{
 
   // Special LAVFSplitter interface
   { &MEDIASUBTYPE_FFMPEG_AUDIO, AV_CODEC_ID_NONE     },
-};
+}};
 
 // Define Input Media Types
 const AMOVIESETUP_MEDIATYPE CLAVAudio::sudPinTypesIn[]{ 
@@ -302,17 +304,19 @@ AVCodecID FindCodecId(const CMediaType *mt)
     return AV_CODEC_ID_NONE;
 }
 
-static const struct s_ffmpeg_codec_overrides
+struct s_ffmpeg_codec_overrides
 {
     AVCodecID codec;
     const char *override{ nullptr };
-} ffmpeg_codec_overrides[]{ 
+};
+
+static const std::array<s_ffmpeg_codec_overrides, 5U> ffmpeg_codec_overrides{{ 
     {AV_CODEC_ID_MP1, "mp1float"},
     {AV_CODEC_ID_MP2, "mp2float"},
     {AV_CODEC_ID_MP3, "mp3float"},
     {AV_CODEC_ID_AMR_NB, "libopencore_amrnb"},
     {AV_CODEC_ID_AMR_WB, "libopencore_amrwb"},
-};
+}};
 
 const char *find_codec_override(AVCodecID codec)
 {
@@ -324,7 +328,7 @@ const char *find_codec_override(AVCodecID codec)
 }
 
 // Default Channel to Speaker Map
-static const scmap_t m_scmap_default[]{ 
+static const std::array<scmap_t, 8U> m_scmap_default{{ 
     // FL  FR  FC  LFe BL  BR  FLC FRC
     {1, KSAUDIO_SPEAKER_MONO},    // Mono       M1, 0
     {2, KSAUDIO_SPEAKER_STEREO},  // Stereo     FL, FR
@@ -334,7 +338,7 @@ static const scmap_t m_scmap_default[]{
     {6, KSAUDIO_SPEAKER_5POINT1_SURROUND}, // 3/2+LFe    FL, FR, FC, SL, SR, LFe
     {7, KSAUDIO_SPEAKER_7POINT0}, // 3/4        FL, FR, FC, BL, Bls, Brs, BR
     {8, KSAUDIO_SPEAKER_7POINT1_SURROUND}, // 3/4+LFe    FL, FR, FC, BL, BR, SL, SR, LFe
-};
+}};
 
 DWORD get_channel_mask(int num_channels)
 {
@@ -342,7 +346,7 @@ DWORD get_channel_mask(int num_channels)
     return m_scmap_default[num_channels - 1].dwChannelMask;
 }
 
-static const char *sample_format_strings[]{ "16bit Integer", "24bit Integer", "32bit Integer",
+static const std::array<const char *, 6U> sample_format_strings{ "16bit Integer", "24bit Integer", "32bit Integer",
                                               "8bit Integer",  "32bit Float",   "Bitstreaming"};
 
 const char *get_sample_format_desc(LAVAudioSampleFormat sfFormat)
@@ -712,7 +716,7 @@ DWORD get_flag_from_channel(DWORD dwMask, WORD wChannel)
     return 0;
 }
 
-static const char *channel_short_descs[]{ "L",  "R",  "C",  "LFE", "BL",  "BR",  "FLC", "FRC", "BC",
+static const std::array<const char *, 18U> channel_short_descs{ "L",  "R",  "C",  "LFE", "BL",  "BR",  "FLC", "FRC", "BC",
                                             "SL", "SR", "TC", "TFL", "TFC", "TFR", "TBL", "TBC", "TBR"};
 
 const char *get_channel_desc(DWORD dwFlag)
@@ -733,7 +737,7 @@ const char *get_channel_desc(DWORD dwFlag)
 // Order is Important, has to be the same as the CC Enum
 // Also, the order is used for storage in the Registry
 // clang-format off
-static codec_config_t m_codec_config[]{ 
+static std::array<codec_config_t, 28U> m_codec_config{{ 
   { 2, { AV_CODEC_ID_AAC, AV_CODEC_ID_AAC_LATM }},       // CC_AAC
   { 1, { AV_CODEC_ID_AC3 }},                          // CC_AC3
   { 1, { AV_CODEC_ID_EAC3 }},                         // CC_EAC3
@@ -762,7 +766,7 @@ static codec_config_t m_codec_config[]{
   { 3, { AV_CODEC_ID_ATRAC1, AV_CODEC_ID_ATRAC3, AV_CODEC_ID_ATRAC3P }, "atrac", "ATRAC (Adaptive TRansform Acoustic Coding)"}, // CC_ATRAC
   { 3, { AV_CODEC_ID_ADPCM_IMA_WAV, AV_CODEC_ID_ADPCM_G726, AV_CODEC_ID_G729 }, "adpcm", "ADPCM (adaptive differential pcm)"},  // CC_ADPCM
   { 1, { AV_CODEC_ID_IMC }},                          // CC_IMC
-};
+}};
 // clang-format on
 
 const codec_config_t *get_codec_config(LAVAudioCodec codec)

@@ -23,6 +23,7 @@
 #include "Packet.h"
 #include "StreamInfo.h"
 
+#include <array>
 #include <cstddef>
 #include <cstring>
 #include <deque>
@@ -173,7 +174,7 @@ class CBaseDemuxer : public CUnknown
 
   public:
     // Get the StreamList of the corresponding type
-    virtual CStreamList *GetStreams(StreamType type) { return &m_streams[type]; }
+    virtual CStreamList *GetStreams(StreamType type) { return &m_streams[static_cast<std::size_t>(type)]; }
 
     // Select the best video stream
     virtual const stream *SelectVideoStream() = 0;
@@ -188,6 +189,6 @@ class CBaseDemuxer : public CUnknown
 
   protected:
     CCritSec *m_pLock{ nullptr };
-    CStreamList m_streams[unknown];
-    int m_dActiveStreams[unknown];
+    std::array<CStreamList, unknown> m_streams{};
+    std::array<int, unknown> m_dActiveStreams{};
 };

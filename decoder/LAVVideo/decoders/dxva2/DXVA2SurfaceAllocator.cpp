@@ -156,7 +156,7 @@ HRESULT CDXVA2SurfaceAllocator::Alloc()
     hr = m_pDec->m_pD3DDevMngr->GetVideoService(m_pDec->m_hDevice, IID_IDirectXVideoDecoderService,
                                                 reinterpret_cast<void **>(&pDXVA2Service));
     CheckPointer(pDXVA2Service, E_UNEXPECTED);
-    CAutoLock lock(this);
+    CAutoLock lock{ this };
 
     hr = __super::Alloc();
 
@@ -235,7 +235,7 @@ void CDXVA2SurfaceAllocator::Free()
     DbgLog((LOG_TRACE, 10, L"CDXVA2SurfaceAllocator::Free()"));
     CMediaSample * pSample{ nullptr };
 
-    CAutoLock lock(this);
+    CAutoLock lock{ this };
 
     do
     {

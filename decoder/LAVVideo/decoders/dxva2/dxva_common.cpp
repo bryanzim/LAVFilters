@@ -27,7 +27,7 @@
 extern "C"
 {
 #include <libavcodec/h265_rext_profiles.h>
-};
+}
 
 #define DXVA_SURFACE_BASE_ALIGN 16
 
@@ -53,33 +53,33 @@ DWORD dxva_align_dimensions(AVCodecID codec, DWORD dim)
 DXVA2 Codec Mappings, as defined by VLC
 */
 
-static const int prof_mpeg2_main[]{  AV_PROFILE_MPEG2_SIMPLE, AV_PROFILE_MPEG2_MAIN, AV_PROFILE_UNKNOWN };
-static const int prof_h264_high[]{  AV_PROFILE_H264_CONSTRAINED_BASELINE, AV_PROFILE_H264_MAIN, AV_PROFILE_H264_HIGH, AV_PROFILE_UNKNOWN };
-static const int prof_hevc_main[]{  AV_PROFILE_HEVC_MAIN, AV_PROFILE_UNKNOWN };
-static const int prof_hevc_main10[]{  AV_PROFILE_HEVC_MAIN_10, AV_PROFILE_UNKNOWN };
-static const int prof_hevc_rext[]{ AV_PROFILE_HEVC_REXT, AV_PROFILE_UNKNOWN};
-static const int prof_vp9_0[]{  AV_PROFILE_VP9_0, AV_PROFILE_UNKNOWN };
-static const int prof_vp9_2_10bit[]{  AV_PROFILE_VP9_2, AV_PROFILE_UNKNOWN };
-static const int prof_av1_0[]{ AV_PROFILE_AV1_MAIN, AV_PROFILE_UNKNOWN};
-static const int prof_av1_1[]{ AV_PROFILE_AV1_HIGH, AV_PROFILE_UNKNOWN};
-static const int prof_av1_2[]{ AV_PROFILE_AV1_PROFESSIONAL, AV_PROFILE_UNKNOWN};
+static const std::array prof_mpeg2_main{ AV_PROFILE_MPEG2_SIMPLE, AV_PROFILE_MPEG2_MAIN, AV_PROFILE_UNKNOWN };
+static const std::array prof_h264_high{ AV_PROFILE_H264_CONSTRAINED_BASELINE, AV_PROFILE_H264_MAIN, AV_PROFILE_H264_HIGH, AV_PROFILE_UNKNOWN };
+static const std::array prof_hevc_main{ AV_PROFILE_HEVC_MAIN, AV_PROFILE_UNKNOWN };
+static const std::array prof_hevc_main10{ AV_PROFILE_HEVC_MAIN_10, AV_PROFILE_UNKNOWN };
+static const std::array prof_hevc_rext{ AV_PROFILE_HEVC_REXT, AV_PROFILE_UNKNOWN };
+static const std::array prof_vp9_0{ AV_PROFILE_VP9_0, AV_PROFILE_UNKNOWN };
+static const std::array prof_vp9_2_10bit{ AV_PROFILE_VP9_2, AV_PROFILE_UNKNOWN };
+static const std::array prof_av1_0{ AV_PROFILE_AV1_MAIN, AV_PROFILE_UNKNOWN };
+static const std::array prof_av1_1{ AV_PROFILE_AV1_HIGH, AV_PROFILE_UNKNOWN };
+static const std::array prof_av1_2{ AV_PROFILE_AV1_PROFESSIONAL, AV_PROFILE_UNKNOWN };
 
 /* XXX Preferred modes must come first */
 // clang-format off
-const dxva_mode_t dxva_modes[]{ 
+const std::array<dxva_mode_t, 63U> dxva_modes{{ 
   /* MPEG-1/2 */
-  { "MPEG-2 variable-length decoder",                                               &DXVA2_ModeMPEG2_VLD,                   AV_CODEC_ID_MPEG2VIDEO, prof_mpeg2_main },
-  { "MPEG-2 & MPEG-1 variable-length decoder",                                      &DXVA2_ModeMPEG2and1_VLD,               AV_CODEC_ID_MPEG2VIDEO, prof_mpeg2_main },
+  { "MPEG-2 variable-length decoder",                                               &DXVA2_ModeMPEG2_VLD,                   AV_CODEC_ID_MPEG2VIDEO, prof_mpeg2_main.data() },
+  { "MPEG-2 & MPEG-1 variable-length decoder",                                      &DXVA2_ModeMPEG2and1_VLD,               AV_CODEC_ID_MPEG2VIDEO, prof_mpeg2_main.data() },
   { "MPEG-2 motion compensation",                                                   &DXVA2_ModeMPEG2_MoComp,                0 },
   { "MPEG-2 inverse discrete cosine transform",                                     &DXVA2_ModeMPEG2_IDCT,                  0 },
 
   { "MPEG-1 variable-length decoder",                                               &DXVA2_ModeMPEG1_VLD,                   0 },
 
   /* H.264 */
-  { "H.264 variable-length decoder, film grain technology",                         &DXVA2_ModeH264_F,                      AV_CODEC_ID_H264, prof_h264_high },
-  { "H.264 variable-length decoder, no film grain technology",                      &DXVA2_ModeH264_E,                      AV_CODEC_ID_H264, prof_h264_high },
-  { "H.264 variable-length decoder, no film grain technology, FMO/ASO",             &DXVA_ModeH264_VLD_WithFMOASO_NoFGT,    AV_CODEC_ID_H264, prof_h264_high },
-  { "H.264 variable-length decoder, no film grain technology, Flash",               &DXVA_ModeH264_VLD_NoFGT_Flash,         AV_CODEC_ID_H264, prof_h264_high },
+  { "H.264 variable-length decoder, film grain technology",                         &DXVA2_ModeH264_F,                      AV_CODEC_ID_H264, prof_h264_high.data() },
+  { "H.264 variable-length decoder, no film grain technology",                      &DXVA2_ModeH264_E,                      AV_CODEC_ID_H264, prof_h264_high.data() },
+  { "H.264 variable-length decoder, no film grain technology, FMO/ASO",             &DXVA_ModeH264_VLD_WithFMOASO_NoFGT,    AV_CODEC_ID_H264, prof_h264_high.data() },
+  { "H.264 variable-length decoder, no film grain technology, Flash",               &DXVA_ModeH264_VLD_NoFGT_Flash,         AV_CODEC_ID_H264, prof_h264_high.data() },
 
   { "H.264 inverse discrete cosine transform, film grain technology",               &DXVA2_ModeH264_D,                      0 },
   { "H.264 inverse discrete cosine transform, no film grain technology",            &DXVA2_ModeH264_C,                      0 },
@@ -124,40 +124,40 @@ const dxva_mode_t dxva_modes[]{
   { "H.264 SVC variable-length decoder, constrained high progressive",              &DXVA_ModeH264_VLD_SVC_Restricted_Scalable_High_Progressive, 0 },
 
   /* HEVC / H.265 */
-  { "HEVC / H.265 variable-length decoder, main",                                   &DXVA_ModeHEVC_VLD_Main,                AV_CODEC_ID_HEVC, prof_hevc_main },
-  { "HEVC / H.265 variable-length decoder, main10",                                 &DXVA_ModeHEVC_VLD_Main10,              AV_CODEC_ID_HEVC, prof_hevc_main10 },
-  { "HEVC / H.265 variable-length decoder, main12",                                 &DXVA_ModeHEVC_VLD_Main12,              AV_CODEC_ID_HEVC, prof_hevc_rext, FF_HEVC_REXT_PROFILE_MAIN_12 },
-  { "HEVC / H.265 variable-length decoder, main10 422",                             &DXVA_ModeHEVC_VLD_Main10_422,          AV_CODEC_ID_HEVC, prof_hevc_rext, FF_HEVC_REXT_PROFILE_MAIN422_10 },
-  { "HEVC / H.265 variable-length decoder, main12 422",                             &DXVA_ModeHEVC_VLD_Main12_422,          AV_CODEC_ID_HEVC, prof_hevc_rext, FF_HEVC_REXT_PROFILE_MAIN422_12 },
-  { "HEVC / H.265 variable-length decoder, main 444",                               &DXVA_ModeHEVC_VLD_Main_444,            AV_CODEC_ID_HEVC, prof_hevc_rext, FF_HEVC_REXT_PROFILE_MAIN444 },
+  { "HEVC / H.265 variable-length decoder, main",                                   &DXVA_ModeHEVC_VLD_Main,                AV_CODEC_ID_HEVC, prof_hevc_main.data() },
+  { "HEVC / H.265 variable-length decoder, main10",                                 &DXVA_ModeHEVC_VLD_Main10,              AV_CODEC_ID_HEVC, prof_hevc_main10.data() },
+  { "HEVC / H.265 variable-length decoder, main12",                                 &DXVA_ModeHEVC_VLD_Main12,              AV_CODEC_ID_HEVC, prof_hevc_rext.data(), FF_HEVC_REXT_PROFILE_MAIN_12 },
+  { "HEVC / H.265 variable-length decoder, main10 422",                             &DXVA_ModeHEVC_VLD_Main10_422,          AV_CODEC_ID_HEVC, prof_hevc_rext.data(), FF_HEVC_REXT_PROFILE_MAIN422_10 },
+  { "HEVC / H.265 variable-length decoder, main12 422",                             &DXVA_ModeHEVC_VLD_Main12_422,          AV_CODEC_ID_HEVC, prof_hevc_rext.data(), FF_HEVC_REXT_PROFILE_MAIN422_12 },
+  { "HEVC / H.265 variable-length decoder, main 444",                               &DXVA_ModeHEVC_VLD_Main_444,            AV_CODEC_ID_HEVC, prof_hevc_rext.data(), FF_HEVC_REXT_PROFILE_MAIN444 },
   { "HEVC / H.265 variable-length decoder, main10 extended",                        &DXVA_ModeHEVC_VLD_Main10_Ext,          0 },
-  { "HEVC / H.265 variable-length decoder, main10 444",                             &DXVA_ModeHEVC_VLD_Main10_444,          AV_CODEC_ID_HEVC, prof_hevc_rext, FF_HEVC_REXT_PROFILE_MAIN444_10 },
-  { "HEVC / H.265 variable-length decoder, main12 444",                             &DXVA_ModeHEVC_VLD_Main12_444,          AV_CODEC_ID_HEVC, prof_hevc_rext, FF_HEVC_REXT_PROFILE_MAIN444_12 },
-  { "HEVC / H.265 variable-length decoder, main16",                                 &DXVA_ModeHEVC_VLD_Main16,              AV_CODEC_ID_HEVC, prof_hevc_rext, FF_HEVC_REXT_PROFILE_MAIN444_16 },
+  { "HEVC / H.265 variable-length decoder, main10 444",                             &DXVA_ModeHEVC_VLD_Main10_444,          AV_CODEC_ID_HEVC, prof_hevc_rext.data(), FF_HEVC_REXT_PROFILE_MAIN444_10 },
+  { "HEVC / H.265 variable-length decoder, main12 444",                             &DXVA_ModeHEVC_VLD_Main12_444,          AV_CODEC_ID_HEVC, prof_hevc_rext.data(), FF_HEVC_REXT_PROFILE_MAIN444_12 },
+  { "HEVC / H.265 variable-length decoder, main16",                                 &DXVA_ModeHEVC_VLD_Main16,              AV_CODEC_ID_HEVC, prof_hevc_rext.data(), FF_HEVC_REXT_PROFILE_MAIN444_16 },
   { "HEVC / H.265 variable-length decoder, monochrome",                             &DXVA_ModeHEVC_VLD_Monochrome,          0 },
   { "HEVC / H.265 variable-length decoder, monochrome10",                           &DXVA_ModeHEVC_VLD_Monochrome10,        0 },
 
   /* VP8/9 */
-  { "VP9 variable-length decoder, profile 0",                                       &DXVA_ModeVP9_VLD_Profile0,             AV_CODEC_ID_VP9, prof_vp9_0 },
-  { "VP9 variable-length decoder, 10bit, profile 2",                                &DXVA_ModeVP9_VLD_10bit_Profile2,       AV_CODEC_ID_VP9, prof_vp9_2_10bit },
+  { "VP9 variable-length decoder, profile 0",                                       &DXVA_ModeVP9_VLD_Profile0,             AV_CODEC_ID_VP9, prof_vp9_0.data() },
+  { "VP9 variable-length decoder, 10bit, profile 2",                                &DXVA_ModeVP9_VLD_10bit_Profile2,       AV_CODEC_ID_VP9, prof_vp9_2_10bit.data() },
   { "VP8 variable-length decoder",                                                  &DXVA_ModeVP8_VLD,                      0 },
 
   /* AV1 */
-  { "AV1 variable-length decoder, profile 0",                                       &DXVA_ModeAV1_VLD_Profile0,             AV_CODEC_ID_AV1, prof_av1_0 },
+  { "AV1 variable-length decoder, profile 0",                                       &DXVA_ModeAV1_VLD_Profile0,             AV_CODEC_ID_AV1, prof_av1_0.data() },
   { "AV1 variable-length decoder, profile 1",                                       &DXVA_ModeAV1_VLD_Profile1,             0 },
   { "AV1 variable-length decoder, profile 2",                                       &DXVA_ModeAV1_VLD_Profile2,             0 },
   { "AV1 variable-length decoder, profile 2 12-bit",                                &DXVA_ModeAV1_VLD_12bit_Profile2,       0 },
   { "AV1 variable-length decoder, profile 2 12-bit 4:2:0",                          &DXVA_ModeAV1_VLD_12bit_Profile2_420,   0 },
 
   /* Intel specific modes (only useful on older GPUs) */
-  { "H.264 variable-length decoder, no film grain technology (Intel ClearVideo)",   &DXVADDI_Intel_ModeH264_E,              AV_CODEC_ID_H264, prof_h264_high },
+  { "H.264 variable-length decoder, no film grain technology (Intel ClearVideo)",   &DXVADDI_Intel_ModeH264_E,              AV_CODEC_ID_H264, prof_h264_high.data() },
   { "H.264 inverse discrete cosine transform, no film grain technology (Intel)",    &DXVADDI_Intel_ModeH264_C,              0 },
   { "H.264 motion compensation, no film grain technology (Intel)",                  &DXVADDI_Intel_ModeH264_A,              0 },
   { "VC-1 variable-length decoder 2 (Intel)",                                       &DXVA_Intel_VC1_ClearVideo_2,           0 },
   { "VC-1 variable-length decoder (Intel)",                                         &DXVA_Intel_VC1_ClearVideo,             0 },
 
   { nullptr, nullptr, 0 }
-};
+}};
 // clang-format on
 
 const dxva_mode_t *get_dxva_mode_from_guid(const GUID *guid)

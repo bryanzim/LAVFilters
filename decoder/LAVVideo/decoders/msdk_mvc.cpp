@@ -106,7 +106,7 @@ CDecMSDKMVC::~CDecMSDKMVC()
 
 STDMETHODIMP CDecMSDKMVC::Init()
 {
-    mfxIMPL impls[]{ MFX_IMPL_AUTO_ANY, MFX_IMPL_SOFTWARE};
+    std::array<mfxIMPL, 2U> impls{ MFX_IMPL_AUTO_ANY, MFX_IMPL_SOFTWARE};
     mfxVersion version{ {8, 1} };
 
     // Check if HWAccel is allowed
@@ -156,7 +156,7 @@ void CDecMSDKMVC::DestroyDecoder(bool bFull)
     }
 
     {
-        const CAutoLock lock(&m_BufferCritSec);
+        const CAutoLock lock{ &m_BufferCritSec };
         for (int i{ 0 }; i < ASYNC_QUEUE_SIZE; ++i)
         {
             if (m_pOutputQueue[i])
@@ -164,7 +164,7 @@ void CDecMSDKMVC::DestroyDecoder(bool bFull)
                 ReleaseBuffer(&m_pOutputQueue[i]->surface);
             }
         }
-        std::memset(m_pOutputQueue, 0, sizeof(m_pOutputQueue));
+        std::memset(m_pOutputQueue.data(), 0, sizeof(m_pOutputQueue));
 
         for (auto it{ m_BufferQueue.begin() }; it != m_BufferQueue.end(); ++it)
         {
@@ -214,7 +214,7 @@ STDMETHODIMP CDecMSDKMVC::InitDecoder(AVCodecID codec, const CMediaType *pmt, [[
     m_mfxExtParam[0U] = reinterpret_cast<mfxExtBuffer *>(&m_mfxExtMVCSeq);
 
     // Attach ext params to VideoParams
-    m_mfxVideoParams.ExtParam = m_mfxExtParam;
+    m_mfxVideoParams.ExtParam = m_mfxExtParam.data();
     m_mfxVideoParams.NumExtParam = 1;
 
     MPEG2VIDEOINFO * mp2vi{ reinterpret_cast<MPEG2VIDEOINFO *>(pmt->Format()) };
@@ -287,7 +287,7 @@ STDMETHODIMP CDecMSDKMVC::AllocateMVCExtBuffers()
 
 MVCBuffer *CDecMSDKMVC::GetBuffer()
 {
-    const CAutoLock lock(&m_BufferCritSec);
+    const CAutoLock lock{ &m_BufferCritSec };
     MVCBuffer *pBuffer{ nullptr };
     for (auto it{ m_BufferQueue.begin() }; it != m_BufferQueue.end(); ++it)
     {
@@ -325,7 +325,7 @@ MVCBuffer *CDecMSDKMVC::GetBuffer()
 
 MVCBuffer *CDecMSDKMVC::FindBuffer(mfxFrameSurface1 *pSurface)
 {
-    const CAutoLock lock(&m_BufferCritSec);
+    const CAutoLock lock{ &m_BufferCritSec };
     for (auto it{ m_BufferQueue.begin() }; it != m_BufferQueue.end(); ++it)
     {
         if (&(*it)->surface == pSurface)
@@ -343,7 +343,7 @@ void CDecMSDKMVC::ReleaseBuffer(mfxFrameSurface1 *pSurface)
         return;
     }
 
-    const CAutoLock lock(&m_BufferCritSec);
+    const CAutoLock lock{ &m_BufferCritSec };
     MVCBuffer * pBuffer{ FindBuffer(pSurface) };
 
     if (pBuffer)
@@ -891,7 +891,7 @@ HRESULT CDecMSDKMVC::DeliverOutput(MVCBuffer *pBaseView, MVCBuffer *pExtraView)
 void CDecMSDKMVC::msdk_buffer_destruct(LAVFrame *pFrame)
 {
     CDecMSDKMVC * pDec{ reinterpret_cast<CDecMSDKMVC *>(pFrame->priv_data) };
-    const CAutoLock lock(&pDec->m_BufferCritSec);
+    const CAutoLock lock{ &pDec->m_BufferCritSec };
 
     MVCBuffer * pBaseBuffer{ reinterpret_cast<MVCBuffer *>(pFrame->data[2U]) };
     MVCBuffer * pStoredBuffer{ pDec->FindBuffer(&pBaseBuffer->surface) };
@@ -936,7 +936,7 @@ STDMETHODIMP CDecMSDKMVC::Flush()
                 ReleaseBuffer(&m_pOutputQueue[i]->surface);
             }
         }
-        std::memset(m_pOutputQueue, 0, sizeof(m_pOutputQueue));
+        std::memset(m_pOutputQueue.data(), 0, sizeof(m_pOutputQueue));
     }
 
     m_GOPs.clear();

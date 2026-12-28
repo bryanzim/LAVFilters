@@ -19,6 +19,7 @@
 
 #pragma once
 
+#include <array>
 #include <cstddef>
 #include <cstring>
 
@@ -27,16 +28,16 @@ inline void lavf_log_callback(void *ptr, int level, const char *fmt, va_list vl)
 {
     static int print_prefix{ 1 };
     static int count;
-    static char line[LOG_BUF_LEN]{ 0 };
-    static char prev[LOG_BUF_LEN]{ 0 };
+    static std::array<char, LOG_BUF_LEN> line{};
+    static std::array<char, LOG_BUF_LEN> prev{};
 
     if (level > AV_LOG_VERBOSE) {
         return;
     }
 
-    av_log_format_line(ptr, level, fmt, vl, line, sizeof(line), &print_prefix);
+    av_log_format_line(ptr, level, fmt, vl, line.data(), static_cast<int>(line.size()), &print_prefix);
 
-    if (print_prefix && !std::strcmp(line, prev))
+    if (print_prefix && !std::strcmp(line.data(), prev.data()))
     {
         ++count;
         return;
@@ -46,12 +47,12 @@ inline void lavf_log_callback(void *ptr, int level, const char *fmt, va_list vl)
         DbgLog((LOG_CUSTOM1, level, L"    Last message repeated %d times", count));
         count = 0;
     }
-    const std::size_t len{ strnlen_s(line, LOG_BUF_LEN) };
-    if ((len > 0) && (line[len - 1] == '\n'))
+    const std::size_t len{ strnlen_s(line.data(), line.size()) };
+    if ((len > 0U) && (line[len - 1U] == '\n'))
     {
-        line[len - 1] = 0;
+        line[len - 1U] = 0;
     }
 
-    DbgLog((LOG_CUSTOM1, level, L"%S", line));
-    ::strncpy_s(prev, line, _TRUNCATE);
+    DbgLog((LOG_CUSTOM1, level, L"%S", line.data()));
+    ::strncpy_s(prev.data(), prev.size(), line.data(), _TRUNCATE);
 }

@@ -28,10 +28,10 @@
 
 std::wstring CStringFromGUID(const GUID &guid)
 {
-    WCHAR null[128U]{ 0 };
-    WCHAR buff[128U]{ 0 };
-    StringFromGUID2(GUID_NULL, null, 127);
-    return std::wstring(StringFromGUID2(guid, buff, 127) > 0 ? buff : null);
+    std::array<WCHAR, 128U> null{};
+    std::array<WCHAR, 128U> buff{};
+    StringFromGUID2(GUID_NULL, null.data(), 127);
+    return std::wstring((StringFromGUID2(guid, buff.data(), 127) > 0) ? buff.data() : null.data());
 }
 
 // filter registration helpers

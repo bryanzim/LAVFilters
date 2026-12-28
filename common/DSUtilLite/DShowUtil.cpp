@@ -30,6 +30,8 @@
 #include <Shlwapi.h>
 #endif
 
+#include <array>
+
 
 //
 // Usage: SetThreadName (-1, "MainThread");
@@ -213,10 +215,10 @@ BOOL FilterInGraphWithInputSubtype(const GUID &clsid, IFilterGraph *pFG, const G
 
 std::wstring WStringFromGUID(const GUID &guid)
 {
-    WCHAR null[128U]{ 0 };
-    WCHAR buff[128U]{ 0 };
-    StringFromGUID2(GUID_NULL, null, 127);
-    return std::wstring(StringFromGUID2(guid, buff, 127) > 0 ? buff : null);
+    std::array<WCHAR, 128U> null{};
+    std::array<WCHAR, 128U> buff{};
+    StringFromGUID2(GUID_NULL, null.data(), 127);
+    return std::wstring((StringFromGUID2(guid, buff.data(), 127) > 0) ? buff.data() : null.data());
 }
 
 int SafeMultiByteToWideChar(UINT CodePage, DWORD dwFlags, LPCSTR lpMultiByteStr, int cbMultiByte, LPWSTR lpWideCharStr,
@@ -929,7 +931,8 @@ BOOL IsWindows10BuildOrNewer(DWORD dwBuild)
 
 void __cdecl debugprintf(LPCWSTR format, ...)
 {
-    WCHAR buf[4096U], *p{ buf };
+    std::array<WCHAR, 4096U> buf{};
+    WCHAR *p{ buf.data() };
     va_list args;
     int n{ 0 };
 
@@ -939,7 +942,7 @@ void __cdecl debugprintf(LPCWSTR format, ...)
 
     p += (n < 0) ? (4096 - 3) : n;
 
-    while ((p > buf) && std::isspace(p[-1])) {
+    while ((p > buf.data()) && std::isspace(p[-1])) {
         *--p = L'\0';
     }
 
@@ -947,7 +950,7 @@ void __cdecl debugprintf(LPCWSTR format, ...)
     *p++ = L'\n';
     *p = L'\0';
 
-    OutputDebugString(buf);
+    OutputDebugString(buf.data());
 }
 
 BOOL CheckApplicationBlackList(LPCTSTR subkey)

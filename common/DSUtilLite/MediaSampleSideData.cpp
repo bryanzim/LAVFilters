@@ -90,7 +90,7 @@ STDMETHODIMP_(ULONG) CMediaSampleSideData::Release()
 
 void CMediaSampleSideData::ReleaseSideData()
 {
-    const CAutoLock Lock(&m_csSideData);
+    const CAutoLock Lock{ &m_csSideData };
 
     for (auto it{ m_SideData.begin() }; it != m_SideData.end(); ++it)
     {
@@ -106,7 +106,7 @@ STDMETHODIMP CMediaSampleSideData::SetSideData(GUID guidType, const BYTE *pData,
 {
     if (!pData || !size) { return E_POINTER; }
 
-    const CAutoLock Lock(&m_csSideData);
+    const CAutoLock Lock{ &m_csSideData };
 
     const auto it{ m_SideData.find(guidType) };
     if (it != m_SideData.end())
@@ -148,7 +148,7 @@ STDMETHODIMP CMediaSampleSideData::GetSideData(GUID guidType, const BYTE **pData
 {
     if (!pData || !pSize) { return E_POINTER; }
 
-    const CAutoLock Lock(&m_csSideData);
+    const CAutoLock Lock{ &m_csSideData };
 
     const auto it{ m_SideData.find(guidType) };
     if (it != m_SideData.end())

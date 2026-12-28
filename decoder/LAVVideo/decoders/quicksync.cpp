@@ -61,16 +61,18 @@ static const FOURCC FourCC_WMV3{ mmioFOURCC('W', 'M', 'V', '3') };
 static const FOURCC FourCC_H264{ mmioFOURCC('H', '2', '6', '4') };
 static const FOURCC FourCC_AVC1{ mmioFOURCC('A', 'V', 'C', '1') };
 
-static struct
+struct QuicksyncCodecsEntry
 {
     AVCodecID ffcodec;
     FOURCC fourCC;
-} quicksync_codecs[]{ 
+};
+
+static std::array<QuicksyncCodecsEntry, 4U> quicksync_codecs{{ 
     {AV_CODEC_ID_MPEG2VIDEO, FourCC_MPG2},
     {AV_CODEC_ID_VC1, FourCC_VC1},
     {AV_CODEC_ID_WMV3, FourCC_WMV3},
     {AV_CODEC_ID_H264, FourCC_H264},
-};
+}};
 
 ////////////////////////////////////////////////////////////////////////////////
 // CQSMediaSample Implementation

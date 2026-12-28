@@ -114,18 +114,18 @@ class CLAVOutputPin
 
     void SetNewMediaTypes(std::deque<CMediaType> pmts)
     {
-        const CAutoLock lock(&m_csMT);
+        const CAutoLock lock{ &m_csMT };
         m_mts = pmts;
         SetQueueSizes();
     }
     void SendMediaType(CMediaType *mt)
     {
-        const CAutoLock lock(&m_csMT);
+        const CAutoLock lock{ &m_csMT };
         m_newMT = mt;
     }
     void SetStreamMediaType(CMediaType *mt)
     {
-        const CAutoLock lock(&m_csMT);
+        const CAutoLock lock{ &m_csMT };
         m_StreamMT = *mt;
     }
 

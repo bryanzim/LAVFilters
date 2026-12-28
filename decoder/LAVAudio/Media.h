@@ -19,6 +19,8 @@
 
 #pragma once
 
+#include "LAVAudioSettings.h"
+
 #include <array>
 #include <cstdint>
 

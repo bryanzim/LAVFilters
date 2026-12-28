@@ -26,6 +26,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <array>
 
 
 LAV_TARGET("ssse3")
@@ -97,12 +98,12 @@ DECLARE_CONV_FUNC_IMPL(convert_rgb48_rgb32_ssse3)
 template <int out32> DECLARE_CONV_FUNC_IMPL(convert_rgb48_rgb)
 {
     // Byte Swap to BGR layout
-    std::uint8_t *dstBS[4U]{ nullptr};
+    std::array<std::uint8_t *, 4U> dstBS{ nullptr};
     dstBS[0U] = reinterpret_cast<BYTE *>(av_malloc(height * srcStride[0U]));
     if (dstBS[0U] == nullptr) { return E_OUTOFMEMORY; }
 
     SwsContext * ctx{ GetSWSContext(width, height, GetFFInput(), AV_PIX_FMT_BGR48LE, SWS_POINT) };
-    sws_scale2(ctx, src, srcStride, 0, height, dstBS, srcStride);
+    sws_scale2(ctx, src, srcStride, 0, height, dstBS.data(), srcStride);
 
     // Dither to RGB24/32 with SSE2
     const std::uint16_t * rgb{ reinterpret_cast<const std::uint16_t *>(dstBS[0U]) };

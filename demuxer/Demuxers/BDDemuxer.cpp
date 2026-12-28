@@ -194,7 +194,7 @@ STDMETHODIMP CBDDemuxer::NonDelegatingQueryInterface(REFIID riid, void **ppv)
 // Demuxer Functions
 STDMETHODIMP CBDDemuxer::Open(LPCOLESTR pszFileName, [[maybe_unused]] LPCOLESTR pszUserAgent, [[maybe_unused]] LPCOLESTR pszReferrer)
 {
-    const CAutoLock lock(m_pLock);
+    const CAutoLock lock{ m_pLock };
     HRESULT hr{ S_OK };
 
     // Convert the filename from wchar to char for libbluray

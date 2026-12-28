@@ -110,7 +110,7 @@ done:
 // D3D11 decoder implementation
 ////////////////////////////////////////////////////////////////////////////////
 
-static const D3D_FEATURE_LEVEL s_D3D11Levels[]{ 
+static const std::array<D3D_FEATURE_LEVEL, 6U> s_D3D11Levels{ 
     D3D_FEATURE_LEVEL_12_1,
     D3D_FEATURE_LEVEL_12_0,
     D3D_FEATURE_LEVEL_11_1,

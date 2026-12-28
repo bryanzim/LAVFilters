@@ -33,6 +33,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
+#include <array>
 
 
 // 250fps is the highest we accept as "sane"
@@ -44,7 +45,7 @@ CLAVFVideoHelper g_VideoHelper;
 
 // Map codec ids to media subtypes
 // clang-format off
-static FormatMapping video_map[]{ 
+static std::array<FormatMapping, 26U> video_map{{ 
   { AV_CODEC_ID_H263,       &MEDIASUBTYPE_H263,         0,                      nullptr },
   { AV_CODEC_ID_H263I,      &MEDIASUBTYPE_I263,         0,                      nullptr },
   { AV_CODEC_ID_H264,       &MEDIASUBTYPE_AVC1,         0,                      &FORMAT_MPEG2Video },
@@ -71,7 +72,7 @@ static FormatMapping video_map[]{
   { AV_CODEC_ID_WEBP_ANIM,  &MEDIASUBTYPE_WEBP_ANIM,    MKTAG('V','P','8','X'), &FORMAT_VideoInfo2 },
   { AV_CODEC_ID_APV,        &MEDIASUBTYPE_APV1,         MKTAG('A','P','V','1'), &FORMAT_VideoInfo2 },
   { AV_CODEC_ID_PRORES_RAW, &MEDIASUBTYPE_aprn,        0,                      &FORMAT_VideoInfo2 },
-};
+}};
 // clang-format on
 
 CMediaType CLAVFVideoHelper::initVideoType(AVCodecID codecId, unsigned int &codecTag, std::string container)
