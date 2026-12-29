@@ -150,7 +150,7 @@ DWORD avc_quant(BYTE *src, BYTE *dst, int extralen)
     // Two runs, for sps and pps
     for (int i{ 0 }; i < 2; ++i)
     {
-        for (int n{ *(++src) & 0x1f }; n > 0; --n)
+        for (int n{ *(src++) & 0x1f }; n > 0; --n)
         {
             const unsigned len{ ((static_cast<unsigned>(src[0U]) << 8) | src[1U]) + 2 };
             if ((src + len > src_end) || (dst + len > dst_end))
