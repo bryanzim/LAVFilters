@@ -8,4 +8,5 @@
 	branch = master
 [submodule "qsdecoder"]
 	path = qsdecoder
-	url = https://gitea.1f0.de/LAV/qsdecoder.git
+	url = https://github.com/bryanzim/qsdecoder.git
+	branch = master
