@@ -382,15 +382,27 @@ VORBISFORMAT *CLAVFAudioHelper::CreateVorbis(const AVStream *avstream, ULONG *si
 
 VORBISFORMAT2 *CLAVFAudioHelper::CreateVorbis2(const AVStream *avstream, ULONG *size)
 {
+    *size = 0;
+    if ((avstream == nullptr) || (avstream->codecpar == nullptr) || (avstream->codecpar->extradata == nullptr) ||
+        (avstream->codecpar->extradata_size < 1))
+    {
+        return nullptr;
+    }
+
     BYTE * p{ avstream->codecpar->extradata };
+    BYTE * const end{ p + avstream->codecpar->extradata_size };
     std::vector<int> sizes;
     // read the number of blocks, and then the sizes of the individual blocks
-    for (BYTE n{ *++p }; n > 0; --n)
+    for (BYTE n{ *p++ }; n > 0; --n)
     {
         int blockSize{ 0 };
         // Xiph Lacing
         do
         {
+            if (p >= end)
+            {
+                return nullptr;
+            }
             blockSize += *p;
         } while (*p++ == 0xFF);
         sizes.push_back(blockSize);
@@ -402,8 +414,13 @@ VORBISFORMAT2 *CLAVFAudioHelper::CreateVorbis2(const AVStream *avstream, ULONG *
     }
 
     // Get the size of the last block
-    sizes.push_back(avstream->codecpar->extradata_size - static_cast<int>((p - avstream->codecpar->extradata)) - totalsize);
-    totalsize += sizes[sizes.size() - 1];
+    const int lastSize{ avstream->codecpar->extradata_size - static_cast<int>((p - avstream->codecpar->extradata)) - totalsize };
+    if (lastSize < 0)
+    {
+        return nullptr;
+    }
+    sizes.push_back(lastSize);
+    totalsize += lastSize;
 
     // 3 blocks is the currently valid Vorbis format
     if (sizes.size() == 3)
@@ -425,6 +442,5 @@ VORBISFORMAT2 *CLAVFAudioHelper::CreateVorbis2(const AVStream *avstream, ULONG *
         *size = sizeof(VORBISFORMAT2) + totalsize;
         return pvf2;
     }
-    *size = 0;
     return nullptr;
 }

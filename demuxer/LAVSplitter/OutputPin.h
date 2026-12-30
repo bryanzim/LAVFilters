@@ -48,6 +48,8 @@ class CLAVOutputPin
                   CBaseDemuxer::StreamType pinType = CBaseDemuxer::unknown, const char *container = "");
     virtual ~CLAVOutputPin();
 
+    friend struct LavUnitPinAccess;
+
     DECLARE_IUNKNOWN;
     STDMETHODIMP NonDelegatingQueryInterface(REFIID riid, void **ppv);
 

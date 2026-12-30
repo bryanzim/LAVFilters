@@ -94,9 +94,11 @@ template <class pixT, int nv12> DECLARE_BLEND_FUNC_IMPL(blend_yuv_c)
     int yPos{ position.y };
     int xPos{ position.x };
 
-    const int hsub{ nv12 || ((pixFmt == LAVPixFmt_YUV420) || (pixFmt == LAVPixFmt_YUV420bX) || (pixFmt == LAVPixFmt_NV12)) };
-    const int vsub{ nv12 || ((pixFmt != LAVPixFmt_YUV444) && (pixFmt != LAVPixFmt_YUV444bX)) };
-    const int shift{ sizeof(pixT) > 1 ? bpp - 8 : 0 };
+    const int hsub{ nv12 || ((pixFmt == LAVPixFmt_YUV420) || (pixFmt == LAVPixFmt_YUV420bX) || (pixFmt == LAVPixFmt_NV12) ||
+                             (pixFmt == LAVPixFmt_YUV422) || (pixFmt == LAVPixFmt_YUV422bX) || (pixFmt == LAVPixFmt_P016)) };
+    const int vsub{ nv12 || ((pixFmt == LAVPixFmt_YUV420) || (pixFmt == LAVPixFmt_YUV420bX) || (pixFmt == LAVPixFmt_NV12) ||
+                             (pixFmt == LAVPixFmt_P016)) };
+    const int shift{ (sizeof(pixT) > 1) ? (bpp - 8) : 0 };
 
     for (line = 0; line < h; ++line)
     {
@@ -135,20 +137,22 @@ template <class pixT, int nv12> DECLARE_BLEND_FUNC_IMPL(blend_yuv_c)
         pixT * dstV{ reinterpret_cast<pixT *>((v + (line + yPos) * outStrideUV)) + xPos };
         const BYTE * srcV{ subV + line * inStrideUV };
 
-        const BYTE * srcA{ subA + (line * inStride * (std::ptrdiff_t(1) << hsub)) };
+        const BYTE *srcA{ subA + (line * inStride * (std::ptrdiff_t(1) << vsub)) };
         for (col = 0; col < w; ++col)
         {
             // Average Alpha
             int alpha{ 0 };
-            if (hsub && vsub && (col + 1 < w) && (line + 1 < h))
+            if ((hsub != 0) && (vsub != 0) && ((col + 1) < w) && ((line + 1) < h))
             {
                 alpha = (srcA[0U] + srcA[inStride] + srcA[1U] + srcA[inStride + 1]) >> 2;
             }
-            else if (hsub || vsub)
+            else if ((hsub != 0) && ((col + 1) < w))
             {
-                const int alpha_h{ hsub && (col + 1 < w) ? (srcA[0U] + srcA[1U]) >> 1 : srcA[0U] };
-                const int alpha_v{ vsub && (line + 1 < h) ? (srcA[0U] + srcA[inStride]) >> 1 : srcA[0U] };
-                alpha = (alpha_h + alpha_v) >> 1;
+                alpha = (srcA[0U] + srcA[1U]) >> 1;
+            }
+            else if ((vsub != 0) && ((line + 1) < h))
+            {
+                alpha = (srcA[0U] + srcA[inStride]) >> 1;
             }
             else
             {
@@ -186,7 +190,7 @@ template <class pixT, int nv12> DECLARE_BLEND_FUNC_IMPL(blend_yuv_c)
                     break;
                 }
             }
-            srcA += std::ptrdiff_t(1) << vsub;
+            srcA += std::ptrdiff_t(1) << hsub;
         }
     }
 

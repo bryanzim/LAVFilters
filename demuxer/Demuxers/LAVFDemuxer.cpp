@@ -562,6 +562,10 @@ trynoformat:
             DbgLog((LOG_ERROR, 0, TEXT(" -> trying again without specific format")));
             format = nullptr;
             avformat_close_input(&m_avFormat);
+            if (byteContext)
+            {
+                avio_seek(byteContext, 0, SEEK_SET);
+            }
             goto trynoformat;
         }
         goto done;
@@ -1423,17 +1427,30 @@ STDMETHODIMP CLAVFDemuxer::CreatePacketMediaType(Packet *pPacket, enum AVCodecID
                 }
                 else if (pmt->formattype == FORMAT_VorbisFormat2)
                 {
+                    bool valid{ (extradata != nullptr) && (extradata_size >= 1) };
                     BYTE * p{ extradata };
+                    BYTE * const end{ valid ? (extradata + extradata_size) : nullptr };
                     std::vector<int> sizes;
-                    for (BYTE n{ *++p }; n > 0; --n)
+                    if (valid)
                     {
-                        int size{ 0 };
-                        // Xiph Lacing
-                        do
+                        for (BYTE n{ *p++ }; (n > 0) && valid; --n)
                         {
-                            size += *p;
-                        } while (*p++ == 0xFF);
-                        sizes.push_back(size);
+                            int size{ 0 };
+                            // Xiph Lacing
+                            do
+                            {
+                                if (p >= end)
+                                {
+                                    valid = false;
+                                    break;
+                                }
+                                size += *p;
+                            } while (valid && (*p++ == 0xFF));
+                            if (valid)
+                            {
+                                sizes.push_back(size);
+                            }
+                        }
                     }
 
                     int totalsize{ 0 };
@@ -1441,12 +1458,13 @@ STDMETHODIMP CLAVFDemuxer::CreatePacketMediaType(Packet *pPacket, enum AVCodecID
                         totalsize += sizes[i];
                     }
 
-                    sizes.push_back(extradata_size - static_cast<int>((p - extradata)) - totalsize);
-                    totalsize += sizes[sizes.size() - 1];
-
-                    // 3 blocks is the currently valid Vorbis format
-                    if (sizes.size() == 3)
+                    const int lastSize{ valid ? (extradata_size - static_cast<int>((p - extradata)) - totalsize) : -1 };
+                    if (valid && (sizes.size() == 2) && (lastSize >= 0))
                     {
+                        sizes.push_back(lastSize);
+                        totalsize += lastSize;
+
+                        // 3 blocks is the currently valid Vorbis format
                         VORBISFORMAT2 * pvf2{ reinterpret_cast<VORBISFORMAT2 *>(pmt->ReallocFormatBuffer(sizeof(VORBISFORMAT2) + totalsize)) };
                         BYTE * p2{ reinterpret_cast<BYTE *>(pvf2) + sizeof(VORBISFORMAT2) };
                         for (unsigned int i{ 0U }; i < sizes.size(); p += sizes[i], p2 += sizes[i], ++i)
@@ -1842,7 +1860,8 @@ STDMETHODIMP CLAVFDemuxer::GetNextPacket(Packet **ppPacket)
                 pPacket->dwFlags &= ~LAV_PACKET_PARSED;
             }
 
-            if (stream->codecpar->codec_id == AV_CODEC_ID_SRT)
+            if ((stream->codecpar->codec_id == AV_CODEC_ID_SRT) ||
+                (stream->codecpar->codec_id == AV_CODEC_ID_SUBRIP))
             {
                 pPacket->dwFlags |= LAV_PACKET_SRT;
             }
@@ -1904,7 +1923,10 @@ STDMETHODIMP CLAVFDemuxer::GetNextPacket(Packet **ppPacket)
         }
 
         pPacket->bSyncPoint = pkt.flags & AV_PKT_FLAG_KEY;
-        pPacket->bDiscontinuity = !m_pBluRay && (pkt.flags & AV_PKT_FLAG_CORRUPT);
+        if (!m_pBluRay && (pkt.flags & AV_PKT_FLAG_CORRUPT))
+        {
+            pPacket->bDiscontinuity = TRUE;
+        }
 #ifdef DEBUG
         if (pkt.flags & AV_PKT_FLAG_CORRUPT) {
             DbgLog((LOG_TRACE, 10, L"::GetNextPacket() - Signaling Discontinuinty because of corrupt package"));

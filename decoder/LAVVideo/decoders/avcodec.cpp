@@ -1598,6 +1598,54 @@ STDMETHODIMP CDecAvcodec::GetPixelFormat(LAVPixelFormat *pPix, int *pBpp, LAVPix
     return S_OK;
 }
 
+static bool ConvertPackedBigEndian(const AVFrame *pFrame, LAVFrame *pOutFrame, const AVPixelFormat dstFormat)
+{
+    const AVPixelFormat srcFormat{ static_cast<AVPixelFormat>(pFrame->format) };
+    int swapWidth{ 0 };
+    if (((srcFormat == AV_PIX_FMT_Y210BE) && (dstFormat == AV_PIX_FMT_Y210)) ||
+        ((srcFormat == AV_PIX_FMT_Y212BE) && ((dstFormat == AV_PIX_FMT_Y212) || (dstFormat == AV_PIX_FMT_Y216))) ||
+        ((srcFormat == AV_PIX_FMT_Y216BE) && (dstFormat == AV_PIX_FMT_Y216)) ||
+        ((srcFormat == AV_PIX_FMT_XV48BE) && (dstFormat == AV_PIX_FMT_XV48)))
+    {
+        swapWidth = 2;
+    }
+    else if ((srcFormat == AV_PIX_FMT_XV30BE) && (dstFormat == AV_PIX_FMT_XV30))
+    {
+        swapWidth = 4;
+    }
+    else
+    {
+        return false;
+    }
+
+    const std::size_t pixelBytes{ (srcFormat == AV_PIX_FMT_XV48BE) ? 8U : 4U };
+    const std::size_t lineBytes{ static_cast<std::size_t>(pFrame->width) * pixelBytes };
+    for (int line{ 0 }; line < pFrame->height; ++line)
+    {
+        const BYTE *src{ pFrame->data[0U] + (static_cast<std::ptrdiff_t>(line) * pFrame->linesize[0U]) };
+        BYTE *dst{ pOutFrame->data[0U] + (static_cast<std::ptrdiff_t>(line) * pOutFrame->stride[0U]) };
+        if (swapWidth == 2)
+        {
+            for (std::size_t index{ 0U }; (index + 1U) < lineBytes; index += 2U)
+            {
+                dst[index] = src[index + 1U];
+                dst[index + 1U] = src[index];
+            }
+        }
+        else
+        {
+            for (std::size_t index{ 0U }; (index + 3U) < lineBytes; index += 4U)
+            {
+                dst[index] = src[index + 3U];
+                dst[index + 1U] = src[index + 2U];
+                dst[index + 2U] = src[index + 1U];
+                dst[index + 3U] = src[index];
+            }
+        }
+    }
+    return true;
+}
+
 STDMETHODIMP CDecAvcodec::ConvertPixFmt(AVFrame *pFrame, LAVFrame *pOutFrame)
 {
     // Allocate the buffers to write into
@@ -1608,6 +1656,12 @@ STDMETHODIMP CDecAvcodec::ConvertPixFmt(AVFrame *pFrame, LAVFrame *pOutFrame)
 
     // Map to swscale compatible format
     const AVPixelFormat dstFormat{ getFFPixelFormatFromLAV(pOutFrame->format, pOutFrame->bpp) };
+
+    // Packed Y210/Y212/Y216/XV30 big-endian sources are not swscale inputs
+    if (ConvertPackedBigEndian(pFrame, pOutFrame, dstFormat))
+    {
+        return S_OK;
+    }
 
     // Get a context
     m_pSwsContext = sws_getCachedContext(m_pSwsContext, pFrame->width, pFrame->height, static_cast<AVPixelFormat>(pFrame->format),

@@ -96,7 +96,13 @@ CLAVAudio::CLAVAudio([[maybe_unused]] LPUNKNOWN pUnk, HRESULT *phr)
         return;
     }
 
+#ifdef LAV_UNIT
+    LoadDefaults();
+    m_bRuntimeConfig = TRUE;
+#else
     LoadSettings();
+#endif
+
 
     InitBitstreaming();
 
@@ -2804,10 +2810,12 @@ HRESULT CLAVAudio::QueueOutput(BufferDetails &buffer)
     const double dOffset{ std::fmod(dDuration, 1.0) };
 
     // Don't exceed the buffer
+#ifndef LAV_UNIT
     if ((dDuration >= PCM_BUFFER_MAX_DURATION) || ((dDuration >= PCM_BUFFER_MIN_DURATION) && (dOffset <= FLT_EPSILON)))
     {
         hr = FlushOutput();
     }
+#endif
 
     return hr;
 }

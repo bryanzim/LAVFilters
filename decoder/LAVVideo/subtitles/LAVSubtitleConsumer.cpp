@@ -257,6 +257,7 @@ STDMETHODIMP CLAVSubtitleConsumer::SelectBlendFunction()
     case LAVPixFmt_YUV420bX:
     case LAVPixFmt_YUV422bX:
     case LAVPixFmt_YUV444bX: blend = &CLAVSubtitleConsumer::blend_yuv_c<std::uint16_t, 0>; break;
+    case LAVPixFmt_YUY2: blend = &CLAVSubtitleConsumer::blend_yuv_c<std::uint8_t, 0>; break;
     default: DbgLog((LOG_ERROR, 10, L"ProcessSubtitleBitmap(): No Blend function available")); blend = nullptr;
     }
 
@@ -394,7 +395,66 @@ STDMETHODIMP CLAVSubtitleConsumer::ProcessSubtitleBitmap(LAVPixelFormat pixFmt, 
     ASSERT((subPosition.x + subSize.cx) <= videoRect.right);
     ASSERT((subPosition.y + subSize.cy) <= videoRect.bottom);
 
-    if (blend) {
+    if ((pixFmt == LAVPixFmt_YUY2) && (blend != nullptr) && (videoData[0U] != nullptr))
+    {
+        const int videoWidth{ videoRect.right - videoRect.left };
+        const int videoHeight{ videoRect.bottom - videoRect.top };
+        const std::ptrdiff_t yStride{ videoWidth };
+        const std::ptrdiff_t uvStride{ videoWidth / 2 };
+        BYTE *yPlane{ reinterpret_cast<BYTE *>(av_mallocz(static_cast<std::size_t>(yStride * videoHeight) + AV_INPUT_BUFFER_PADDING_SIZE)) };
+        BYTE *uPlane{ reinterpret_cast<BYTE *>(av_mallocz(static_cast<std::size_t>(uvStride * videoHeight) + AV_INPUT_BUFFER_PADDING_SIZE)) };
+        BYTE *vPlane{ reinterpret_cast<BYTE *>(av_mallocz(static_cast<std::size_t>(uvStride * videoHeight) + AV_INPUT_BUFFER_PADDING_SIZE)) };
+        if ((yPlane == nullptr) || (uPlane == nullptr) || (vPlane == nullptr))
+        {
+            av_freep(&yPlane);
+            av_freep(&uPlane);
+            av_freep(&vPlane);
+            goto fail;
+        }
+
+        for (int row{ 0 }; row < videoHeight; ++row)
+        {
+            const BYTE *src{ videoData[0U] + (row * videoStride[0U]) };
+            BYTE *dstY{ yPlane + (row * yStride) };
+            BYTE *dstU{ uPlane + (row * uvStride) };
+            BYTE *dstV{ vPlane + (row * uvStride) };
+            for (int col{ 0 }; (col + 1) < videoWidth; col += 2)
+            {
+                dstY[col] = src[0U];
+                dstU[col / 2] = src[1U];
+                dstY[col + 1] = src[2U];
+                dstV[col / 2] = src[3U];
+                src += 4;
+            }
+        }
+
+        BYTE *planar[4U]{ yPlane, uPlane, vPlane, nullptr };
+        std::ptrdiff_t planarStride[4U]{ yStride, uvStride, uvStride, 0 };
+        (this->*blend)(planar, planarStride, videoRect, subData.data(), subStride.data(), subPosition, subSize,
+                       LAVPixFmt_YUV422, 8);
+
+        for (int row{ 0 }; row < videoHeight; ++row)
+        {
+            BYTE *dst{ videoData[0U] + (row * videoStride[0U]) };
+            const BYTE *srcY{ yPlane + (row * yStride) };
+            const BYTE *srcU{ uPlane + (row * uvStride) };
+            const BYTE *srcV{ vPlane + (row * uvStride) };
+            for (int col{ 0 }; (col + 1) < videoWidth; col += 2)
+            {
+                dst[0U] = srcY[col];
+                dst[1U] = srcU[col / 2];
+                dst[2U] = srcY[col + 1];
+                dst[3U] = srcV[col / 2];
+                dst += 4;
+            }
+        }
+
+        av_freep(&yPlane);
+        av_freep(&uPlane);
+        av_freep(&vPlane);
+    }
+    else if (blend)
+    {
         (this->*blend)(videoData, videoStride, videoRect, subData.data(), subStride.data(), subPosition, subSize, pixFmt, bpp);
     }
 

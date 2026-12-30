@@ -407,7 +407,8 @@ STDMETHODIMP CLAVFStreamInfo::CreateVideoMediaType(AVFormatContext *avctx, AVStr
         {
             // If we send the cyberlink subtype first, it'll work with it, and with ffdshow, dmo and mpc-hc internal
             VIDEOINFOHEADER2 * vih2{ reinterpret_cast<VIDEOINFOHEADER2 *>(mtype.pbFormat) };
-            if (*(reinterpret_cast<BYTE *>(vih2) + sizeof(VIDEOINFOHEADER2)) == 0)
+            if ((mtype.cbFormat > sizeof(VIDEOINFOHEADER2)) &&
+                (*(reinterpret_cast<BYTE *>(vih2) + sizeof(VIDEOINFOHEADER2)) == 0))
             {
                 mtype.subtype = MEDIASUBTYPE_WVC1_CYBERLINK;
                 mtypes.push_back(mtype);
