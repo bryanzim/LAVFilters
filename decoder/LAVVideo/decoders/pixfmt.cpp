@@ -286,7 +286,9 @@ AVPixelFormatMapping getFFToLAVPixFmtMapping(AVPixelFormat pixfmt)
 
     if ((result.lavpixfmt != LAVPixFmt_YUV420bX) && (result.lavpixfmt != LAVPixFmt_YUV422bX) &&
         (result.lavpixfmt != LAVPixFmt_YUV444bX) && (result.lavpixfmt != LAVPixFmt_P016) &&
-        (result.lavpixfmt != LAVPixFmt_Y216)) {
+        (result.lavpixfmt != LAVPixFmt_Y216) && (result.lavpixfmt != LAVPixFmt_Y410) &&
+        (result.lavpixfmt != LAVPixFmt_Y416))
+    {
         result.bpp = 8;
     }
 

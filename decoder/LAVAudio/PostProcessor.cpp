@@ -754,11 +754,12 @@ HRESULT CLAVAudio::PostProcess(BufferDetails *buffer)
     // Check if current output uses back layout, and keep it active in that case
     if (buffer->layout.u.mask == AV_CH_LAYOUT_5POINT1)
     {
-        WAVEFORMATEX * wfe{ reinterpret_cast<WAVEFORMATEX *>(m_pOutput->CurrentMediaType().Format()) };
-        if (wfe->wFormatTag == WAVE_FORMAT_EXTENSIBLE)
+        WAVEFORMATEX *wfe{ reinterpret_cast<WAVEFORMATEX *>(m_pOutput->CurrentMediaType().Format()) };
+        if ((wfe != nullptr) && (wfe->wFormatTag == WAVE_FORMAT_EXTENSIBLE))
         {
-            WAVEFORMATEXTENSIBLE * wfex{ reinterpret_cast<WAVEFORMATEXTENSIBLE *>(wfe) };
-            if (wfex->dwChannelMask == AV_CH_LAYOUT_5POINT1_BACK) {
+            WAVEFORMATEXTENSIBLE *wfex{ reinterpret_cast<WAVEFORMATEXTENSIBLE *>(wfe) };
+            if (wfex->dwChannelMask == AV_CH_LAYOUT_5POINT1_BACK)
+            {
                 buffer->layout.u.mask = AV_CH_LAYOUT_5POINT1_BACK;
             }
         }

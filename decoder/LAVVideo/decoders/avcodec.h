@@ -39,6 +39,8 @@ class CDecAvcodec : public CDecBase
     explicit CDecAvcodec();
     virtual ~CDecAvcodec(void);
 
+    friend struct LavUnitDecoderAccess;
+
     // ILAVDecoder
     STDMETHODIMP InitDecoder(AVCodecID codec, const CMediaType *pmt, const MediaSideDataFFMpeg *pSideData);
     STDMETHODIMP Decode(const BYTE *buffer, int buflen, REFERENCE_TIME rtStart, REFERENCE_TIME rtStop, BOOL bSyncPoint,

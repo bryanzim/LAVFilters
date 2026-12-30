@@ -613,7 +613,7 @@ HRESULT CLAVAudio::ParseRealAudioHeader(const BYTE *extra, const std::size_t ext
 // Gets a sample from the buffer for processing
 // The sample is returned as a floating point, with either single or double precision, depending on the template type
 // DO NOT USE WITH AN INTEGER TYPE - only double and float are allowed
-template <class T> T get_sample_from_buffer(const BYTE *const pBuffer, LAVAudioSampleFormat sfFormat)
+template <class T> T get_sample_from_buffer(const BYTE *pBuffer, LAVAudioSampleFormat sfFormat)
 {
     T fSample{ 0.0 };
     switch (sfFormat)
@@ -822,6 +822,9 @@ LAVAudioSampleFormat CLAVAudio::GetBestAvailableSampleFormat(LAVAudioSampleForma
 }
 
 // Copy of ff_spdif_bswap_buf16, which sadly is a private symbol
+template float get_sample_from_buffer<float>(const BYTE *pBuffer, LAVAudioSampleFormat sfFormat);
+template double get_sample_from_buffer<double>(const BYTE *pBuffer, LAVAudioSampleFormat sfFormat);
+
 void lav_spdif_bswap_buf16(std::uint16_t *dst, const std::uint16_t *src, int w)
 {
     int i{ 0 };

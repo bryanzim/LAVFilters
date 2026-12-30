@@ -8,7 +8,7 @@
 
 __declspec(align(16)) static __m128i cur_seed;
 
-void srand_sse(unsigned int seed)
+inline void srand_sse(unsigned int seed)
 {
     cur_seed = _mm_set_epi32(seed, seed + 1, seed, seed + 1);
 }

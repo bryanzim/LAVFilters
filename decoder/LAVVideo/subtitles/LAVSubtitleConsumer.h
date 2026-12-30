@@ -52,6 +52,8 @@ class CLAVSubtitleConsumer
   public:
     explicit CLAVSubtitleConsumer(CLAVVideo *pLAVVideo);
     virtual ~CLAVSubtitleConsumer(void);
+
+    friend struct LavUnitSubtitleAccess;
     DECLARE_IUNKNOWN;
     STDMETHODIMP NonDelegatingQueryInterface(REFIID riid, void **ppv);
 

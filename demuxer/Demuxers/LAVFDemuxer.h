@@ -57,6 +57,8 @@ class CLAVFDemuxer
     CLAVFDemuxer(CCritSec *pLock, ILAVFSettingsInternal *settings);
     ~CLAVFDemuxer();
 
+    friend class LavUnitDemuxerAccess;
+
     static std::set<FormatInfo> GetFormatList();
 
     // IUnknown

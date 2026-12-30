@@ -557,4 +557,141 @@ if(LAV_FFMPEG_FOUND AND LAV_FFMPEG_HEADERS_READY)
     lav_enable_sse2(LAVVideo)
     set_target_properties(LAVVideo PROPERTIES OUTPUT_NAME "LAVVideo" SUFFIX ".ax")
     add_dependencies(LAVVideo lav_stage_runtime)
+
+    include(CTest)
+    enable_testing()
+
+    add_library(lav_unit_video OBJECT
+        "${LAV_ROOT}/decoder/LAVVideo/decoders/avcodec.cpp"
+        "${LAV_ROOT}/decoder/LAVVideo/decoders/pixfmt.cpp"
+        "${LAV_ROOT}/decoder/LAVVideo/LAVPixFmtConverter.cpp"
+        "${LAV_ROOT}/decoder/LAVVideo/Media.cpp"
+        "${LAV_ROOT}/decoder/LAVVideo/parsers/AnnexBConverter.cpp"
+        "${LAV_ROOT}/decoder/LAVVideo/parsers/H264SequenceParser.cpp"
+        "${LAV_ROOT}/decoder/LAVVideo/parsers/HEVCSequenceParser.cpp"
+        "${LAV_ROOT}/decoder/LAVVideo/parsers/MPEG2HeaderParser.cpp"
+        "${LAV_ROOT}/decoder/LAVVideo/parsers/VC1HeaderParser.cpp"
+        "${LAV_ROOT}/decoder/LAVVideo/pixconv/convert_direct.cpp"
+        "${LAV_ROOT}/decoder/LAVVideo/pixconv/convert_generic.cpp"
+        "${LAV_ROOT}/decoder/LAVVideo/pixconv/interleave.cpp"
+        "${LAV_ROOT}/decoder/LAVVideo/pixconv/pixconv.cpp"
+        "${LAV_ROOT}/decoder/LAVVideo/pixconv/rgb2rgb_unscaled.cpp"
+        "${LAV_ROOT}/decoder/LAVVideo/pixconv/yuv2rgb.cpp"
+        "${LAV_ROOT}/decoder/LAVVideo/pixconv/yuv2yuv_unscaled.cpp"
+        "${LAV_ROOT}/decoder/LAVVideo/pixconv/yuv420_yuy2.cpp"
+        "${LAV_ROOT}/decoder/LAVVideo/pixconv/yuv444_ayuv.cpp"
+        "${LAV_ROOT}/decoder/LAVVideo/subtitles/LAVSubtitleConsumer.cpp"
+        "${LAV_ROOT}/decoder/LAVVideo/subtitles/SubRenderOptionsImpl.cpp"
+        "${LAV_ROOT}/decoder/LAVVideo/subtitles/blend/blend_generic.cpp"
+        "${LAV_ROOT}/tests/stub_video.cpp")
+    target_include_directories(lav_unit_video BEFORE PRIVATE
+        "${LAV_ROOT}/common/DSUtilLite"
+        "${LAV_ROOT}/decoder/LAVVideo")
+    target_include_directories(lav_unit_video PRIVATE
+        "${LAV_ROOT}/qsdecoder"
+        "${LAV_ROOT}/decoder/LAVVideo/decoders/mvc/include")
+    target_link_libraries(lav_unit_video PRIVATE lav_common)
+    target_precompile_headers(lav_unit_video PRIVATE "${LAV_ROOT}/decoder/LAVVideo/stdafx.h")
+    target_compile_definitions(lav_unit_video PRIVATE LAVVIDEO_EXPORTS)
+    lav_enable_sse2(lav_unit_video)
+    if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+        target_compile_options(lav_unit_video PRIVATE "/clang:-msse4.1")
+    endif()
+
+    add_library(lav_unit_audio OBJECT
+        "${LAV_ROOT}/decoder/LAVAudio/AudioSettingsProp.cpp"
+        "${LAV_ROOT}/decoder/LAVAudio/Bitstream.cpp"
+        "${LAV_ROOT}/decoder/LAVAudio/BitstreamMAT.cpp"
+        "${LAV_ROOT}/decoder/LAVAudio/BitstreamParser.cpp"
+        "${LAV_ROOT}/decoder/LAVAudio/LAVAudio.cpp"
+        "${LAV_ROOT}/decoder/LAVAudio/Media.cpp"
+        "${LAV_ROOT}/decoder/LAVAudio/parser/dts.cpp"
+        "${LAV_ROOT}/decoder/LAVAudio/PostProcessor.cpp"
+        "${LAV_ROOT}/tests/stubs.cpp")
+    target_include_directories(lav_unit_audio PRIVATE
+        "${LAV_ROOT}/decoder/LAVAudio"
+        "${LAV_ROOT}/common/includes")
+    target_link_libraries(lav_unit_audio PRIVATE lav_common)
+    target_precompile_headers(lav_unit_audio PRIVATE "${LAV_ROOT}/decoder/LAVAudio/stdafx.h")
+    target_compile_definitions(lav_unit_audio PRIVATE LAVAUDIO_EXPORTS LAV_UNIT
+        FindCodecId=LAVAudioFindCodecId get_codec_config=LAVAudioGetCodecConfig)
+    set_source_files_properties("${LAV_ROOT}/decoder/LAVAudio/parser/dts.cpp"
+        PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+    set_source_files_properties("${LAV_ROOT}/decoder/LAVAudio/Media.cpp"
+        PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+    lav_enable_sse2(lav_unit_audio)
+
+    add_library(lav_unit_splitter OBJECT
+        "${LAV_ROOT}/demuxer/LAVSplitter/PacketAllocator.cpp"
+        "${LAV_ROOT}/demuxer/LAVSplitter/PacketQueue.cpp"
+        "${LAV_ROOT}/demuxer/LAVSplitter/StreamParser.cpp"
+        "${LAV_ROOT}/tests/stub_output_pin.cpp")
+    target_include_directories(lav_unit_splitter PRIVATE
+        "${LAV_ROOT}/demuxer/LAVSplitter"
+        "${LAV_ROOT}/demuxer/Demuxers"
+        "${LAV_ROOT}/common/includes"
+        "${LAV_ROOT}/include")
+    target_link_libraries(lav_unit_splitter PRIVATE lav_common)
+    target_precompile_headers(lav_unit_splitter PRIVATE "${LAV_ROOT}/demuxer/LAVSplitter/stdafx.h")
+    lav_enable_sse2(lav_unit_splitter)
+
+    add_executable(lav_unit
+        "${LAV_ROOT}/tests/guids.cpp"
+        "${LAV_ROOT}/tests/harness.cpp"
+        "${LAV_ROOT}/tests/main.cpp"
+        "${LAV_ROOT}/tests/stubs_ext.cpp"
+        "${LAV_ROOT}/tests/test_bitstream.cpp"
+        "${LAV_ROOT}/tests/test_mediatype.cpp"
+        "${LAV_ROOT}/tests/test_tables.cpp"
+        "${LAV_ROOT}/tests/test_audio.cpp"
+        "${LAV_ROOT}/tests/test_pixconv.cpp"
+        "${LAV_ROOT}/tests/test_decode.cpp"
+        "${LAV_ROOT}/tests/test_demux.cpp"
+        "${LAV_ROOT}/tests/test_parser.cpp"
+        "${LAV_ROOT}/tests/test_blend.cpp"
+        $<TARGET_OBJECTS:lav_unit_video>
+        $<TARGET_OBJECTS:lav_unit_audio>
+        $<TARGET_OBJECTS:lav_unit_splitter>)
+    target_include_directories(lav_unit PRIVATE
+        "${LAV_ROOT}/tests"
+        "${LAV_ROOT}/common/DSUtilLite"
+        "${LAV_ROOT}/demuxer/Demuxers"
+        "${LAV_ROOT}/demuxer/LAVSplitter"
+        "${LAV_ROOT}/decoder/LAVVideo"
+        "${LAV_ROOT}/decoder/LAVVideo/subtitles"
+        "${LAV_ROOT}/decoder/LAVVideo/parsers"
+        "${LAV_ROOT}/decoder/LAVVideo/decoders"
+        "${LAV_ROOT}/decoder/LAVAudio"
+        "${LAV_ROOT}/decoder/LAVAudio/parser"
+        "${LAV_ROOT}/common/DSUtilLite/DeCSS"
+        "${LAV_ROOT}/common/includes"
+        "${LAV_ROOT}/include")
+    target_link_libraries(lav_unit PRIVATE
+        lav_common demuxers DSUtilLite strmbase libbluray
+        "${LAV_FFMPEG_avformat}" "${LAV_FFMPEG_avutil}" "${LAV_FFMPEG_avcodec}"
+        "${LAV_FFMPEG_swscale}" "${LAV_FFMPEG_swresample}"
+        ${LAV_SYSTEM_LIBS} strmiids version)
+    target_link_options(lav_unit PRIVATE "/SUBSYSTEM:CONSOLE" "/LTCG")
+    lav_set_output_dirs(lav_unit)
+    lav_enable_sse2(lav_unit)
+    if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+        set_source_files_properties(
+            "${LAV_ROOT}/tests/test_tables.cpp"
+            "${LAV_ROOT}/tests/test_pixconv.cpp"
+            PROPERTIES COMPILE_OPTIONS "/clang:-msse4.1")
+    endif()
+    add_dependencies(lav_unit lav_stage_runtime)
+
+    set(LAV_UNIT_SUITES
+        byteparser nalu extradata sequence audio_bitstream
+        vorbis videotype audiotype streaminfo formats packet
+        pixfmt tables locale helpers css pixconv channelmap
+        decode demux streamparser blend allocator audiopost)
+    foreach(suite IN LISTS LAV_UNIT_SUITES)
+        add_test(NAME "lav_unit.${suite}" COMMAND lav_unit ${suite})
+        set_tests_properties("lav_unit.${suite}" PROPERTIES
+            WORKING_DIRECTORY "${LAV_DIST_DIR}"
+            CONFIGURATIONS Release
+            TIMEOUT 120)
+    endforeach()
 endif()

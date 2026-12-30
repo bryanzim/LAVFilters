@@ -99,6 +99,33 @@ lav_add_variant(lav-clang-x64 clang x64   ClangCL ffmpeg-clang-x64)
 add_custom_target(lav-all
     DEPENDS lav-msvc-x86 lav-msvc-x64 lav-clang-x86 lav-clang-x64)
 
+enable_testing()
+
+function(lav_add_variant_tests variant)
+    add_test(NAME "${variant}.setup"
+        COMMAND "${CMAKE_COMMAND}" --build "${CMAKE_BINARY_DIR}/${variant}" --config Release --target lav_unit)
+    set_tests_properties("${variant}.setup" PROPERTIES
+        FIXTURES_SETUP "${variant}"
+        TIMEOUT 600)
+    add_test(NAME "${variant}.ctest"
+        COMMAND "${CMAKE_CTEST_COMMAND}" --test-dir "${CMAKE_BINARY_DIR}/${variant}" -C Release --output-on-failure)
+    set_tests_properties("${variant}.ctest" PROPERTIES
+        FIXTURES_REQUIRED "${variant}"
+        TIMEOUT 600)
+endfunction()
+
+lav_add_variant_tests(lav-msvc-x86)
+lav_add_variant_tests(lav-msvc-x64)
+lav_add_variant_tests(lav-clang-x86)
+lav_add_variant_tests(lav-clang-x64)
+
+add_custom_target(lav-tests
+    COMMAND "${CMAKE_CTEST_COMMAND}" -C Release --output-on-failure
+    DEPENDS lav-all
+    WORKING_DIRECTORY "${CMAKE_BINARY_DIR}"
+    COMMENT "Running CTest for every LAV variant"
+    USES_TERMINAL)
+
 find_program(LAV_ISCC NAMES ISCC
     HINTS
         "$ENV{ProgramFiles}/Inno Setup 7"

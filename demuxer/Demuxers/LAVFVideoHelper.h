@@ -82,4 +82,7 @@ class CLAVFVideoHelper
     HRESULT ProcessVVCExtradata(BYTE *extradata, int extradata_size, MPEG2VIDEOINFO *mp2vi);
 };
 
+DWORD avc_quant(BYTE *src, BYTE *dst, int extralen);
+std::size_t avc_parse_annexb(BYTE *extra, int extrasize, BYTE *dst);
+
 extern CLAVFVideoHelper g_VideoHelper;

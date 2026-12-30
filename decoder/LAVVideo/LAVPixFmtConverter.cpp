@@ -318,7 +318,7 @@ void CLAVPixFmtConverter::GetMediaType(CMediaType *mt, int index, LONG biWidth, 
     // Correct implied stride for v210
     if (guid == FOURCCMap('012v'))
     {
-        pBIH->biWidth = FFALIGN(biWidth, 48);
+        pBIH->biWidth = ((biWidth + 47) / 48) * 48;
     }
 
     mt->SetSampleSize(pBIH->biSizeImage);
