@@ -285,6 +285,8 @@ endif()
 add_library(libbluray SHARED
     "${LAV_ROOT}/libbluray/contrib/libudfread/src/default_blockinput.c"
     "${LAV_ROOT}/libbluray/contrib/libudfread/src/ecma167.c"
+    "${LAV_ROOT}/libbluray/contrib/libudfread/src/udf_fs.c"
+    "${LAV_ROOT}/libbluray/contrib/libudfread/src/udf_volume.c"
     "${LAV_ROOT}/libbluray/contrib/libudfread/src/udfread.c"
     "${LAV_ROOT}/libbluray/src/file/dirs_win32.c"
     "${LAV_ROOT}/libbluray/src/file/dir_win32.c"
