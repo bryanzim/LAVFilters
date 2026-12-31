@@ -139,52 +139,6 @@ fi
 EXTRA_CFLAGS="${EXTRA_CFLAGS} -I${ZLIB_SRC_WIN}"
 EXTRA_LDFLAGS="${EXTRA_LDFLAGS} -LIBPATH:${ZLIB_OUT_WIN}"
 
-# clang-cl does not define __GNUC__, so the GCC target pragmas in the HEVC
-# intrinsics never enable SSE and the clang build fails. FFmpeg is an external
-# checkout, so that change is a patch applied here instead of a fork commit.
-# All four variants share that checkout, so the apply is serialized.
-# cygpath -m: Git for Windows does not accept an MSYS /f/ path, and the
-# build disables MSYS path conversion.
-FFMPEG_REPO=$(cygpath -m "$ROOT_U/ffmpeg")
-FFMPEG_PATCH=$(cygpath -m "$ROOT_U/cmake/patches/0001-clang-cl-hevc-intrinsic-targets.patch")
-PATCH_LOCK="$ROOT_U/build/.ffmpeg-patch.lock"
-mkdir -p "$(dirname "$PATCH_LOCK")"
-# A killed build skips the EXIT trap and leaves this directory behind.
-# The pid file lets the next build drop the lock when that process is gone.
-while ! mkdir "$PATCH_LOCK" 2>/dev/null; do
-    if [ -f "$PATCH_LOCK/pid" ]; then
-        owner=$(cat "$PATCH_LOCK/pid" 2>/dev/null || true)
-        if [ -n "$owner" ] && kill -0 "$owner" 2>/dev/null; then
-            sleep 1
-            continue
-        fi
-        rm -rf "$PATCH_LOCK"
-        continue
-    fi
-    now=$(date +%s)
-    mtime=$(stat -c %Y "$PATCH_LOCK" 2>/dev/null || echo "$now")
-    if [ $((now - mtime)) -ge 30 ]; then
-        rm -rf "$PATCH_LOCK"
-        continue
-    fi
-    sleep 1
-done
-echo $$ > "$PATCH_LOCK/pid"
-# Always put the checkout back, including when configure or make fails,
-# so Explorer does not keep a modified ffmpeg folder.
-restore_ffmpeg_patch() {
-    status=$?
-    if git -C "$FFMPEG_REPO" apply --reverse --check "$FFMPEG_PATCH" >/dev/null 2>&1; then
-        git -C "$FFMPEG_REPO" apply --reverse "$FFMPEG_PATCH" || true
-    fi
-    rm -rf "$PATCH_LOCK"
-    exit "$status"
-}
-trap restore_ffmpeg_patch EXIT
-if ! git -C "$FFMPEG_REPO" apply --reverse --check "$FFMPEG_PATCH" >/dev/null 2>&1; then
-    git -C "$FFMPEG_REPO" apply "$FFMPEG_PATCH"
-fi
-
 if [ ! -f config.h ]; then
     # cl.exe and rc.exe get the source path exactly as configure recorded it,
     # and this build disables MSYS path conversion, so an /f/ path never
