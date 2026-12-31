@@ -2544,7 +2544,7 @@ HRESULT CLAVAudio::DecodeReceive(HRESULT *hrDeliver)
         // Channel re-mapping and sample format conversion
         ASSERT(m_pFrame->nb_samples > 0);
         av_channel_layout_copy(&out.layout, &m_pFrame->ch_layout);
-        out.dwSamplesPerSec = m_pAVCtx->sample_rate;
+        out.dwSamplesPerSec = m_pFrame->sample_rate;
 
         if (out.layout.order == AV_CHANNEL_ORDER_UNSPEC)
         {
@@ -2555,8 +2555,8 @@ HRESULT CLAVAudio::DecodeReceive(HRESULT *hrDeliver)
         }
 
         out.nSamples = m_pFrame->nb_samples;
-        const DWORD dwPCMSize{ out.nSamples * out.layout.nb_channels * av_get_bytes_per_sample(m_pAVCtx->sample_fmt) };
-        const DWORD dwPCMSizeAligned{ FFALIGN(out.nSamples, 32) * out.layout.nb_channels * av_get_bytes_per_sample(m_pAVCtx->sample_fmt) };
+        const DWORD dwPCMSize{ out.nSamples * out.layout.nb_channels * av_get_bytes_per_sample(static_cast<AVSampleFormat>(m_pFrame->format)) };
+        const DWORD dwPCMSizeAligned{ FFALIGN(out.nSamples, 32) * out.layout.nb_channels * av_get_bytes_per_sample(static_cast<AVSampleFormat>(m_pFrame->format)) };
 
         if (m_pFrame->decode_error_flags & FF_DECODE_ERROR_INVALID_BITSTREAM)
         {
@@ -2568,7 +2568,7 @@ HRESULT CLAVAudio::DecodeReceive(HRESULT *hrDeliver)
             }
         }
 
-        switch (m_pAVCtx->sample_fmt)
+        switch (m_pFrame->format)
         {
         case AV_SAMPLE_FMT_U8:
             if (FAILED(out.bBuffer->Allocate(dwPCMSizeAligned)) || FAILED(out.bBuffer->Append(m_pFrame->data[0U], dwPCMSize)))
@@ -2615,7 +2615,7 @@ HRESULT CLAVAudio::DecodeReceive(HRESULT *hrDeliver)
             {
                 for (int ch{ 0 }; ch < out.layout.nb_channels; ++ch)
                 {
-                    *pDataOut = static_cast<float>((reinterpret_cast<double *>(m_pFrame->data[0U]))[ch + i * m_pAVCtx->ch_layout.nb_channels]);
+                    *pDataOut = static_cast<float>((reinterpret_cast<double *>(m_pFrame->data[0U]))[ch + i * m_pFrame->ch_layout.nb_channels]);
                     ++pDataOut;
                 }
             }

@@ -2005,6 +2005,12 @@ HRESULT CLAVVideo::Receive(IMediaSample *pIn)
         {
             DbgLog((LOG_TRACE, 10, L"::Receive(): Input sample contained media type, dynamic format change..."));
             m_Decoder.EndOfStream();
+            LAVFrame *const pFlush{ GetFlushFrame() };
+            if (pFlush == nullptr)
+            {
+                return E_OUTOFMEMORY;
+            }
+            Filter(pFlush);
             hr = m_pInput->SetMediaType(&mt);
             if (FAILED(hr))
             {
@@ -2263,6 +2269,18 @@ STDMETHODIMP CLAVVideo::Deliver(LAVFrame *pFrame)
         (!(m_Decoder.IsInterlaced(FALSE) && (m_settings.SWDeintMode != SWDeintMode_None))) ||
         (pFrame->flags & LAV_FRAME_FLAG_REDRAW))
     {
+        // Deliver any frames delayed in the filter first. Redraws only repeat an old frame, and don't end filtering.
+        if (m_pFilterGraph && !(pFrame->flags & LAV_FRAME_FLAG_REDRAW))
+        {
+            LAVFrame *const pFlush{ GetFlushFrame() };
+            if (pFlush == nullptr)
+            {
+                ReleaseFrame(&pFrame);
+                return E_OUTOFMEMORY;
+            }
+            Filter(pFlush);
+        }
+
         return DeliverToRenderer(pFrame);
     }
     else
