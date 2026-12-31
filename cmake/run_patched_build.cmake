@@ -1,6 +1,6 @@
-# Apply the libbluray and qsdecoder patches, build one LAV variant, then
-# reverse the patches. Those checkouts are external repositories, so a
-# finished build must not leave them modified.
+# Apply the libbluray patches, build one LAV variant, then reverse the
+# patches. Those checkouts are external repositories, so a finished build
+# must not leave them modified.
 if(NOT LAV_ROOT OR NOT BINARY_DIR)
     message(FATAL_ERROR "run_patched_build.cmake requires LAV_ROOT and BINARY_DIR")
 endif()
@@ -55,8 +55,7 @@ endfunction()
 
 set(LAV_EXTERNAL_PATCHES
     "${LAV_ROOT}/libbluray|${LAV_ROOT}/cmake/patches/libbluray/0001-msvc-warning-fixes.patch"
-    "${LAV_ROOT}/libbluray/contrib/libudfread|${LAV_ROOT}/cmake/patches/libbluray/0002-libudfread-msvc-warning-fixes.patch"
-    "${LAV_ROOT}/qsdecoder|${LAV_ROOT}/cmake/patches/qsdecoder/0001-getversion-deprecated.patch")
+    "${LAV_ROOT}/libbluray/contrib/libudfread|${LAV_ROOT}/cmake/patches/libbluray/0002-libudfread-msvc-warning-fixes.patch")
 
 set(LAV_PATCH_ERROR "")
 foreach(entry IN LISTS LAV_EXTERNAL_PATCHES)
