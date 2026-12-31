@@ -704,3 +704,99 @@ LAV_TEST(blend, leftover_argb_odd_yuy2_and_rgb_bottom)
     CHECK(yuv444Partial.data[1U][static_cast<std::size_t>(yuv444Partial.stride[1U] * 15)] != 128);
     FreeLAVFrameBuffers(&yuv444Partial);
 }
+
+LAV_TEST(blend, remaining_gap_high_bit_partial)
+{
+    CLAVSubtitleConsumer consumer(nullptr);
+
+    std::vector<std::uint8_t> overlay(16U * 16U * 4U, 0);
+    for (std::size_t i{ 0U }; i < overlay.size(); i += 4U)
+    {
+        overlay[i] = 235;
+        overlay[i + 1U] = 235;
+        overlay[i + 2U] = 235;
+        overlay[i + 3U] = 128;
+    }
+    RECT rect{ 0, 0, 16, 16 };
+
+    LAVFrame yuv420{};
+    yuv420.width = 16;
+    yuv420.height = 16;
+    yuv420.format = LAVPixFmt_YUV420bX;
+    yuv420.bpp = 10;
+    AllocLAVFrameBuffers(&yuv420);
+    auto *y420{ reinterpret_cast<std::uint16_t *>(yuv420.data[0U]) };
+    auto *u420{ reinterpret_cast<std::uint16_t *>(yuv420.data[1U]) };
+    auto *v420{ reinterpret_cast<std::uint16_t *>(yuv420.data[2U]) };
+    for (int i{ 0 }; i < ((yuv420.stride[0U] / 2) * 16); ++i)
+    {
+        y420[i] = static_cast<std::uint16_t>(16 << 2);
+    }
+    for (int i{ 0 }; i < ((yuv420.stride[1U] / 2) * 8); ++i)
+    {
+        u420[i] = static_cast<std::uint16_t>(128 << 2);
+        v420[i] = static_cast<std::uint16_t>(128 << 2);
+    }
+    BYTE *p420[4U]{ yuv420.data[0U], yuv420.data[1U], yuv420.data[2U], nullptr };
+    std::ptrdiff_t s420[4U]{ yuv420.stride[0U], yuv420.stride[1U], yuv420.stride[2U], 0 };
+    CHECK_EQ(LavUnitSubtitleAccess::Process(consumer, LAVPixFmt_YUV420bX, 10, rect, p420, s420, rect, POINT{ 0, 0 },
+                                            SIZE{ 16, 16 }, overlay.data(), 64),
+             S_OK);
+    CHECK(y420[0U] > static_cast<std::uint16_t>(16 << 2));
+    CHECK(y420[0U] < static_cast<std::uint16_t>(235 << 2));
+    FreeLAVFrameBuffers(&yuv420);
+
+    LAVFrame yuv422{};
+    yuv422.width = 16;
+    yuv422.height = 16;
+    yuv422.format = LAVPixFmt_YUV422bX;
+    yuv422.bpp = 10;
+    AllocLAVFrameBuffers(&yuv422);
+    auto *y422{ reinterpret_cast<std::uint16_t *>(yuv422.data[0U]) };
+    auto *u422{ reinterpret_cast<std::uint16_t *>(yuv422.data[1U]) };
+    auto *v422{ reinterpret_cast<std::uint16_t *>(yuv422.data[2U]) };
+    for (int i{ 0 }; i < ((yuv422.stride[0U] / 2) * 16); ++i)
+    {
+        y422[i] = static_cast<std::uint16_t>(16 << 2);
+    }
+    for (int i{ 0 }; i < ((yuv422.stride[1U] / 2) * 16); ++i)
+    {
+        u422[i] = static_cast<std::uint16_t>(128 << 2);
+        v422[i] = static_cast<std::uint16_t>(128 << 2);
+    }
+    BYTE *p422[4U]{ yuv422.data[0U], yuv422.data[1U], yuv422.data[2U], nullptr };
+    std::ptrdiff_t s422[4U]{ yuv422.stride[0U], yuv422.stride[1U], yuv422.stride[2U], 0 };
+    CHECK_EQ(LavUnitSubtitleAccess::Process(consumer, LAVPixFmt_YUV422bX, 10, rect, p422, s422, rect, POINT{ 0, 0 },
+                                            SIZE{ 16, 16 }, overlay.data(), 64),
+             S_OK);
+    CHECK(y422[0U] > static_cast<std::uint16_t>(16 << 2));
+    CHECK(y422[0U] < static_cast<std::uint16_t>(235 << 2));
+    FreeLAVFrameBuffers(&yuv422);
+
+    LAVFrame yuv444{};
+    yuv444.width = 16;
+    yuv444.height = 16;
+    yuv444.format = LAVPixFmt_YUV444bX;
+    yuv444.bpp = 10;
+    AllocLAVFrameBuffers(&yuv444);
+    auto *y444{ reinterpret_cast<std::uint16_t *>(yuv444.data[0U]) };
+    auto *u444{ reinterpret_cast<std::uint16_t *>(yuv444.data[1U]) };
+    auto *v444{ reinterpret_cast<std::uint16_t *>(yuv444.data[2U]) };
+    for (int i{ 0 }; i < ((yuv444.stride[0U] / 2) * 16); ++i)
+    {
+        y444[i] = static_cast<std::uint16_t>(16 << 2);
+    }
+    for (int i{ 0 }; i < ((yuv444.stride[1U] / 2) * 16); ++i)
+    {
+        u444[i] = static_cast<std::uint16_t>(128 << 2);
+        v444[i] = static_cast<std::uint16_t>(128 << 2);
+    }
+    BYTE *p444[4U]{ yuv444.data[0U], yuv444.data[1U], yuv444.data[2U], nullptr };
+    std::ptrdiff_t s444[4U]{ yuv444.stride[0U], yuv444.stride[1U], yuv444.stride[2U], 0 };
+    CHECK_EQ(LavUnitSubtitleAccess::Process(consumer, LAVPixFmt_YUV444bX, 10, rect, p444, s444, rect, POINT{ 0, 0 },
+                                            SIZE{ 16, 16 }, overlay.data(), 64),
+             S_OK);
+    CHECK(y444[0U] > static_cast<std::uint16_t>(16 << 2));
+    CHECK(y444[0U] < static_cast<std::uint16_t>(235 << 2));
+    FreeLAVFrameBuffers(&yuv444);
+}

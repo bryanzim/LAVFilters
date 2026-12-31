@@ -6,6 +6,7 @@
 #include "BitWriter.h"
 #include "IMediaSideDataFFmpeg.h"
 #include "LAVFDemuxer.h"
+#include "LAVFUtils.h"
 #include "LAVFVideoHelper.h"
 #include "Packet.h"
 #include "UnitFixtures.h"
@@ -6693,6 +6694,40 @@ LAV_TEST(demux, remaining_flags_and_selection)
     }
 
     {
+        MemoryIo io{ make_dovi_split_mkv() };
+        CLAVFDemuxer demuxer(&lock, &settings);
+        AVIOContext *pb{ nullptr };
+        CHECK_EQ(open_memory(demuxer, io, &pb, L"memory.mkv", "matroska"), S_OK);
+        CHECK(demuxer.SelectVideoStream() != nullptr);
+        CHECK(demuxer.SelectVideoELStream(0U) == nullptr);
+        CBaseDemuxer::CStreamList *videos{ demuxer.GetStreams(CBaseDemuxer::video) };
+        CHECK(videos != nullptr);
+        if (videos)
+        {
+            CHECK_EQ(videos->size(), 1U);
+        }
+        free_avio(&pb);
+    }
+
+    {
+        MemoryIo io{ make_dovi_split_mkv() };
+        StubDemuxElSettings elOff;
+        CHECK_EQ(elOff.SetDemuxVideoEnhancementLayers(FALSE), S_OK);
+        CLAVFDemuxer demuxer(&lock, &elOff);
+        AVIOContext *pb{ nullptr };
+        CHECK_EQ(open_memory(demuxer, io, &pb, L"memory.mkv", "matroska"), S_OK);
+        CHECK(demuxer.SelectVideoStream() != nullptr);
+        CHECK(demuxer.SelectVideoELStream(0U) == nullptr);
+        CBaseDemuxer::CStreamList *videos{ demuxer.GetStreams(CBaseDemuxer::video) };
+        CHECK(videos != nullptr);
+        if (videos)
+        {
+            CHECK_EQ(videos->size(), 1U);
+        }
+        free_avio(&pb);
+    }
+
+    {
         MemoryIo io{ make_truehd_mkv() };
         CLAVFDemuxer demuxer(&lock, &settings);
         AVIOContext *pb{ nullptr };
@@ -7447,6 +7482,40 @@ LAV_TEST(demux, remaining_flags_and_selection)
                 }
             }
             CHECK(sawEl);
+        }
+        free_avio(&pb);
+    }
+
+    {
+        MemoryIo io{ make_dovi_split_mp4() };
+        CLAVFDemuxer demuxer(&lock, &settings);
+        AVIOContext *pb{ nullptr };
+        CHECK_EQ(open_memory(demuxer, io, &pb, L"memory.mp4", "mp4"), S_OK);
+        CHECK(demuxer.SelectVideoStream() != nullptr);
+        CHECK(demuxer.SelectVideoELStream(0U) == nullptr);
+        CBaseDemuxer::CStreamList *videos{ demuxer.GetStreams(CBaseDemuxer::video) };
+        CHECK(videos != nullptr);
+        if (videos)
+        {
+            CHECK_EQ(videos->size(), 1U);
+        }
+        free_avio(&pb);
+    }
+
+    {
+        MemoryIo io{ make_dovi_split_mp4() };
+        StubDemuxElSettings elOff;
+        CHECK_EQ(elOff.SetDemuxVideoEnhancementLayers(FALSE), S_OK);
+        CLAVFDemuxer demuxer(&lock, &elOff);
+        AVIOContext *pb{ nullptr };
+        CHECK_EQ(open_memory(demuxer, io, &pb, L"memory.mp4", "mp4"), S_OK);
+        CHECK(demuxer.SelectVideoStream() != nullptr);
+        CHECK(demuxer.SelectVideoELStream(0U) == nullptr);
+        CBaseDemuxer::CStreamList *videos{ demuxer.GetStreams(CBaseDemuxer::video) };
+        CHECK(videos != nullptr);
+        if (videos)
+        {
+            CHECK_EQ(videos->size(), 1U);
         }
         free_avio(&pb);
     }
@@ -8368,6 +8437,971 @@ LAV_TEST(demux, leftover_programs_seek_and_packets)
             CHECK(packet->rtDTS != Packet::INVALID_TIME);
             CHECK_EQ(packet->rtStart, packet->rtDTS);
             delete packet;
+        }
+        free_avio(&pb);
+    }
+}
+
+namespace
+{
+void gap_append_be16(std::vector<BYTE> &out, const std::uint16_t value)
+{
+    out.push_back(static_cast<BYTE>((value >> 8) & 0xFFU));
+    out.push_back(static_cast<BYTE>(value & 0xFFU));
+}
+
+void gap_append_be32(std::vector<BYTE> &out, const std::uint32_t value)
+{
+    out.push_back(static_cast<BYTE>((value >> 24) & 0xFFU));
+    out.push_back(static_cast<BYTE>((value >> 16) & 0xFFU));
+    out.push_back(static_cast<BYTE>((value >> 8) & 0xFFU));
+    out.push_back(static_cast<BYTE>(value & 0xFFU));
+}
+
+void gap_append_str8(std::vector<BYTE> &out, const char *text)
+{
+    const std::size_t size{ std::strlen(text) };
+    out.push_back(static_cast<BYTE>(size));
+    out.insert(out.end(), text, text + size);
+}
+
+std::vector<BYTE> gap_dts_core(const bool es)
+{
+    BitWriter w;
+    w.write(0x7FFE8001U, 32);
+    w.write(1, 1);
+    w.write(31, 5);
+    w.write(0, 1);
+    w.write(15, 7);
+    w.write(95, 14);
+    w.write(2, 6);
+    w.write(13, 4);
+    w.write(0, 5);
+    w.write(0, 1);
+    w.write(0, 1);
+    w.write(0, 1);
+    w.write(0, 1);
+    w.write(0, 1);
+    w.write(0, 3);
+    w.write(es ? 1U : 0U, 1);
+    w.write(0, 1);
+    w.write(0, 2);
+    w.write(0, 1);
+    w.write(0, 4);
+    w.write(0, 2);
+    w.write(0, 1);
+    w.write(0, 2);
+    w.write(0, 1);
+    w.write(0, 1);
+    w.write(0, 4);
+    w.rbsp_trailing();
+    std::vector<BYTE> frame(96U, 0);
+    const auto &bytes{ w.bytes() };
+    std::memcpy(frame.data(), bytes.data(), (bytes.size() < frame.size()) ? bytes.size() : frame.size());
+    return frame;
+}
+
+void gap_pad_writer(BitWriter &writer, const std::size_t bytes)
+{
+    writer.pad();
+    while (writer.bytes().size() < bytes)
+    {
+        writer.write(0, 8);
+    }
+}
+
+std::vector<BYTE> gap_dts_xll()
+{
+    BitWriter w;
+    w.write(0x41A29547U, 32);
+    w.write(0, 4);
+    w.write(15, 8);
+    w.write(15, 5);
+    w.write(32, 16);
+    w.write(0, 4);
+    w.write(4, 4);
+    w.write(4, 4);
+    gap_pad_writer(w, 48U);
+    return std::vector<BYTE>(w.bytes().begin(), w.bytes().end());
+}
+
+std::vector<BYTE> gap_dts_lbr()
+{
+    std::vector<BYTE> out{ 0x0A, 0x80, 0x19, 0x21, 0x02, 0x0C };
+    out.resize(32U, 0);
+    return out;
+}
+
+std::vector<BYTE> gap_dts_exss_frame(const unsigned codingMode, const unsigned extensionMask,
+                                     const std::vector<BYTE> &component)
+{
+    constexpr std::size_t kHeader{ 32U };
+    const std::size_t total{ kHeader + component.size() };
+    BitWriter w;
+    w.write(0x64582025U, 32);
+    w.write(0, 8);
+    w.write(0, 2);
+    w.write(0, 1);
+    w.write(static_cast<std::uint32_t>(kHeader - 1U), 8);
+    w.write(static_cast<std::uint32_t>(total - 1U), 16);
+    w.write(1, 1);
+    w.write(0, 2);
+    w.write(0, 3);
+    w.write(0, 1);
+    w.write(0, 3);
+    w.write(0, 3);
+    w.write(0, 1);
+    w.write(0, 1);
+    w.write(static_cast<std::uint32_t>(component.size() - 1U), 16);
+    w.write(11, 9);
+    w.write(0, 3);
+    w.write(0, 1);
+    w.write(0, 1);
+    w.write(0, 1);
+    w.write(16, 5);
+    w.write(12, 4);
+    w.write(1, 8);
+    w.write(0, 1);
+    w.write(0, 3);
+    w.write(0, 1);
+    w.write(0, 1);
+    w.write(codingMode, 2);
+    if (codingMode == 0U)
+    {
+        w.write(extensionMask, 12);
+        if ((extensionMask & 0x080U) != 0U)
+        {
+            w.write(static_cast<std::uint32_t>(component.size() - 1U), 12);
+        }
+    }
+    else if (codingMode == 1U)
+    {
+        w.write(static_cast<std::uint32_t>(component.size() - 1U), 16);
+        w.write(0, 1);
+        w.write(0, 3);
+    }
+    else if (codingMode == 2U)
+    {
+        w.write(static_cast<std::uint32_t>(component.size() - 1U), 14);
+        w.write(0, 1);
+    }
+    gap_pad_writer(w, kHeader);
+    std::vector<BYTE> out(w.bytes().begin(), w.bytes().end());
+    out.insert(out.end(), component.begin(), component.end());
+    return out;
+}
+
+std::vector<BYTE> gap_dts_ma()
+{
+    std::vector<BYTE> out{ gap_dts_core(false) };
+    const std::vector<BYTE> exss{ gap_dts_exss_frame(1U, 0U, gap_dts_xll()) };
+    out.insert(out.end(), exss.begin(), exss.end());
+    return out;
+}
+
+std::vector<BYTE> gap_dts_exss(const unsigned codingMode, const unsigned extensionMask)
+{
+    if (codingMode == 2U)
+    {
+        return gap_dts_exss_frame(2U, 0U, gap_dts_lbr());
+    }
+    std::vector<BYTE> component(16U, 0);
+    std::vector<BYTE> out{ gap_dts_core(false) };
+    const std::vector<BYTE> exss{ gap_dts_exss_frame(codingMode, extensionMask, component) };
+    out.insert(out.end(), exss.begin(), exss.end());
+    return out;
+}
+
+std::vector<BYTE> gap_make_audio_mkv(const char *firstCodec, const char *secondCodec, const std::vector<BYTE> *firstExtra,
+                                     const std::vector<BYTE> *secondExtra, const std::vector<BYTE> *firstPacket,
+                                     const std::vector<BYTE> *secondPacket)
+{
+    std::vector<BYTE> info;
+    ebml_uint(info, 0x2AD7B1U, 1000000, 3);
+
+    std::vector<BYTE> tracks;
+    const std::vector<BYTE> first{ make_audio_track(1, firstCodec, "eng", firstExtra) };
+    const std::vector<BYTE> second{ make_audio_track(2, secondCodec, "eng", secondExtra) };
+    ebml_master(tracks, 0xAEU, first);
+    ebml_master(tracks, 0xAEU, second);
+
+    std::vector<BYTE> cluster;
+    ebml_uint(cluster, 0xE7U, 0, 1);
+    if (firstPacket != nullptr)
+    {
+        append_mkv_block(cluster, 0x81, 0, *firstPacket);
+        append_mkv_block(cluster, 0x81, 20, *firstPacket);
+    }
+    if (secondPacket != nullptr)
+    {
+        append_mkv_block(cluster, 0x82, 0, *secondPacket);
+        append_mkv_block(cluster, 0x82, 20, *secondPacket);
+    }
+    return wrap_mkv(info, tracks, cluster);
+}
+
+std::vector<BYTE> gap_make_pmp()
+{
+    const std::vector<BYTE> video{ h264_packet(false) };
+    const std::vector<BYTE> audio{ make_mp2_frame() };
+    const std::uint32_t packetSize{ 17U + static_cast<std::uint32_t>(video.size()) +
+                                    static_cast<std::uint32_t>(audio.size()) };
+
+    std::vector<BYTE> out{ 'p', 'm', 'p', 'm' };
+    leftover_append_u32(out, 1);
+    leftover_append_u32(out, 1);
+    leftover_append_u32(out, 1);
+    leftover_append_u32(out, 64);
+    leftover_append_u32(out, 64);
+    leftover_append_u32(out, 1);
+    leftover_append_u32(out, 25);
+    leftover_append_u32(out, 0);
+    leftover_append_u16(out, 1);
+    out.insert(out.end(), 10U, 0);
+    leftover_append_u32(out, 48000);
+    leftover_append_u32(out, 1);
+    leftover_append_u32(out, (packetSize << 1) | 1U);
+
+    out.push_back(1);
+    out.insert(out.end(), 8U, 0);
+    leftover_append_u32(out, static_cast<std::uint32_t>(video.size()));
+    leftover_append_u32(out, static_cast<std::uint32_t>(audio.size()));
+    out.insert(out.end(), video.begin(), video.end());
+    out.insert(out.end(), audio.begin(), audio.end());
+    return out;
+}
+
+std::vector<BYTE> gap_make_mpeg2_avi()
+{
+    const std::vector<BYTE> frame{ 0x00, 0x00, 0x01, 0xB3, 0x10, 0x00, 0x10, 0x13, 0xFF, 0xFF, 0xE0, 0x18 };
+    const int width{ 16 };
+    const int height{ 16 };
+
+    std::vector<BYTE> strf;
+    leftover_append_u32(strf, 40);
+    leftover_append_u32(strf, static_cast<std::uint32_t>(width));
+    leftover_append_u32(strf, static_cast<std::uint32_t>(height));
+    leftover_append_u16(strf, 1);
+    leftover_append_u16(strf, 12);
+    leftover_append_fourcc(strf, "mpg2");
+    leftover_append_u32(strf, static_cast<std::uint32_t>(frame.size()));
+    leftover_append_u32(strf, 0);
+    leftover_append_u32(strf, 0);
+    leftover_append_u32(strf, 0);
+    leftover_append_u32(strf, 0);
+
+    std::vector<BYTE> strh;
+    leftover_append_fourcc(strh, "vids");
+    leftover_append_fourcc(strh, "mpg2");
+    leftover_append_u32(strh, 0);
+    leftover_append_u16(strh, 0);
+    leftover_append_u16(strh, 0);
+    leftover_append_u32(strh, 0);
+    leftover_append_u32(strh, 1);
+    leftover_append_u32(strh, 25);
+    leftover_append_u32(strh, 0);
+    leftover_append_u32(strh, 1);
+    leftover_append_u32(strh, static_cast<std::uint32_t>(frame.size()));
+    leftover_append_u32(strh, 0xFFFFFFFFU);
+    leftover_append_u32(strh, 0);
+    leftover_append_u16(strh, 0);
+    leftover_append_u16(strh, 0);
+    leftover_append_u16(strh, static_cast<std::uint16_t>(width));
+    leftover_append_u16(strh, static_cast<std::uint16_t>(height));
+
+    std::vector<BYTE> strl{ leftover_chunk("strh", strh) };
+    const auto strfChunk{ leftover_chunk("strf", strf) };
+    strl.insert(strl.end(), strfChunk.begin(), strfChunk.end());
+
+    std::vector<BYTE> avih(56U, 0);
+    avih[0U] = 0xA0;
+    avih[1U] = 0x86;
+    avih[2U] = 0x01;
+    avih[12U] = 0x10;
+    avih[24U] = 1;
+    avih[32U] = static_cast<BYTE>(width);
+    avih[36U] = static_cast<BYTE>(height);
+
+    std::vector<BYTE> hdrl{ leftover_chunk("avih", avih) };
+    const auto strlList{ leftover_list("strl", strl) };
+    hdrl.insert(hdrl.end(), strlList.begin(), strlList.end());
+
+    std::vector<BYTE> movi{ leftover_chunk("00dc", frame) };
+
+    std::vector<BYTE> avi;
+    leftover_append_fourcc(avi, "RIFF");
+    const auto hdrlList{ leftover_list("hdrl", hdrl) };
+    const auto moviList{ leftover_list("movi", movi) };
+    leftover_append_u32(avi, static_cast<std::uint32_t>(4U + hdrlList.size() + moviList.size()));
+    leftover_append_fourcc(avi, "AVI ");
+    avi.insert(avi.end(), hdrlList.begin(), hdrlList.end());
+    avi.insert(avi.end(), moviList.begin(), moviList.end());
+    return avi;
+}
+
+std::vector<BYTE> gap_make_extensible_avi()
+{
+    const std::vector<BYTE> mp2{ make_mp2_frame() };
+    const std::vector<BYTE> pcm(64U, 0x11);
+
+    std::vector<BYTE> mp2Strf;
+    leftover_append_u16(mp2Strf, 0x0050);
+    leftover_append_u16(mp2Strf, 2);
+    leftover_append_u32(mp2Strf, 48000);
+    leftover_append_u32(mp2Strf, 16000);
+    leftover_append_u16(mp2Strf, 1);
+    leftover_append_u16(mp2Strf, 0);
+    leftover_append_u16(mp2Strf, 0);
+
+    std::vector<BYTE> pcmStrf;
+    leftover_append_u16(pcmStrf, 0xFFFE);
+    leftover_append_u16(pcmStrf, 2);
+    leftover_append_u32(pcmStrf, 48000);
+    leftover_append_u32(pcmStrf, 192000);
+    leftover_append_u16(pcmStrf, 4);
+    leftover_append_u16(pcmStrf, 16);
+    leftover_append_u16(pcmStrf, 22);
+    leftover_append_u16(pcmStrf, 16);
+    leftover_append_u32(pcmStrf, 3);
+    leftover_append_u32(pcmStrf, 1);
+    leftover_append_u16(pcmStrf, 0);
+    leftover_append_u16(pcmStrf, 0x0010);
+    pcmStrf.push_back(0x80);
+    pcmStrf.push_back(0x00);
+    pcmStrf.push_back(0x00);
+    pcmStrf.push_back(0xAA);
+    pcmStrf.push_back(0x00);
+    pcmStrf.push_back(0x38);
+    pcmStrf.push_back(0x9B);
+    pcmStrf.push_back(0x71);
+
+    auto audioStream = [](const std::vector<BYTE> &strf, const std::uint32_t sampleSize) {
+        std::vector<BYTE> strh;
+        leftover_append_fourcc(strh, "auds");
+        leftover_append_fourcc(strh, "\0\0\0\0");
+        leftover_append_u32(strh, 0);
+        leftover_append_u16(strh, 0);
+        leftover_append_u16(strh, 0);
+        leftover_append_u32(strh, 0);
+        leftover_append_u32(strh, 1);
+        leftover_append_u32(strh, 48000);
+        leftover_append_u32(strh, 0);
+        leftover_append_u32(strh, 1);
+        leftover_append_u32(strh, sampleSize);
+        leftover_append_u32(strh, 0xFFFFFFFFU);
+        leftover_append_u32(strh, sampleSize);
+        leftover_append_u16(strh, 0);
+        leftover_append_u16(strh, 0);
+        leftover_append_u16(strh, 0);
+        leftover_append_u16(strh, 0);
+        std::vector<BYTE> strl{ leftover_chunk("strh", strh) };
+        const auto strfChunk{ leftover_chunk("strf", strf) };
+        strl.insert(strl.end(), strfChunk.begin(), strfChunk.end());
+        return leftover_list("strl", strl);
+    };
+
+    std::vector<BYTE> avih(56U, 0);
+    avih[0U] = 0xA0;
+    avih[1U] = 0x86;
+    avih[2U] = 0x01;
+    avih[12U] = 0x10;
+    avih[24U] = 2;
+    avih[32U] = 16;
+    avih[36U] = 16;
+
+    std::vector<BYTE> hdrl{ leftover_chunk("avih", avih) };
+    const auto mp2List{ audioStream(mp2Strf, static_cast<std::uint32_t>(mp2.size())) };
+    const auto pcmList{ audioStream(pcmStrf, 4) };
+    hdrl.insert(hdrl.end(), mp2List.begin(), mp2List.end());
+    hdrl.insert(hdrl.end(), pcmList.begin(), pcmList.end());
+
+    std::vector<BYTE> movi{ leftover_chunk("00wb", mp2) };
+    const auto pcmChunk{ leftover_chunk("01wb", pcm) };
+    movi.insert(movi.end(), pcmChunk.begin(), pcmChunk.end());
+
+    std::vector<BYTE> avi;
+    leftover_append_fourcc(avi, "RIFF");
+    const auto hdrlList{ leftover_list("hdrl", hdrl) };
+    const auto moviList{ leftover_list("movi", movi) };
+    leftover_append_u32(avi, static_cast<std::uint32_t>(4U + hdrlList.size() + moviList.size()));
+    leftover_append_fourcc(avi, "AVI ");
+    avi.insert(avi.end(), hdrlList.begin(), hdrlList.end());
+    avi.insert(avi.end(), moviList.begin(), moviList.end());
+    return avi;
+}
+
+std::vector<BYTE> gap_make_s302m_frame()
+{
+    constexpr std::uint32_t kPayload{ 16U };
+    const std::uint32_t header{ kPayload << 16 };
+    std::vector<BYTE> frame(4U + kPayload, 0);
+    frame[0U] = static_cast<BYTE>((header >> 24) & 0xFFU);
+    frame[1U] = static_cast<BYTE>((header >> 16) & 0xFFU);
+    frame[2U] = static_cast<BYTE>((header >> 8) & 0xFFU);
+    frame[3U] = static_cast<BYTE>(header & 0xFFU);
+    return frame;
+}
+
+std::vector<BYTE> gap_make_s302m_ts()
+{
+    std::vector<BYTE> out;
+    std::uint8_t ccPat{ 0 };
+    std::uint8_t ccPmt{ 0 };
+    std::uint8_t ccS302{ 0 };
+    std::uint8_t ccMp2{ 0 };
+
+    std::vector<BYTE> pat{ 0x00, 0x00, 0xB0, 0x0D, 0x00, 0x01, 0xC1, 0x00, 0x00, 0x00, 0x01, 0xE1, 0x00 };
+    append_crc(pat);
+    pat.resize(184U, 0xFF);
+    ts_packet(out, 0, true, ccPat, pat.data(), 184);
+
+    std::vector<BYTE> pmt{ 0x00, 0x02, 0xB0, 0x1D, 0x00, 0x01, 0xC1, 0x00, 0x00, 0xE1, 0x01, 0xF0, 0x00, 0x06, 0xE1,
+                           0x01, 0xF0, 0x06, 0x05, 0x04, 'B',  'S',  'S',  'D',  0x04, 0xE1, 0x02, 0xF0, 0x00 };
+    append_crc(pmt);
+    pmt.resize(184U, 0xFF);
+    ts_packet(out, 0x100, true, ccPmt, pmt.data(), 184);
+
+    const std::vector<BYTE> s302{ gap_make_s302m_frame() };
+    std::vector<BYTE> s302Pes{ 0x00, 0x00, 0x01, 0xBD, 0x00, 0x00, 0x80, 0x00, 0x00 };
+    s302Pes.insert(s302Pes.end(), s302.begin(), s302.end());
+    const int s302Len{ static_cast<int>(s302Pes.size() - 6U) };
+    s302Pes[4U] = static_cast<BYTE>((s302Len >> 8) & 0xFF);
+    s302Pes[5U] = static_cast<BYTE>(s302Len & 0xFF);
+
+    const std::vector<BYTE> mp2Pes{ make_audio_pes(0xC0, 4) };
+    ts_payload(out, 0x101, ccS302, s302Pes);
+    ts_payload(out, 0x102, ccMp2, mp2Pes);
+    for (int i{ 0 }; i < 8; ++i)
+    {
+        ts_packet(out, 0, true, ccPat, pat.data(), 184);
+        ts_packet(out, 0x100, true, ccPmt, pmt.data(), 184);
+        ts_payload(out, 0x101, ccS302, s302Pes);
+        ts_payload(out, 0x102, ccMp2, mp2Pes);
+    }
+    return out;
+}
+
+void gap_append_rm_chunk(std::vector<BYTE> &out, const char *tag, const std::uint16_t version,
+                         const std::vector<BYTE> &payload)
+{
+    leftover_append_fourcc(out, tag);
+    gap_append_be32(out, static_cast<std::uint32_t>(payload.size() + 10U));
+    gap_append_be16(out, version);
+    out.insert(out.end(), payload.begin(), payload.end());
+}
+
+std::vector<BYTE> gap_make_bd_pes(const BYTE *payload, const std::size_t payloadSize)
+{
+    std::vector<BYTE> pes{ 0x00, 0x00, 0x01, 0xBD, 0x00, 0x00, 0x80, 0x00, 0x00 };
+    pes.insert(pes.end(), payload, payload + payloadSize);
+    const int pesLen{ static_cast<int>(pes.size() - 6U) };
+    pes[4U] = static_cast<BYTE>((pesLen >> 8) & 0xFF);
+    pes[5U] = static_cast<BYTE>(pesLen & 0xFF);
+    return pes;
+}
+
+std::vector<BYTE> gap_make_hdmv_audio_ts(const BYTE primaryType, const int primaryPid, const BYTE *primaryPayload,
+                                         const std::size_t primarySize, const BYTE secondaryType, const int secondaryPid,
+                                         const BYTE *secondaryPayload, const std::size_t secondarySize,
+                                         const BYTE extraType = 0, const int extraPid = 0,
+                                         const BYTE *extraPayload = nullptr, const std::size_t extraSize = 0U)
+{
+    std::vector<BYTE> out;
+    std::uint8_t ccPat{ 0 };
+    std::uint8_t ccPmt{ 0 };
+    std::uint8_t ccPrimary{ 0 };
+    std::uint8_t ccSecondary{ 0 };
+    std::uint8_t ccExtra{ 0 };
+
+    std::vector<BYTE> pat{ 0x00, 0x00, 0xB0, 0x0D, 0x00, 0x01, 0xC1, 0x00, 0x00, 0x00, 0x01, 0xE1, 0x00 };
+    append_crc(pat);
+    pat.resize(184U, 0xFF);
+
+    std::vector<BYTE> pmtBody{ 0x00, 0x01, 0xC1, 0x00, 0x00, static_cast<BYTE>(0xE0U | ((primaryPid >> 8) & 0x1F)),
+                               static_cast<BYTE>(primaryPid & 0xFF), 0xF0, 0x06, 0x05, 0x04, 'H', 'D', 'M', 'V',
+                               primaryType, static_cast<BYTE>(0xE0U | ((primaryPid >> 8) & 0x1F)),
+                               static_cast<BYTE>(primaryPid & 0xFF), 0xF0, 0x00, secondaryType,
+                               static_cast<BYTE>(0xE0U | ((secondaryPid >> 8) & 0x1F)),
+                               static_cast<BYTE>(secondaryPid & 0xFF), 0xF0, 0x00 };
+    if (extraType != 0)
+    {
+        pmtBody.push_back(extraType);
+        pmtBody.push_back(static_cast<BYTE>(0xE0U | ((extraPid >> 8) & 0x1F)));
+        pmtBody.push_back(static_cast<BYTE>(extraPid & 0xFF));
+        pmtBody.push_back(0xF0);
+        pmtBody.push_back(0x00);
+    }
+    std::vector<BYTE> pmt{ 0x00, 0x02, 0xB0, static_cast<BYTE>(pmtBody.size() + 4U) };
+    pmt.insert(pmt.end(), pmtBody.begin(), pmtBody.end());
+    append_crc(pmt);
+    pmt.resize(184U, 0xFF);
+
+    const std::vector<BYTE> primaryPes{ gap_make_bd_pes(primaryPayload, primarySize) };
+    const std::vector<BYTE> secondaryPes{ gap_make_bd_pes(secondaryPayload, secondarySize) };
+    std::vector<BYTE> extraPes;
+    if (extraType != 0)
+    {
+        extraPes = gap_make_bd_pes(extraPayload, extraSize);
+    }
+
+    for (int i{ 0 }; i < 8; ++i)
+    {
+        ts_packet(out, 0, true, ccPat, pat.data(), 184);
+        ts_packet(out, 0x100, true, ccPmt, pmt.data(), 184);
+        ts_payload(out, primaryPid, ccPrimary, primaryPes);
+        ts_payload(out, secondaryPid, ccSecondary, secondaryPes);
+        if (extraType != 0)
+        {
+            ts_payload(out, extraPid, ccExtra, extraPes);
+        }
+    }
+    return out;
+}
+
+std::vector<BYTE> gap_make_rm_video_mdpr(const std::uint16_t id, const std::uint32_t bitrate)
+{
+    std::vector<BYTE> codec;
+    gap_append_be32(codec, 34);
+    leftover_append_fourcc(codec, "VIDO");
+    leftover_append_fourcc(codec, "RV20");
+    gap_append_be16(codec, 16);
+    gap_append_be16(codec, 16);
+    gap_append_be16(codec, 24);
+    gap_append_be32(codec, 0);
+    gap_append_be16(codec, 24);
+    gap_append_be32(codec, 0);
+    gap_append_be16(codec, 8);
+    gap_append_be32(codec, 0x20103001U);
+
+    std::vector<BYTE> mdpr;
+    gap_append_be16(mdpr, id);
+    gap_append_be32(mdpr, bitrate);
+    gap_append_be32(mdpr, bitrate);
+    gap_append_be32(mdpr, 1024);
+    gap_append_be32(mdpr, 1024);
+    gap_append_be32(mdpr, 0);
+    gap_append_be32(mdpr, 0);
+    gap_append_be32(mdpr, 1000);
+    gap_append_str8(mdpr, "video");
+    gap_append_str8(mdpr, "video/x-pn-realvideo");
+    gap_append_be32(mdpr, static_cast<std::uint32_t>(codec.size()));
+    mdpr.insert(mdpr.end(), codec.begin(), codec.end());
+    return mdpr;
+}
+
+void gap_append_rm_packet(std::vector<BYTE> &out, const std::uint16_t stream, const std::uint32_t timestamp)
+{
+    const std::vector<BYTE> payload{ 0xC0, 0x80, 0x08, 0x80, 0x00, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88 };
+    gap_append_be16(out, 0);
+    gap_append_be16(out, static_cast<std::uint16_t>(12U + payload.size()));
+    gap_append_be16(out, stream);
+    gap_append_be32(out, timestamp);
+    out.push_back(0);
+    out.push_back(2);
+    out.insert(out.end(), payload.begin(), payload.end());
+}
+
+std::vector<BYTE> gap_make_rm()
+{
+    std::vector<BYTE> out;
+    leftover_append_fourcc(out, ".RMF");
+    gap_append_be32(out, 18);
+    gap_append_be16(out, 0);
+    gap_append_be32(out, 0);
+    gap_append_be32(out, 4);
+
+    std::vector<BYTE> prop;
+    gap_append_be32(prop, 100000);
+    gap_append_be32(prop, 100000);
+    gap_append_be32(prop, 1024);
+    gap_append_be32(prop, 1024);
+    gap_append_be32(prop, 4);
+    gap_append_be32(prop, 1000);
+    gap_append_be32(prop, 0);
+    gap_append_be32(prop, 0);
+    gap_append_be32(prop, 0);
+    gap_append_be16(prop, 2);
+    gap_append_be16(prop, 0);
+    gap_append_rm_chunk(out, "PROP", 0, prop);
+
+    const std::vector<BYTE> first{ gap_make_rm_video_mdpr(0, 200000) };
+    const std::vector<BYTE> second{ gap_make_rm_video_mdpr(1, 100000) };
+    gap_append_rm_chunk(out, "MDPR", 0, first);
+    gap_append_rm_chunk(out, "MDPR", 0, second);
+
+    std::vector<BYTE> dataHead;
+    gap_append_be32(dataHead, 4);
+    gap_append_be32(dataHead, 0);
+    leftover_append_fourcc(out, "DATA");
+    gap_append_be32(out, static_cast<std::uint32_t>(10U + dataHead.size() + (4U * 25U)));
+    gap_append_be16(out, 0);
+    out.insert(out.end(), dataHead.begin(), dataHead.end());
+
+    for (std::uint16_t i{ 0 }; i < 4U; ++i)
+    {
+        gap_append_rm_packet(out, 1, static_cast<std::uint32_t>(i) * 40U);
+    }
+    return out;
+}
+}
+
+LAV_TEST(demux, remaining_gap_selection_and_flags)
+{
+    CCritSec lock;
+
+    {
+        MemoryIo io{ make_vc1_avi() };
+        StubDemuxSettings vc1Settings;
+        vc1Settings.vc1TimestampMode = 2;
+        vc1Settings.vc1CorrectionRequired = TRUE;
+        CLAVFDemuxer demuxer(&lock, &vc1Settings);
+        AVIOContext *pb{ nullptr };
+        CHECK_EQ(open_memory(demuxer, io, &pb, L"memory.avi", "avi"), S_OK);
+        demuxer.SettingsChanged(&vc1Settings);
+        const CBaseDemuxer::stream *video{ demuxer.SelectVideoStream() };
+        CHECK(video != nullptr);
+        if (video)
+        {
+            CHECK_EQ(demuxer.SetActiveStream(CBaseDemuxer::video, static_cast<int>(video->pid)), S_OK);
+        }
+        CHECK_EQ(demuxer.Start(), S_OK);
+        Packet *packet{ nullptr };
+        CHECK_EQ(next_packet_retry(demuxer, &packet), S_OK);
+        CHECK(packet != nullptr);
+        if (packet)
+        {
+            CHECK((packet->dwFlags & LAV_PACKET_PARSED) != 0U);
+            CHECK(packet->rtDTS != Packet::INVALID_TIME);
+            CHECK_EQ(packet->rtStart, packet->rtDTS);
+            delete packet;
+        }
+        free_avio(&pb);
+    }
+
+    {
+        MemoryIo io{ make_vc1_mkv() };
+        StubDemuxSettings vc1Settings;
+        vc1Settings.vc1TimestampMode = 2;
+        vc1Settings.vc1CorrectionRequired = TRUE;
+        CLAVFDemuxer demuxer(&lock, &vc1Settings);
+        AVIOContext *pb{ nullptr };
+        CHECK_EQ(open_memory(demuxer, io, &pb, L"memory.mkv", "matroska"), S_OK);
+        demuxer.SettingsChanged(&vc1Settings);
+        const CBaseDemuxer::stream *video{ demuxer.SelectVideoStream() };
+        CHECK(video != nullptr);
+        if (video)
+        {
+            CHECK_EQ(demuxer.SetActiveStream(CBaseDemuxer::video, static_cast<int>(video->pid)), S_OK);
+        }
+        CHECK_EQ(demuxer.Start(), S_OK);
+        Packet *packet{ nullptr };
+        CHECK_EQ(next_packet_retry(demuxer, &packet), S_OK);
+        CHECK(packet != nullptr);
+        if (packet)
+        {
+            CHECK((packet->dwFlags & LAV_PACKET_PARSED) == 0U);
+            CHECK(packet->rtStart != Packet::INVALID_TIME);
+            delete packet;
+        }
+        free_avio(&pb);
+    }
+
+    {
+        const std::vector<BYTE> aacExtra{ 0x11, 0x90 };
+        MemoryIo io{ gap_make_audio_mkv("A_MPEG/L3", "A_AAC", nullptr, &aacExtra, nullptr, nullptr) };
+        StubDemuxSettings quality;
+        quality.preferHighQuality = TRUE;
+        CLAVFDemuxer demuxer(&lock, &quality);
+        AVIOContext *pb{ nullptr };
+        CHECK_EQ(open_memory(demuxer, io, &pb, L"memory.mkv", "matroska"), S_OK);
+        const CBaseDemuxer::stream *best{ demuxer.SelectAudioStream({}) };
+        CHECK(best != nullptr);
+        if (best)
+        {
+            CHECK_EQ(best->pid, 1U);
+        }
+        free_avio(&pb);
+    }
+
+    {
+        MemoryIo io{ gap_make_pmp() };
+        StubDemuxSettings settings;
+        CLAVFDemuxer demuxer(&lock, &settings);
+        AVIOContext *pb{ nullptr };
+        CHECK_EQ(open_memory(demuxer, io, &pb, L"memory.pmp", "pmp"), S_OK);
+        const CBaseDemuxer::stream *video{ demuxer.SelectVideoStream() };
+        CHECK(video != nullptr);
+        if (video)
+        {
+            CHECK_EQ(demuxer.GetStreamFlags(static_cast<DWORD>(video->pid)) & LAV_STREAM_FLAG_ONLY_DTS,
+                     static_cast<DWORD>(LAV_STREAM_FLAG_ONLY_DTS));
+            CHECK_EQ(demuxer.SetActiveStream(CBaseDemuxer::video, static_cast<int>(video->pid)), S_OK);
+        }
+        CHECK_EQ(demuxer.Start(), S_OK);
+        Packet *packet{ nullptr };
+        CHECK_EQ(next_packet_retry(demuxer, &packet), S_OK);
+        CHECK(packet != nullptr);
+        if (packet)
+        {
+            delete packet;
+        }
+        free_avio(&pb);
+    }
+
+    {
+        MemoryIo io{ gap_make_mpeg2_avi() };
+        StubDemuxSettings settings;
+        CLAVFDemuxer demuxer(&lock, &settings);
+        AVIOContext *pb{ nullptr };
+        CHECK_EQ(open_memory(demuxer, io, &pb, L"memory.avi", "avi"), S_OK);
+        const CBaseDemuxer::stream *video{ demuxer.SelectVideoStream() };
+        CHECK(video != nullptr);
+        if (video)
+        {
+            CHECK_EQ(demuxer.SetActiveStream(CBaseDemuxer::video, static_cast<int>(video->pid)), S_OK);
+        }
+        CHECK_EQ(demuxer.Start(), S_OK);
+        Packet *packet{ nullptr };
+        CHECK_EQ(next_packet_retry(demuxer, &packet), S_OK);
+        CHECK(packet != nullptr);
+        if (packet)
+        {
+            CHECK(packet->rtDTS != Packet::INVALID_TIME);
+            delete packet;
+        }
+        free_avio(&pb);
+    }
+
+    {
+        const std::vector<BYTE> core{ gap_dts_core(false) };
+        const std::vector<BYTE> es{ gap_dts_core(true) };
+        MemoryIo io{ gap_make_audio_mkv("A_DTS", "A_DTS", nullptr, nullptr, &core, &es) };
+        StubDemuxSettings quality;
+        quality.preferHighQuality = TRUE;
+        CLAVFDemuxer demuxer(&lock, &quality);
+        AVIOContext *pb{ nullptr };
+        CHECK_EQ(open_memory(demuxer, io, &pb, L"memory.mkv", "matroska"), S_OK);
+        const CBaseDemuxer::stream *best{ demuxer.SelectAudioStream({}) };
+        CHECK(best != nullptr);
+        if (best)
+        {
+            CHECK_EQ(best->pid, 1U);
+        }
+        free_avio(&pb);
+    }
+
+    {
+        const std::vector<BYTE> core{ gap_dts_core(false) };
+        const std::vector<BYTE> hd{ gap_dts_ma() };
+        MemoryIo io{ gap_make_audio_mkv("A_DTS", "A_DTS", nullptr, nullptr, &core, &hd) };
+        StubDemuxSettings quality;
+        quality.preferHighQuality = TRUE;
+        CLAVFDemuxer demuxer(&lock, &quality);
+        AVIOContext *pb{ nullptr };
+        CHECK_EQ(open_memory(demuxer, io, &pb, L"memory.mkv", "matroska"), S_OK);
+        AVStream *coreSt{ demuxer.GetAVStreamByPID(1) };
+        AVStream *hdSt{ demuxer.GetAVStreamByPID(2) };
+        CHECK(coreSt != nullptr);
+        CHECK(hdSt != nullptr);
+        if (coreSt)
+        {
+            CHECK_EQ(coreSt->codecpar->profile, AV_PROFILE_DTS);
+        }
+        if (hdSt)
+        {
+            CHECK_EQ(hdSt->codecpar->profile, AV_PROFILE_DTS_HD_MA);
+        }
+        const CBaseDemuxer::stream *best{ demuxer.SelectAudioStream({}) };
+        CHECK(best != nullptr);
+        if (best)
+        {
+            CHECK_EQ(best->pid, 1U);
+        }
+        free_avio(&pb);
+    }
+
+    {
+        const std::vector<BYTE> core{ gap_dts_core(false) };
+        const std::vector<BYTE> hra{ gap_dts_exss(0, 0x080U) };
+        MemoryIo io{ gap_make_audio_mkv("A_DTS", "A_DTS", nullptr, nullptr, &core, &hra) };
+        StubDemuxSettings quality;
+        quality.preferHighQuality = TRUE;
+        CLAVFDemuxer demuxer(&lock, &quality);
+        AVIOContext *pb{ nullptr };
+        CHECK_EQ(open_memory(demuxer, io, &pb, L"memory.mkv", "matroska"), S_OK);
+        AVStream *hraSt{ demuxer.GetAVStreamByPID(2) };
+        CHECK(hraSt != nullptr);
+        if (hraSt)
+        {
+            CHECK_EQ(hraSt->codecpar->profile, AV_PROFILE_DTS_HD_HRA);
+        }
+        const CBaseDemuxer::stream *best{ demuxer.SelectAudioStream({}) };
+        CHECK(best != nullptr);
+        if (best)
+        {
+            CHECK_EQ(best->pid, 1U);
+        }
+        free_avio(&pb);
+    }
+
+    {
+        const std::vector<BYTE> core{ gap_dts_core(false) };
+        const std::vector<BYTE> express{ gap_dts_exss(2, 0) };
+        MemoryIo io{ gap_make_audio_mkv("A_DTS", "A_DTS", nullptr, nullptr, &core, &express) };
+        StubDemuxSettings quality;
+        quality.preferHighQuality = TRUE;
+        CLAVFDemuxer demuxer(&lock, &quality);
+        AVIOContext *pb{ nullptr };
+        CHECK_EQ(open_memory(demuxer, io, &pb, L"memory.mkv", "matroska"), S_OK);
+        AVStream *expressSt{ demuxer.GetAVStreamByPID(2) };
+        CHECK(expressSt != nullptr);
+        if (expressSt)
+        {
+            CHECK_EQ(expressSt->codecpar->profile, AV_PROFILE_DTS_EXPRESS);
+        }
+        const CBaseDemuxer::stream *best{ demuxer.SelectAudioStream({}) };
+        CHECK(best != nullptr);
+        if (best)
+        {
+            CHECK_EQ(best->pid, 0U);
+        }
+        free_avio(&pb);
+    }
+
+    {
+        MemoryIo io{ gap_make_extensible_avi() };
+        StubDemuxSettings quality;
+        quality.preferHighQuality = TRUE;
+        CLAVFDemuxer demuxer(&lock, &quality);
+        AVIOContext *pb{ nullptr };
+        CHECK_EQ(open_memory(demuxer, io, &pb, L"memory.avi", "avi"), S_OK);
+        const CBaseDemuxer::stream *best{ demuxer.SelectAudioStream({}) };
+        CHECK(best != nullptr);
+        if (best)
+        {
+            CHECK_EQ(best->pid, 1U);
+        }
+        free_avio(&pb);
+    }
+
+    {
+        MemoryIo io{ gap_make_s302m_ts() };
+        StubDemuxSettings quality;
+        quality.preferHighQuality = TRUE;
+        CLAVFDemuxer demuxer(&lock, &quality);
+        AVIOContext *pb{ nullptr };
+        CHECK_EQ(open_memory(demuxer, io, &pb, L"memory.ts", "mpegts"), S_OK);
+        const CBaseDemuxer::stream *best{ demuxer.SelectAudioStream({}) };
+        CHECK(best != nullptr);
+        if (best)
+        {
+            CHECK_EQ(best->pid, 1U);
+            TrackExtendedInfoAudio ext{};
+            CHECK(demuxer.GetTrackExtendedInfo(static_cast<UINT>(best->pid), &ext));
+            CHECK_EQ(ext.Channels, 2U);
+            AVStream *selected{ demuxer.GetAVStreamByPID(0x102) };
+            CHECK(selected != nullptr);
+            if (selected)
+            {
+                CHECK_EQ(selected->codecpar->codec_id, AV_CODEC_ID_MP2);
+            }
+        }
+        AVStream *s302{ demuxer.GetAVStreamByPID(0x101) };
+        CHECK(s302 != nullptr);
+        if (s302)
+        {
+            CHECK_EQ(s302->codecpar->codec_id, AV_CODEC_ID_S302M);
+            CHECK(s302->codecpar->codec_tag != -1);
+        }
+        free_avio(&pb);
+    }
+
+    {
+        MemoryIo io{ gap_make_rm() };
+        StubDemuxSettings settings;
+        CLAVFDemuxer demuxer(&lock, &settings);
+        AVIOContext *pb{ nullptr };
+        CHECK_EQ(open_memory(demuxer, io, &pb, L"memory.rm", "rm"), S_OK);
+        CHECK(demuxer.GetNumStreams() >= 2U);
+        AVStream *rm0{ demuxer.GetAVStreamByPID(0) };
+        AVStream *rm1{ demuxer.GetAVStreamByPID(1) };
+        CHECK(rm0 != nullptr);
+        CHECK(rm1 != nullptr);
+        if (rm0)
+        {
+            CHECK_EQ(rm0->codecpar->codec_id, AV_CODEC_ID_RV20);
+        }
+        if (rm1)
+        {
+            CHECK_EQ(rm1->codecpar->codec_id, AV_CODEC_ID_RV20);
+            CHECK(av_lav_stream_codec_info_nb_frames(rm1) > 0);
+        }
+        const CBaseDemuxer::stream *video{ demuxer.SelectVideoStream() };
+        CHECK(video != nullptr);
+        if (video)
+        {
+            CHECK_EQ(video->pid, 1U);
+        }
+        free_avio(&pb);
+    }
+
+    {
+        const std::vector<BYTE> dts{ gap_dts_core(false) };
+        MemoryIo io{ gap_make_hdmv_audio_ts(0x81, 0x1100, kAc3Frame.data(), kAc3Frame.size(), 0xA2, 0x1101, dts.data(),
+                                            dts.size(), 0x82, 0x1102, dts.data(), dts.size()) };
+        StubDemuxSettings settings;
+        CLAVFDemuxer demuxer(&lock, &settings);
+        AVIOContext *pb{ nullptr };
+        CHECK_EQ(open_memory(demuxer, io, &pb, L"memory.ts", "mpegts"), S_OK);
+        AVStream *ac3{ demuxer.GetAVStreamByPID(0x1100) };
+        AVStream *secondaryDts{ demuxer.GetAVStreamByPID(0x1101) };
+        AVStream *primaryDts{ demuxer.GetAVStreamByPID(0x1102) };
+        CHECK(ac3 != nullptr);
+        CHECK(secondaryDts != nullptr);
+        CHECK(primaryDts != nullptr);
+        if (ac3)
+        {
+            CHECK_EQ(ac3->codecpar->codec_id, AV_CODEC_ID_AC3);
+            CHECK((ac3->disposition & LAVF_DISPOSITION_SECONDARY_AUDIO) == 0);
+        }
+        if (secondaryDts)
+        {
+            CHECK_EQ(secondaryDts->codecpar->codec_id, AV_CODEC_ID_DTS);
+            CHECK_EQ(secondaryDts->codecpar->codec_tag, 0xA2);
+            CHECK((secondaryDts->disposition & LAVF_DISPOSITION_SECONDARY_AUDIO) != 0);
+            CHECK(lavf_get_stream_description(secondaryDts, false).find("secondary") != std::string::npos);
+        }
+        if (primaryDts)
+        {
+            CHECK_EQ(primaryDts->codecpar->codec_id, AV_CODEC_ID_DTS);
+            CHECK_EQ(primaryDts->codecpar->codec_tag, 0x82);
+            CHECK((primaryDts->disposition & LAVF_DISPOSITION_SECONDARY_AUDIO) == 0);
+        }
+        free_avio(&pb);
+    }
+
+    {
+        MemoryIo io{ gap_make_hdmv_audio_ts(0x84, 0x1100, kEac3Frame.data(), kEac3Frame.size(), 0xA1, 0x1101,
+                                            kEac3Frame.data(), kEac3Frame.size()) };
+        StubDemuxSettings settings;
+        CLAVFDemuxer demuxer(&lock, &settings);
+        AVIOContext *pb{ nullptr };
+        CHECK_EQ(open_memory(demuxer, io, &pb, L"memory.ts", "mpegts"), S_OK);
+        AVStream *primaryEac3{ demuxer.GetAVStreamByPID(0x1100) };
+        AVStream *secondaryEac3{ demuxer.GetAVStreamByPID(0x1101) };
+        CHECK(primaryEac3 != nullptr);
+        CHECK(secondaryEac3 != nullptr);
+        if (primaryEac3)
+        {
+            CHECK_EQ(primaryEac3->codecpar->codec_id, AV_CODEC_ID_EAC3);
+            CHECK((primaryEac3->disposition & LAVF_DISPOSITION_SECONDARY_AUDIO) == 0);
+        }
+        if (secondaryEac3)
+        {
+            CHECK_EQ(secondaryEac3->codecpar->codec_id, AV_CODEC_ID_EAC3);
+            CHECK_EQ(secondaryEac3->codecpar->codec_tag, 0xA1);
+            CHECK((secondaryEac3->disposition & LAVF_DISPOSITION_SECONDARY_AUDIO) != 0);
+            CHECK(lavf_get_stream_description(secondaryEac3, false).find("secondary") != std::string::npos);
         }
         free_avio(&pb);
     }

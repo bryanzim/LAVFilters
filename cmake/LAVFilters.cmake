@@ -398,6 +398,8 @@ if(LAV_WITH_MFX)
         "${LAV_ROOT}/qsdecoder/IntelQuickSyncDecoder.rc"
         "${LAV_ROOT}/qsdecoder/IntelQuickSyncDecoder.def")
     set_source_files_properties("${LAV_ROOT}/qsdecoder/stdafx.cpp" PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+    target_include_directories(IntelQuickSyncDecoder BEFORE PRIVATE
+        "${LAV_ROOT}/qsdecoder/third_party/directx/include")
     target_include_directories(IntelQuickSyncDecoder PRIVATE
         "${LAV_ROOT}/qsdecoder"
         "${LAV_ROOT}/qsdecoder/MSDK/include")
@@ -416,11 +418,9 @@ if(LAV_WITH_MFX)
     endif()
     target_compile_options(IntelQuickSyncDecoder PRIVATE "$<$<NOT:$<CONFIG:Debug>>:/GS->")
     lav_configure_shared(IntelQuickSyncDecoder)
-    # This project is not part of common.props, so it stays on C++14.
-    # std::binary_function, std::bind1st, and std::auto_ptr were removed in C++17.
     set_target_properties(IntelQuickSyncDecoder PROPERTIES
         OUTPUT_NAME "IntelQuickSyncDecoder"
-        CXX_STANDARD 14
+        CXX_STANDARD 17
         CXX_STANDARD_REQUIRED ON)
 endif()
 

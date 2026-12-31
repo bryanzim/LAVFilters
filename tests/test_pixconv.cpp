@@ -2838,3 +2838,77 @@ LAV_TEST(pixconv, leftover_generic_scale_rgb_and_height)
     FreeLAVFrameBuffers(&yuyWide);
 }
 
+LAV_TEST(pixconv, remaining_gap_swscale_and_uyvy)
+{
+    StubVideoSettings settings;
+    CLAVPixFmtConverter conv;
+    conv.SetSettings(&settings);
+
+    LAVFrame src{ make_yuv420(64, 48, 80, 90, 160) };
+    const BYTE *planes[4U]{ src.data[0U], src.data[1U], src.data[2U], nullptr };
+    const std::ptrdiff_t strides[4U]{ src.stride[0U], src.stride[1U], src.stride[2U], 0 };
+    conv.SetInputFmt(LAVPixFmt_YUV420, 8);
+
+    conv.SetOutputPixFmt(LAVOutPixFmt_P210);
+    const DWORD p210Size{ conv.GetImageSize(64, 48, LAVOutPixFmt_P210) };
+    std::uint8_t *p210{ aligned_buffer(p210Size) };
+    CHECK_EQ(conv.Convert(planes, strides, p210, 64, 48, 64, 48), S_OK);
+    CHECK(p210[0U] != 0 || p210[1U] != 0);
+    _aligned_free(p210);
+
+    conv.SetOutputPixFmt(LAVOutPixFmt_P216);
+    const DWORD p216Size{ conv.GetImageSize(64, 48, LAVOutPixFmt_P216) };
+    std::uint8_t *p216{ aligned_buffer(p216Size) };
+    CHECK_EQ(conv.Convert(planes, strides, p216, 64, 48, 64, 48), S_OK);
+    CHECK(p216[0U] != 0 || p216[1U] != 0);
+    _aligned_free(p216);
+
+    conv.SetOutputPixFmt(LAVOutPixFmt_v210);
+    const DWORD v210Size{ conv.GetImageSize(64, 48, LAVOutPixFmt_v210) };
+    std::uint8_t *v210{ aligned_buffer(v210Size) };
+    CHECK_EQ(conv.Convert(planes, strides, v210, 64, 48, 64, 48), S_OK);
+    CHECK((v210[0U] != 0) || (v210[1U] != 0) || (v210[2U] != 0));
+    _aligned_free(v210);
+
+    conv.SetOutputPixFmt(LAVOutPixFmt_Y410);
+    const DWORD y410Size{ conv.GetImageSize(64, 48, LAVOutPixFmt_Y410) };
+    std::uint8_t *y410{ aligned_buffer(y410Size) };
+    CHECK_EQ(conv.Convert(planes, strides, y410, 64, 48, 64, 48), S_OK);
+    CHECK((y410[0U] != 0) || (y410[1U] != 0) || (y410[2U] != 0));
+    _aligned_free(y410);
+
+    conv.SetOutputPixFmt(LAVOutPixFmt_v410);
+    const DWORD v410Size{ conv.GetImageSize(64, 48, LAVOutPixFmt_v410) };
+    std::uint8_t *v410{ aligned_buffer(v410Size) };
+    CHECK_EQ(conv.Convert(planes, strides, v410, 64, 48, 64, 48), S_OK);
+    CHECK((v410[0U] != 0) || (v410[1U] != 0) || (v410[2U] != 0));
+    _aligned_free(v410);
+    FreeLAVFrameBuffers(&src);
+
+    LAVFrame yuy2{};
+    yuy2.width = 64;
+    yuy2.height = 48;
+    yuy2.format = LAVPixFmt_YUY2;
+    yuy2.bpp = 8;
+    AllocLAVFrameBuffers(&yuy2);
+    for (int i{ 0 }; i < (yuy2.stride[0U] * 48); i += 4)
+    {
+        yuy2.data[0U][i] = 80;
+        yuy2.data[0U][i + 1] = 90;
+        yuy2.data[0U][i + 2] = 80;
+        yuy2.data[0U][i + 3] = 160;
+    }
+    const BYTE *pyuy[4U]{ yuy2.data[0U], nullptr, nullptr, nullptr };
+    const std::ptrdiff_t syuy[4U]{ yuy2.stride[0U], 0, 0, 0 };
+    conv.SetInputFmt(LAVPixFmt_YUY2, 8);
+    conv.SetOutputPixFmt(LAVOutPixFmt_UYVY);
+    const DWORD uyvySize{ conv.GetImageSize(64, 48, LAVOutPixFmt_UYVY) };
+    std::uint8_t *uyvy{ aligned_buffer(uyvySize) };
+    CHECK_EQ(conv.Convert(pyuy, syuy, uyvy, 64, 48, 64, 48), S_OK);
+    CHECK_EQ(uyvy[0U], 90);
+    CHECK_EQ(uyvy[1U], 80);
+    CHECK_EQ(uyvy[2U], 160);
+    _aligned_free(uyvy);
+    FreeLAVFrameBuffers(&yuy2);
+}
+

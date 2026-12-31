@@ -8,16 +8,17 @@ SET OLDVER=
 SET BASE=
 SET LINE=
 
-:: LAV_VERSION_BUILD is the commits on upstream since the last official
-:: release. upstream/master tracks that line, so the count matches the
-:: upstream beta number. origin/master is the fallback for a clone without
-:: that remote; it also carries this fork's own commits and merges, so it
-:: counts high. Neither clone has upstream tags, so the release base is the
-:: newest commit on that line that changed the version macros, which is
-:: the commit upstream tags.
+:: LAV_VERSION_BUILD is the number of upstream LAV Filters commits in this
+:: checkout since the last official release. Fetching a newer upstream/master
+:: does not raise the number until those commits are merged. origin/master is
+:: the fallback for a clone without that remote; it also carries this fork's
+:: own commits and merges, so it counts high. Neither clone has upstream tags,
+:: so the release base is the newest commit on that line that changed the
+:: version macros, which is the commit upstream tags.
 CALL git rev-parse --verify --quiet "upstream/master^{commit}" >NUL 2>&1
-IF NOT ERRORLEVEL 1 SET "LINE=upstream/master"
-IF NOT DEFINED LINE (
+IF NOT ERRORLEVEL 1 (
+    FOR /F "delims=" %%A IN ('git merge-base HEAD upstream/master 2^>NUL') DO SET "LINE=%%A"
+) ELSE (
     CALL git rev-parse --verify --quiet "origin/master^{commit}" >NUL 2>&1
     IF NOT ERRORLEVEL 1 SET "LINE=origin/master"
 )

@@ -137,7 +137,7 @@ The Inno Setup 7 installer packages the MSVC x86 and x64 outputs. Install Inno S
 
 The setup executable is written to `dist`.
 
-The build number in the version (the `-N` in `0.83.0-N`) is the number of commits on upstream master since the last upstream release. Add the upstream repository as a remote named `upstream` and fetch it so that count matches the upstream beta number; without it the count falls back to `origin/master`, which includes this fork's own commits:
+The build number in the version (the `-N` in `0.83.0-N`) is the number of upstream LAV Filters commits in this checkout since the last upstream release. Add the upstream repository as a remote named `upstream` and fetch it; the count uses the merge-base of `HEAD` and `upstream/master`, so a fetch does not raise the number until those commits are merged. Without that remote the count falls back to `origin/master`, which includes this fork's own commits:
 
     git remote add upstream https://github.com/Nevcairiel/LAVFilters.git
     git fetch upstream
