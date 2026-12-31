@@ -350,6 +350,7 @@ STDMETHODIMP CDecDXVA2::PostConnect(IPin *pPin)
     DbgLog((LOG_TRACE, 10, L"CDecDXVA2::PostConnect()"));
 
     IMFGetService * pGetService{ nullptr };
+    CMediaType mt;
     hr = pPin->QueryInterface(__uuidof(IMFGetService), reinterpret_cast<void **>(&pGetService));
     if (FAILED(hr))
     {
@@ -386,7 +387,7 @@ STDMETHODIMP CDecDXVA2::PostConnect(IPin *pPin)
             m_dwSurfaceHeight = dxva_align_dimensions(m_pAVCtx->codec_id, m_pAVCtx->coded_height);
         }
 
-        CMediaType mt{ m_pCallback->GetOutputMediaType() };
+        mt = m_pCallback->GetOutputMediaType();
         if (((m_eSurfaceFormat == FOURCC_NV12) && (mt.subtype != MEDIASUBTYPE_NV12)) ||
             ((m_eSurfaceFormat == FOURCC_P010) && (mt.subtype != MEDIASUBTYPE_P010)) ||
             ((m_eSurfaceFormat == FOURCC_P016) && (mt.subtype != MEDIASUBTYPE_P016)))
@@ -412,6 +413,8 @@ HRESULT CDecDXVA2::DXVA2NotifyEVR()
     HRESULT hr{ S_OK };
     IMFGetService * pGetService{ nullptr };
     IDirectXVideoMemoryConfiguration * pVideoConfig{ nullptr };
+    DXVA2_SurfaceType surfaceType{};
+    DWORD iTypeIndex{ 0U };
 
     hr = m_pCallback->GetOutputPin()->GetConnected()->QueryInterface(&pGetService);
     if (FAILED(hr))
@@ -430,8 +433,7 @@ HRESULT CDecDXVA2::DXVA2NotifyEVR()
     }
 
     // Notify the EVR about the format we're sending
-    DXVA2_SurfaceType surfaceType;
-    for (DWORD iTypeIndex{ 0U };; ++iTypeIndex)
+    for (;; ++iTypeIndex)
     {
         hr = pVideoConfig->GetAvailableSurfaceTypeByIndex(iTypeIndex, &surfaceType);
         if (FAILED(hr))
@@ -899,6 +901,14 @@ HRESULT CDecDXVA2::CheckHWCompatConditions(GUID decoderGuid)
 HRESULT CDecDXVA2::SetD3DDeviceManager(IDirect3DDeviceManager9 *pDevManager)
 {
     HRESULT hr{ S_OK };
+    GUID input{ GUID_NULL };
+    D3DFORMAT output{};
+    UINT numSurfaces{ 1U };
+    IDirectXVideoDecoder *decoder{ nullptr };
+    int i{ DXVA2_MAX_SURFACES };
+    DXVA2_VideoDesc desc{};
+    DXVA2_ConfigPictureDecode config{};
+    std::array<LPDIRECT3DSURFACE9, DXVA2_MAX_SURFACES> pSurfaces{};
     ASSERT(pDevManager);
 
     m_pD3DDevMngr = pDevManager;
@@ -920,8 +930,6 @@ HRESULT CDecDXVA2::SetD3DDeviceManager(IDirect3DDeviceManager9 *pDevManager)
     {
         DbgLog((LOG_TRACE, 10, L"-> Checking hardware for format support..."));
 
-        GUID input{ GUID_NULL };
-        D3DFORMAT output;
         hr = FindVideoServiceConversion(m_pAVCtx->codec_id, m_pAVCtx->profile, get_dxva_surface_format(m_pAVCtx), &input, &output);
         if (FAILED(hr))
         {
@@ -938,13 +946,11 @@ HRESULT CDecDXVA2::SetD3DDeviceManager(IDirect3DDeviceManager9 *pDevManager)
             goto done;
         }
 
-        DXVA2_VideoDesc desc;
         std::memset(&desc, 0, sizeof(desc));
         desc.SampleWidth = m_dwSurfaceWidth;
         desc.SampleHeight = m_dwSurfaceHeight;
         desc.Format = output;
 
-        DXVA2_ConfigPictureDecode config;
         hr = FindDecoderConfiguration(input, &desc, &config);
         if (FAILED(hr))
         {
@@ -953,8 +959,7 @@ HRESULT CDecDXVA2::SetD3DDeviceManager(IDirect3DDeviceManager9 *pDevManager)
             goto done;
         }
 
-        std::array<LPDIRECT3DSURFACE9, DXVA2_MAX_SURFACES> pSurfaces{};
-        UINT numSurfaces{ static_cast<UINT>(max(config.ConfigMinRenderTargetBuffCount, 1)) };
+        numSurfaces = static_cast<UINT>(max(config.ConfigMinRenderTargetBuffCount, 1));
         hr = m_pDXVADecoderService->CreateSurface(m_dwSurfaceWidth, m_dwSurfaceHeight, numSurfaces, output,
                                                   D3DPOOL_DEFAULT, 0, DXVA2_VideoDecoderRenderTarget, pSurfaces.data(),
                                                   nullptr);
@@ -964,12 +969,11 @@ HRESULT CDecDXVA2::SetD3DDeviceManager(IDirect3DDeviceManager9 *pDevManager)
             goto done;
         }
 
-        IDirectXVideoDecoder * decoder{ nullptr };
         hr = m_pDXVADecoderService->CreateVideoDecoder(input, &desc, &config, pSurfaces.data(), numSurfaces, &decoder);
 
         // Release resources, decoder and surfaces
         SafeRelease(&decoder);
-        int i{ DXVA2_MAX_SURFACES };
+        i = DXVA2_MAX_SURFACES;
         while (i > 0)
         {
             SafeRelease(&pSurfaces[--i]);

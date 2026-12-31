@@ -25,9 +25,9 @@ class CPopupMenu
     explicit CPopupMenu();
     virtual ~CPopupMenu(void);
 
-    HRESULT AddItem(UINT id, LPWSTR caption, BOOL checked = FALSE, BOOL enabled = TRUE);
+    HRESULT AddItem(UINT id, LPCWSTR caption, BOOL checked = FALSE, BOOL enabled = TRUE);
     HRESULT AddSeparator();
-    HRESULT AddSubmenu(HMENU hSubMenu, LPWSTR caption);
+    HRESULT AddSubmenu(HMENU hSubMenu, LPCWSTR caption);
 
     HMENU Finish();
 

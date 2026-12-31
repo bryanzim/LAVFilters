@@ -32,7 +32,7 @@ class CLAVInputPin
     , public IStreamSourceControl
 {
   public:
-    CLAVInputPin(TCHAR *pName, CLAVSplitter *pFilter, CCritSec *pLock, HRESULT *phr);
+    CLAVInputPin(LPCTSTR pName, CLAVSplitter *pFilter, CCritSec *pLock, HRESULT *phr);
     ~CLAVInputPin(void);
 
     HRESULT GetAVIOContext(AVIOContext **ppContext);

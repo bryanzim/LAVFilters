@@ -224,6 +224,7 @@ HRESULT ExtendedChannelMapping(BufferDetails *pcm, const unsigned uOutChannels, 
 HRESULT CLAVAudio::CheckChannelLayoutConformity(AVChannelLayout * layout)
 {
     const int channels{ layout->nb_channels };
+    DWORD dwMask{ 0 };
 
     if (layout->order != AV_CHANNEL_ORDER_NATIVE)
     {
@@ -240,7 +241,7 @@ HRESULT CLAVAudio::CheckChannelLayoutConformity(AVChannelLayout * layout)
         goto noprocessing;
     }
 
-    const DWORD dwMask{ static_cast<DWORD>(layout->u.mask) };
+    dwMask = static_cast<DWORD>(layout->u.mask);
 
     // We require multi-channel and at least containing stereo
     if (!CHL_CONTAINS_ALL(dwMask, AV_CH_LAYOUT_STEREO) || (channels == 2)) {
@@ -512,6 +513,10 @@ HRESULT CLAVAudio::Truncate32Buffer(BufferDetails *buffer)
 HRESULT CLAVAudio::PerformAVRProcessing(BufferDetails *buffer)
 {
     int ret{ 0 };
+    LAVAudioSampleFormat bufferFormat{ SampleFormat_16 };
+    GrowableArray<BYTE> *pcmOut{ nullptr };
+    BYTE *pOut{ nullptr };
+    BYTE *pIn{ nullptr };
 
     AVChannelLayout chMixingLayout{};
     if (av_channel_layout_check(&m_chOverrideMixer) != 0)
@@ -622,18 +627,18 @@ HRESULT CLAVAudio::PerformAVRProcessing(BufferDetails *buffer)
 
     av_channel_layout_uninit(&chMixingLayout);
 
-    const LAVAudioSampleFormat bufferFormat{ (m_sfRemixFormat == SampleFormat_24) ? SampleFormat_32 : m_sfRemixFormat }; // avresample always outputs 32-bit
+    bufferFormat = (m_sfRemixFormat == SampleFormat_24) ? SampleFormat_32 : m_sfRemixFormat; // avresample always outputs 32-bit
 
-    GrowableArray<BYTE> * pcmOut{ new GrowableArray<BYTE>() };
+    pcmOut = new GrowableArray<BYTE>();
     if (FAILED(pcmOut->Allocate(FFALIGN(buffer->nSamples, 32) * m_chRemixLayout.nb_channels *
                                 get_byte_per_sample(bufferFormat))))
     {
         delete pcmOut;
         return E_OUTOFMEMORY;
     }
-    BYTE * pOut{ pcmOut->Ptr() };
+    pOut = pcmOut->Ptr();
 
-    BYTE * pIn{ buffer->bBuffer->Ptr() };
+    pIn = buffer->bBuffer->Ptr();
     ret = swr_convert(m_swrContext, &pOut, pcmOut->GetAllocated(),
                       reinterpret_cast<const std::uint8_t **>(static_cast<void *>(&pIn)), buffer->nSamples);
     if (ret < 0)

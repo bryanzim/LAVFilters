@@ -1464,6 +1464,12 @@ STDMETHODIMP CLAVSplitter::RenameOutputPin(DWORD TrackNumSrc, DWORD TrackNumDst,
     if (pPin && (pPin->IsConnected()))
     {
         bool reselectSubsAtEnd{ false };
+        int mtIdx{ 0 };
+        BOOL bMediaTypeFound{ FALSE };
+        CMediaType *pmt{ nullptr };
+        BOOL bRemoveFilter{ FALSE };
+        IGraphBuilder *pGraphBuilder{ nullptr };
+        CMediaType *mt{ nullptr };
 
         HRESULT hr{ S_OK };
 
@@ -1523,19 +1529,19 @@ STDMETHODIMP CLAVSplitter::RenameOutputPin(DWORD TrackNumSrc, DWORD TrackNumDst,
             DbgLog((LOG_ERROR, 10, L"::RenameOutputPin(): QueryPinInfo failed (hr %x)", hr));
         }
 
-        int mtIdx{ QueryAcceptMediaTypes(pPin->GetConnected(), pmts) };
-        const BOOL bMediaTypeFound{ (mtIdx >= 0) };
+        mtIdx = QueryAcceptMediaTypes(pPin->GetConnected(), pmts);
+        bMediaTypeFound = (mtIdx >= 0);
 
         if (!bMediaTypeFound)
         {
             DbgLog((LOG_TRACE, 10, L"::RenameOutputPin() - Filter does not accept our media types!"));
             mtIdx = 0; // Fallback type
         }
-        CMediaType * pmt{ &pmts[mtIdx] };
+        pmt = &pmts[mtIdx];
 
         if ((!pPin->IsVideoPin()) && SUCCEEDED(hr) && pInfo.pFilter)
         {
-            const BOOL bRemoveFilter{ m_settings.StreamSwitchRemoveAudio || !bMediaTypeFound };
+            bRemoveFilter = m_settings.StreamSwitchRemoveAudio || !bMediaTypeFound;
             if (bRemoveFilter && (pPin->IsAudioPin()))
             {
                 hr = m_pGraph->RemoveFilter(pInfo.pFilter);
@@ -1546,7 +1552,6 @@ STDMETHODIMP CLAVSplitter::RenameOutputPin(DWORD TrackNumSrc, DWORD TrackNumDst,
                         WStringFromGUID(guidFilter).c_str(), hr));
 #endif
                 // Use IGraphBuilder to rebuild the graph
-                IGraphBuilder *pGraphBuilder{ nullptr };
                 if (SUCCEEDED(hr = m_pGraph->QueryInterface(__uuidof(IGraphBuilder), reinterpret_cast<void **>(&pGraphBuilder))))
                 {
                     // Instruct the GraphBuilder to connect us again
@@ -1572,7 +1577,7 @@ STDMETHODIMP CLAVSplitter::RenameOutputPin(DWORD TrackNumSrc, DWORD TrackNumDst,
         }
         else
         {
-            CMediaType * mt{ new CMediaType(*pmt) };
+            mt = new CMediaType(*pmt);
             pPin->SendMediaType(mt);
             DbgLog((LOG_TRACE, 20, L"::RenameOutputPin() - Sending new Media Type"));
         }

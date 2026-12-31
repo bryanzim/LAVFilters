@@ -24,7 +24,7 @@
 #include "ILAVDynamicAllocator.h"
 
 
-CVideoInputPin::CVideoInputPin(TCHAR *pObjectName, CLAVVideo *pFilter, HRESULT *phr, LPWSTR pName)
+CVideoInputPin::CVideoInputPin(LPCTSTR pObjectName, CLAVVideo *pFilter, HRESULT *phr, LPCWSTR pName)
     : CDeCSSTransformInputPin(pObjectName, pFilter, phr, pName)
     , m_pLAVVideo{pFilter}
 {

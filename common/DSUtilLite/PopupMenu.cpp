@@ -36,7 +36,7 @@ CPopupMenu::~CPopupMenu(void)
     }
 }
 
-HRESULT CPopupMenu::AddItem(UINT id, LPWSTR caption, BOOL checked, BOOL enabled)
+HRESULT CPopupMenu::AddItem(UINT id, LPCWSTR caption, BOOL checked, BOOL enabled)
 {
     if (!m_hMenu) { return E_UNEXPECTED; }
     MENUITEMINFO mii;
@@ -45,7 +45,7 @@ HRESULT CPopupMenu::AddItem(UINT id, LPWSTR caption, BOOL checked, BOOL enabled)
     mii.fType = MFT_STRING | MFT_RADIOCHECK;
     mii.wID = id;
     mii.fState = (checked ? MFS_CHECKED : 0) | (!enabled ? MFS_DISABLED : 0);
-    mii.dwTypeData = caption;
+    mii.dwTypeData = const_cast<LPWSTR>(caption);
     mii.cch = static_cast<UINT>(std::wcslen(mii.dwTypeData));
     InsertMenuItem(m_hMenu, order++, TRUE, &mii);
     return S_OK;
@@ -62,7 +62,7 @@ HRESULT CPopupMenu::AddSeparator()
     return S_OK;
 }
 
-HRESULT CPopupMenu::AddSubmenu(HMENU hSubMenu, LPWSTR caption)
+HRESULT CPopupMenu::AddSubmenu(HMENU hSubMenu, LPCWSTR caption)
 {
     if (!m_hMenu) { return E_UNEXPECTED; }
     MENUITEMINFO mii;
@@ -70,7 +70,7 @@ HRESULT CPopupMenu::AddSubmenu(HMENU hSubMenu, LPWSTR caption)
     mii.fMask = MIIM_FTYPE | MIIM_STRING | MIIM_SUBMENU;
     mii.fType = MFT_STRING;
     mii.hSubMenu = hSubMenu;
-    mii.dwTypeData = caption;
+    mii.dwTypeData = const_cast<LPWSTR>(caption);
     mii.cch = static_cast<UINT>(std::wcslen(mii.dwTypeData));
     InsertMenuItem(m_hMenu, order++, TRUE, &mii);
     return S_OK;

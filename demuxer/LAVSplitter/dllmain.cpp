@@ -56,7 +56,7 @@ const AMOVIESETUP_MEDIATYPE sudMediaTypes[]{
 };
 
 const AMOVIESETUP_PIN sudOutputPins[]{ {
-                                             L"Output",   // pin name
+                                             const_cast<LPWSTR>(L"Output"),   // pin name
                                              FALSE,       // is rendered?
                                              TRUE,        // is output?
                                              FALSE,       // zero instances allowed?
@@ -67,7 +67,7 @@ const AMOVIESETUP_PIN sudOutputPins[]{ {
                                              nullptr      // list of registered media types
                                          },
                                          {
-                                             L"Input",         // pin name
+                                             const_cast<LPWSTR>(L"Input"),         // pin name
                                              FALSE,            // is rendered?
                                              FALSE,            // is output?
                                              FALSE,            // zero instances allowed?

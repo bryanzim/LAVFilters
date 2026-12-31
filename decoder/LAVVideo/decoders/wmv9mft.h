@@ -103,7 +103,7 @@ class CDecWMV9MFT : public CDecBase
     BOOL m_bNeedKeyFrame{ TRUE };
     BOOL m_bManualReorder{ FALSE };
     BOOL m_bReorderBufferValid{ FALSE };
-    REFERENCE_TIME m_rtReorderBuffer{ AV_NOPTS_VALUE };
+    REFERENCE_TIME m_rtReorderBuffer{ static_cast<REFERENCE_TIME>(AV_NOPTS_VALUE) };
     std::queue<REFERENCE_TIME> m_timestampQueue;
 
     CVC1HeaderParser *m_vc1Header{ nullptr };

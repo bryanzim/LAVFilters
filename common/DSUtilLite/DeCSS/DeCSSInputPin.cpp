@@ -467,8 +467,8 @@ STDMETHODIMP CDeCSSPinHelper::QuerySupported(REFGUID PropSet, ULONG Id, ULONG *p
 // CDeCSSTransformInputPin
 //
 
-CDeCSSTransformInputPin::CDeCSSTransformInputPin(TCHAR *pObjectName, CTransformFilter *pFilter, HRESULT *phr,
-                                                 LPWSTR pName)
+CDeCSSTransformInputPin::CDeCSSTransformInputPin(LPCTSTR pObjectName, CTransformFilter *pFilter, HRESULT *phr,
+                                                 LPCWSTR pName)
     : CTransformInputPin(pObjectName, pFilter, phr, pName)
     , CDeCSSPinHelper{}
 {

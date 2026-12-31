@@ -46,11 +46,13 @@ void CH264Nalu::SetBuffer(const BYTE *pBuffer, std::size_t nSize, int nNALSize)
 
 bool CH264Nalu::MoveToNextAnnexBStartcode()
 {
+    std::size_t nBuffEnd{ 0 };
+
     if (m_nSize < 4) {
         goto notfound;
     }
 
-    const std::size_t nBuffEnd{ m_nSize - 4 };
+    nBuffEnd = m_nSize - 4;
 
     for (std::size_t i{ m_nCurPos }; i <= nBuffEnd; ++i)
     {

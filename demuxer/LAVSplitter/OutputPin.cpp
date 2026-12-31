@@ -502,6 +502,12 @@ HRESULT CLAVOutputPin::DeliverPacket(Packet *pPacket)
     HRESULT hr{ S_OK };
     IMediaSample *pSample{ nullptr };
     bool bPacketOwnedBySample{ false };
+    ILAVMediaSample *pLAVSample{ nullptr };
+    ALLOCATOR_PROPERTIES props{}, actual{};
+    BYTE *pData{ nullptr };
+    CMediaType pmt;
+    bool fTimeValid{ false };
+    REFERENCE_TIME rtDiff{ 0 };
 
     const long nBytes{ static_cast<long>(pPacket->GetDataSize()) };
 
@@ -514,7 +520,7 @@ HRESULT CLAVOutputPin::DeliverPacket(Packet *pPacket)
 
     if (m_bPacketAllocator)
     {
-        ILAVMediaSample *pLAVSample{ nullptr };
+
         CHECK_HR(hr = pSample->QueryInterface(&pLAVSample));
         hr = pLAVSample->SetPacket(pPacket);
         SafeRelease(&pLAVSample);
@@ -528,7 +534,6 @@ HRESULT CLAVOutputPin::DeliverPacket(Packet *pPacket)
         if (nBytes > pSample->GetSize())
         {
             SafeRelease(&pSample);
-            ALLOCATOR_PROPERTIES props, actual;
             CHECK_HR(hr = m_pAllocator->GetProperties(&props));
             // Give us 2 times the requested size, so we don't resize every time
             props.cbBuffer = nBytes * 2;
@@ -544,7 +549,6 @@ HRESULT CLAVOutputPin::DeliverPacket(Packet *pPacket)
         }
 
         // Fill the sample
-        BYTE *pData{ nullptr };
         if ((FAILED(hr = pSample->GetPointer(&pData))) || !pData) {
             goto done;
         }
@@ -559,7 +563,7 @@ HRESULT CLAVOutputPin::DeliverPacket(Packet *pPacket)
         pPacket->bDiscontinuity = true;
 
         const CAutoLock cAutoLock{ m_pLock };
-        const CMediaType pmt{ *(pPacket->pmt) };
+        pmt = *(pPacket->pmt);
         m_mts.clear();
         m_mts.push_back(pmt);
         DeleteMediaType(pPacket->pmt);
@@ -568,7 +572,7 @@ HRESULT CLAVOutputPin::DeliverPacket(Packet *pPacket)
         SetMediaType(&pmt);
     }
 
-    const bool fTimeValid{ pPacket->rtStart != Packet::INVALID_TIME };
+    fTimeValid = pPacket->rtStart != Packet::INVALID_TIME;
 
     // IBitRateInfo
     m_BitRate.nBytesSinceLastDeliverTime += nBytes;
@@ -583,7 +587,7 @@ HRESULT CLAVOutputPin::DeliverPacket(Packet *pPacket)
 
         if (m_BitRate.rtLastDeliverTime + 10000000 < pPacket->rtStart)
         {
-            const REFERENCE_TIME rtDiff{ pPacket->rtStart - m_BitRate.rtLastDeliverTime };
+            rtDiff = pPacket->rtStart - m_BitRate.rtLastDeliverTime;
 
             double dSecs, dBits;
 

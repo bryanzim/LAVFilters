@@ -26,7 +26,7 @@ class CLAVVideo;
 class CCCOutputPin : public CBaseOutputPin
 {
   public:
-    CCCOutputPin(TCHAR *pObjectName, CLAVVideo *pFilter, CCritSec *pcsFilter, HRESULT *phr, LPWSTR pName);
+    CCCOutputPin(LPCTSTR pObjectName, CLAVVideo *pFilter, CCritSec *pcsFilter, HRESULT *phr, LPCWSTR pName);
     virtual ~CCCOutputPin();
 
     // IUnknown

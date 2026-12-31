@@ -1188,6 +1188,12 @@ STDMETHODIMP CDecCuvid::Deliver(CUVIDPARSERDISPINFO *cuviddisp, int field)
     unsigned int pitch{ 0U };
     CUVIDPROCPARAMS vpp;
     CUresult cuStatus{ CUDA_SUCCESS };
+    int size{ 0 };
+    LAVFrame *pFrame{ nullptr };
+    HRESULT hrFrame{ S_OK };
+    REFERENCE_TIME rtStart{ 0 };
+    REFERENCE_TIME rtStop{ static_cast<REFERENCE_TIME>(AV_NOPTS_VALUE) };
+    int Ysize{ 0 };
 
     std::memset(&vpp, 0, sizeof(vpp));
     vpp.progressive_frame = !m_nSoftTelecine && cuviddisp->progressive_frame;
@@ -1203,7 +1209,7 @@ STDMETHODIMP CDecCuvid::Deliver(CUVIDPARSERDISPINFO *cuviddisp, int field)
         goto cuda_fail;
     }
 
-    const int size{ static_cast<int>(pitch * m_VideoDecoderInfo.ulTargetHeight * 3 / 2) };
+    size = static_cast<int>(pitch * m_VideoDecoderInfo.ulTargetHeight * 3 / 2);
     if (!m_pbRawNV12 || (size > m_cRawNV12))
     {
         if (m_pbRawNV12)
@@ -1241,8 +1247,7 @@ STDMETHODIMP CDecCuvid::Deliver(CUVIDPARSERDISPINFO *cuviddisp, int field)
     cuda.cuvidCtxUnlock(m_cudaCtxLock, 0);
 
     // Setup the LAVFrame
-    LAVFrame *pFrame{ nullptr };
-    const HRESULT hrFrame{ AllocateFrame(&pFrame) };
+    hrFrame = AllocateFrame(&pFrame);
     if (FAILED(hrFrame))
     {
         return hrFrame;
@@ -1256,8 +1261,8 @@ STDMETHODIMP CDecCuvid::Deliver(CUVIDPARSERDISPINFO *cuviddisp, int field)
         }
     }
 
-    REFERENCE_TIME rtStart{ cuviddisp->timestamp };
-    REFERENCE_TIME rtStop{ AV_NOPTS_VALUE };
+    rtStart = cuviddisp->timestamp;
+    rtStop = static_cast<REFERENCE_TIME>(AV_NOPTS_VALUE);
     if (rtStart != AV_NOPTS_VALUE)
     {
         CUVIDPARSERDISPINFO * next{ GetNextFrame() };
@@ -1322,7 +1327,7 @@ STDMETHODIMP CDecCuvid::Deliver(CUVIDPARSERDISPINFO *cuviddisp, int field)
                              : (m_PicParams[cuviddisp->picture_index].ref_pic_flag ? 'P' : 'B');
 
     // Assign the buffer to the LAV Frame bufers
-    const int Ysize{ static_cast<int>(m_VideoDecoderInfo.ulTargetHeight * pitch) };
+    Ysize = static_cast<int>(m_VideoDecoderInfo.ulTargetHeight * pitch);
     pFrame->data[0U] = m_pbRawNV12;
     pFrame->data[1U] = m_pbRawNV12 + Ysize;
     pFrame->stride[0U] = pFrame->stride[1U] = pitch;

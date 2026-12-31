@@ -39,8 +39,8 @@ static const std::array<LAV_TYPE_MAP, 4U> lav_subtitle_codecs{{
     {&MEDIATYPE_MPEG2_PES, &MEDIASUBTYPE_DVD_SUBPICTURE, AV_CODEC_ID_DVD_SUBTITLE},
     {&MEDIATYPE_Video, &MEDIASUBTYPE_DVD_SUBPICTURE, AV_CODEC_ID_DVD_SUBTITLE}}};
 
-CLAVVideoSubtitleInputPin::CLAVVideoSubtitleInputPin(TCHAR *pObjectName, CLAVVideo *pFilter, CCritSec *pcsFilter,
-                                                     HRESULT *phr, LPWSTR pName)
+CLAVVideoSubtitleInputPin::CLAVVideoSubtitleInputPin(LPCTSTR pObjectName, CLAVVideo *pFilter, CCritSec *pcsFilter,
+                                                     HRESULT *phr, LPCWSTR pName)
     : CBaseInputPin(pObjectName, pFilter, pcsFilter, phr, pName)
     , CDeCSSPinHelper{}
     , m_pLAVVideo{pFilter}

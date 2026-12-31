@@ -303,6 +303,7 @@ STDMETHODIMP CLAVFDemuxer::OpenInputStream(AVIOContext *byteContext, LPCOLESTR p
 {
     const CAutoLock lock{ m_pLock };
     HRESULT hr{ S_OK };
+    AVDictionary *options{ nullptr };
 
     int ret; // return code from avformat functions
 
@@ -458,7 +459,6 @@ trynoformat:
     }
 
     // demuxer/protocol options
-    AVDictionary *options{ nullptr };
     // tcp_open copies this onto the connect timeout as well, and its default
     // connect timeout is 5 seconds, so keep the same value. Each later read
     // then fails after 5 seconds with no data instead of waiting forever.
@@ -843,6 +843,7 @@ STDMETHODIMP CLAVFDemuxer::InitAVFormat(LPCOLESTR pszFileName, BOOL bForce)
     av_opt_set_int(m_avFormat, "correct_ts_overflow", !m_pBluRay, 0);
 
     m_timeOpening = std::time(nullptr);
+    char *icy_headers{ nullptr };
     const int ret{ avformat_find_stream_info(m_avFormat, nullptr) };
     if (ret < 0)
     {
@@ -863,7 +864,6 @@ STDMETHODIMP CLAVFDemuxer::InitAVFormat(LPCOLESTR pszFileName, BOOL bForce)
         CheckBDM2TSCPLI(pszFileName);
     }
 
-    char *icy_headers{ nullptr };
     if ((av_opt_get(m_avFormat, "icy_metadata_headers", AV_OPT_SEARCH_CHILDREN, reinterpret_cast<std::uint8_t **>(&icy_headers)) >= 0) &&
         icy_headers && (std::strlen(icy_headers) > 0))
     {

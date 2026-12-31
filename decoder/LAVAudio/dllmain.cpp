@@ -47,9 +47,9 @@
 
 // --- COM factory table and registration code --------------
 
-const AMOVIESETUP_PIN sudpPinsAudioDec[]{ {L"Input", FALSE, FALSE, FALSE, FALSE, &CLSID_NULL, nullptr,
+const AMOVIESETUP_PIN sudpPinsAudioDec[]{ {const_cast<LPWSTR>(L"Input"), FALSE, FALSE, FALSE, FALSE, &CLSID_NULL, nullptr,
                                              CLAVAudio::sudPinTypesInCount, CLAVAudio::sudPinTypesIn},
-                                            {L"Output", FALSE, TRUE, FALSE, FALSE, &CLSID_NULL, nullptr,
+                                            {const_cast<LPWSTR>(L"Output"), FALSE, TRUE, FALSE, FALSE, &CLSID_NULL, nullptr,
                                              CLAVAudio::sudPinTypesOutCount, CLAVAudio::sudPinTypesOut}};
 
 const AMOVIESETUP_FILTER sudFilterReg{ &__uuidof(CLAVAudio), // filter clsid

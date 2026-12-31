@@ -29,7 +29,7 @@
 
 #define READ_BUFFER_SIZE 131072
 
-CLAVInputPin::CLAVInputPin(TCHAR *pName, CLAVSplitter *pFilter, CCritSec *pLock, HRESULT *phr)
+CLAVInputPin::CLAVInputPin(LPCTSTR pName, CLAVSplitter *pFilter, CCritSec *pLock, HRESULT *phr)
     : CBasePin(pName, pFilter, pLock, phr, L"Input", PINDIR_INPUT)
 {
 }

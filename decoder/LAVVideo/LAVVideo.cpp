@@ -893,6 +893,9 @@ HRESULT CLAVVideo::CreateDecoder(const CMediaType *pmt)
 
     SAFE_CO_FREE(pszExtension);
 
+    LAVPixelFormat pix, sw_pixfmt;
+    int bpp{ 0 };
+
     hr = m_Decoder.CreateDecoder(pmt, codec, pSideDataFFmpeg);
     if (FAILED(hr))
     {
@@ -903,8 +906,6 @@ HRESULT CLAVVideo::CreateDecoder(const CMediaType *pmt)
     // Get avg time per frame
     videoFormatTypeHandler(pmt->Format(), pmt->FormatType(), nullptr, &m_rtAvgTimePerFrame);
 
-    LAVPixelFormat pix, sw_pixfmt;
-    int bpp{ 0 };
     m_Decoder.GetPixelFormat(&pix, &bpp, &sw_pixfmt);
 
     // Set input on the converter, and force negotiation if needed

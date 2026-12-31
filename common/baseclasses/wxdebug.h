@@ -259,14 +259,14 @@ void WINAPI DumpGraph(IFilterGraph *pGraph, DWORD dwLevel);
 
 typedef struct
 {
-    CHAR *szName;
+    LPCSTR szName;
     GUID guid;
 } GUID_STRING_ENTRY;
 
 class CGuidNameList
 {
   public:
-    CHAR *operator[](const GUID &guid);
+    LPCSTR operator[](const GUID &guid);
 };
 
 extern CGuidNameList GuidNames;

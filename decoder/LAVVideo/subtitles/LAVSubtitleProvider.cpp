@@ -34,7 +34,7 @@
 
 
 #define FAST_DIV255(x) ((((x) + 128) * 257) >> 16)
-#define SUBTITLE_PTS_TIMEOUT (AV_NOPTS_VALUE + 1)
+#define SUBTITLE_PTS_TIMEOUT (static_cast<REFERENCE_TIME>(AV_NOPTS_VALUE) + 1)
 
 #define OFFSET(x) offsetof(LAVSubtitleProviderContext, x)
 // clang-format off
@@ -385,7 +385,7 @@ void CLAVSubtitleProvider::ProcessSubtitleFrame(AVSubtitle *sub, REFERENCE_TIME 
       }
     }
 
-    REFERENCE_TIME rtStop{ AV_NOPTS_VALUE };
+    REFERENCE_TIME rtStop{ static_cast<REFERENCE_TIME>(AV_NOPTS_VALUE) };
     if (rtStart != AV_NOPTS_VALUE) {
       if (sub->end_display_time > 0) {
         rtStop = rtStart + (sub->end_display_time * 10000i64);
