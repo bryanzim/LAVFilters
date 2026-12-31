@@ -110,7 +110,7 @@ class CDecAvcodec : public CDecBase
     std::array<TimingCache, AVCODEC_MAX_THREADS> m_tcThreadBuffer{};
     int m_CurrentThread{ 0 };
 
-    REFERENCE_TIME m_rtStartCache{ AV_NOPTS_VALUE };
+    REFERENCE_TIME m_rtStartCache{ static_cast<REFERENCE_TIME>(AV_NOPTS_VALUE) };
     BOOL m_bResumeAtKeyFrame{ FALSE };
     BOOL m_bWaitingForKeyFrame{ FALSE };
     BOOL m_bH264SawCleanStartupKey{ FALSE };

@@ -165,6 +165,8 @@ HRESULT CLAVSplitterTrayIcon::ProcessMenuCommand([[maybe_unused]] HMENU hMenu, i
     else if ((cmd > CHAPTER_CMD_OFFSET) && (cmd <= m_NumChapters + CHAPTER_CMD_OFFSET))
     {
         IAMExtendedSeeking *pExSeeking{ nullptr };
+        REFERENCE_TIME rtMarkerTime{ 0 };
+        IMediaSeeking *pSeeking{ nullptr };
         if (SUCCEEDED(m_pFilter->QueryInterface(IID_IAMExtendedSeeking, reinterpret_cast<void **>(&pExSeeking))))
         {
             double markerTime{ 0.0 };
@@ -172,7 +174,7 @@ HRESULT CLAVSplitterTrayIcon::ProcessMenuCommand([[maybe_unused]] HMENU hMenu, i
                 goto failchapterseek;
             }
 
-            REFERENCE_TIME rtMarkerTime{ static_cast<REFERENCE_TIME>((markerTime * 10000000.0)) };
+            rtMarkerTime = static_cast<REFERENCE_TIME>((markerTime * 10000000.0));
 
             // Try to get the graph to seek on, its much safer than directly trying to seek on LAV
             FILTER_INFO info;
@@ -180,7 +182,6 @@ HRESULT CLAVSplitterTrayIcon::ProcessMenuCommand([[maybe_unused]] HMENU hMenu, i
                 goto failchapterseek;
             }
 
-            IMediaSeeking *pSeeking{ nullptr };
             if (SUCCEEDED(info.pGraph->QueryInterface(&pSeeking)))
             {
                 pSeeking->SetPositions(&rtMarkerTime, AM_SEEKING_AbsolutePositioning, nullptr,

@@ -420,7 +420,7 @@ if(LAV_WITH_MFX)
     lav_configure_shared(IntelQuickSyncDecoder)
     set_target_properties(IntelQuickSyncDecoder PROPERTIES
         OUTPUT_NAME "IntelQuickSyncDecoder"
-        CXX_STANDARD 17
+        CXX_STANDARD 23
         CXX_STANDARD_REQUIRED ON)
 endif()
 

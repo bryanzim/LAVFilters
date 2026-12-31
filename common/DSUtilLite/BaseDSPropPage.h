@@ -31,7 +31,7 @@ class CBaseDSPropPage : public CBasePropertyPage
     // Convenience function to add a new column to a list view control
     static void ListView_AddCol(HWND hlv, int &ncol, int w, const wchar_t *txt, bool right);
 
-    TOOLINFO addHint(int id, const LPWSTR text);
+    TOOLINFO addHint(int id, LPCWSTR text);
 
   private:
     HWND createHintWindow(HWND parent, int timePop = 1700, int timeInit = 70, int timeReshow = 7);

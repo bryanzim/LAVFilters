@@ -39,7 +39,7 @@ HWND CBaseDSPropPage::createHintWindow(HWND parent, int timePop, int timeInit, i
     return hhint;
 }
 
-TOOLINFO CBaseDSPropPage::addHint(int id, const LPWSTR text)
+TOOLINFO CBaseDSPropPage::addHint(int id, LPCWSTR text)
 {
     if (!m_hHint) {
         m_hHint = createHintWindow(m_Dlg, 15000);
@@ -49,7 +49,7 @@ TOOLINFO CBaseDSPropPage::addHint(int id, const LPWSTR text)
     ti.uFlags = TTF_SUBCLASS | TTF_IDISHWND;
     ti.hwnd = m_Dlg;
     ti.uId = reinterpret_cast<LPARAM>(GetDlgItem(m_Dlg, id));
-    ti.lpszText = text;
+    ti.lpszText = const_cast<LPWSTR>(text);
     SendMessage(m_hHint, TTM_ADDTOOL, 0, reinterpret_cast<LPARAM>(&ti));
     return ti;
 }

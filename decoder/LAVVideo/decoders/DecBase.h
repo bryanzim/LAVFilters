@@ -120,7 +120,7 @@ class CDecBase : public ILAVDecoder
     ILAVVideoSettings *m_pSettings{ nullptr };
     ILAVVideoCallback *m_pCallback{ nullptr };
 
-    REFERENCE_TIME m_rtTimestampBuffer{ AV_NOPTS_VALUE };
+    REFERENCE_TIME m_rtTimestampBuffer{ static_cast<REFERENCE_TIME>(AV_NOPTS_VALUE) };
 
     std::uint32_t m_MpegParserState{ static_cast<std::uint32_t>(-1) };
 };

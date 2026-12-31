@@ -26,11 +26,11 @@ class CLAVVideo;
 
 struct LAVSubtitleProviderContext
 {
-    LPWSTR name;      ///< name of the Provider
-    LPWSTR version;   ///< Version of the Provider
-    LPWSTR yuvMatrix; ///< YUV Matrix
-    LPWSTR outputLevels; ///< RGB output levels
-    LPWSTR primaries; ///< Color Primaries
+    LPCWSTR name;      ///< name of the Provider
+    LPCWSTR version;   ///< Version of the Provider
+    LPCWSTR yuvMatrix; ///< YUV Matrix
+    LPCWSTR outputLevels; ///< RGB output levels
+    LPCWSTR primaries; ///< Color Primaries
 
     bool combineBitmaps; ///< Control if the provider combines all bitmaps into one
     bool isBitmap{ false };
@@ -115,8 +115,8 @@ class CLAVSubtitleProvider
     AVCodecContext *m_pAVCtx{ nullptr };
     AVCodecParserContext *m_pParser{ nullptr };
 
-    REFERENCE_TIME m_rtLastFrame{ AV_NOPTS_VALUE };
-    REFERENCE_TIME m_rtStartCache{ AV_NOPTS_VALUE };
+    REFERENCE_TIME m_rtLastFrame{ static_cast<REFERENCE_TIME>(AV_NOPTS_VALUE) };
+    REFERENCE_TIME m_rtStartCache{ static_cast<REFERENCE_TIME>(AV_NOPTS_VALUE) };
     ULONGLONG m_SubPicId{ 0U };
     BOOL m_bComposit{ TRUE };
 

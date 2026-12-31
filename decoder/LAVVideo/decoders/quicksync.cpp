@@ -198,8 +198,8 @@ class CQSMediaSample final : public IMediaSample
     BYTE *m_pBuffer{ nullptr };
     long m_lLen{ 0 };
     long m_lActualLen{ 0 };
-    REFERENCE_TIME m_rtStart{ AV_NOPTS_VALUE };
-    REFERENCE_TIME m_rtStop{ AV_NOPTS_VALUE };
+    REFERENCE_TIME m_rtStart{ static_cast<REFERENCE_TIME>(AV_NOPTS_VALUE) };
+    REFERENCE_TIME m_rtStop{ static_cast<REFERENCE_TIME>(AV_NOPTS_VALUE) };
 
     BOOL m_bSyncPoint{ FALSE };
     BOOL m_bDiscontinuity{ FALSE };
@@ -291,6 +291,7 @@ class CIDirect3DDeviceManager9Proxy final : public IDirect3DDeviceManager9
         DbgLog((LOG_TRACE, 10, L"CIDirect3DDeviceManager9Proxy::CreateDeviceManager()"));
         HRESULT hr{ S_OK };
         IMFGetService *pGetService{ nullptr };
+        IDirect3DDeviceManager9 *pDevMgr{ nullptr };
         hr = m_pPin->QueryInterface(__uuidof(IMFGetService), reinterpret_cast<void **>(&pGetService));
         if (FAILED(hr))
         {
@@ -299,7 +300,6 @@ class CIDirect3DDeviceManager9Proxy final : public IDirect3DDeviceManager9
         }
 
         // Get the Direct3D device manager.
-        IDirect3DDeviceManager9 *pDevMgr{ nullptr };
         hr = pGetService->GetService(MR_VIDEO_ACCELERATION_SERVICE, __uuidof(IDirect3DDeviceManager9),
                                      reinterpret_cast<void **>(&pDevMgr));
         if (FAILED(hr))

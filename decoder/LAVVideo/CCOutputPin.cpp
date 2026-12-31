@@ -27,7 +27,7 @@
 #include <cstring>
 
 
-CCCOutputPin::CCCOutputPin(TCHAR *pObjectName, CLAVVideo *pFilter, CCritSec *pcsFilter, HRESULT *phr, LPWSTR pName)
+CCCOutputPin::CCCOutputPin(LPCTSTR pObjectName, CLAVVideo *pFilter, CCritSec *pcsFilter, HRESULT *phr, LPCWSTR pName)
     : CBaseOutputPin(pObjectName, pFilter, pcsFilter, phr, pName)
 {
     m_CCmt.SetType(&MEDIATYPE_DTVCCData);

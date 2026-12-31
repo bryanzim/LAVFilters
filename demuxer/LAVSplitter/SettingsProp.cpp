@@ -70,6 +70,10 @@ HRESULT CLAVSplitterSettingsProp::OnApplyChanges()
     HRESULT hr{ S_OK };
     DWORD dwVal{ 0U };
     BOOL bFlag{ FALSE };
+    int vc1flag{ 0 };
+    int maxMem{ 0 };
+    int maxPackets{ 0 };
+    int duration{ 0 };
 
     std::array<WCHAR, LANG_BUFFER_SIZE> buffer{};
     // Save audio language
@@ -100,7 +104,7 @@ HRESULT CLAVSplitterSettingsProp::OnApplyChanges()
     bFlag = static_cast<BOOL>(SendDlgItemMessage(m_Dlg, IDC_BD_ONLY_FORCED_SUBS, BM_GETCHECK, 0, 0));
     CHECK_HR(hr = m_pLAVF->SetPGSOnlyForced(bFlag));
 
-    const int vc1flag{ static_cast<int>(SendDlgItemMessage(m_Dlg, IDC_VC1TIMESTAMP, BM_GETCHECK, 0, 0)) };
+    vc1flag = static_cast<int>(SendDlgItemMessage(m_Dlg, IDC_VC1TIMESTAMP, BM_GETCHECK, 0, 0));
     CHECK_HR(hr = m_pLAVF->SetVC1TimestampMode(vc1flag));
 
     bFlag = static_cast<BOOL>(SendDlgItemMessage(m_Dlg, IDC_MKV_EXTERNAL, BM_GETCHECK, 0, 0));
@@ -122,15 +126,15 @@ HRESULT CLAVSplitterSettingsProp::OnApplyChanges()
     CHECK_HR(hr = m_pLAVF->SetUseAudioForHearingVisuallyImpaired(bFlag));
 
     SendDlgItemMessage(m_Dlg, IDC_QUEUE_MEM, WM_GETTEXT, LANG_BUFFER_SIZE, reinterpret_cast<LPARAM>(buffer.data()));
-    const int maxMem{ ::_wtoi(buffer.data()) };
+    maxMem = ::_wtoi(buffer.data());
     CHECK_HR(hr = m_pLAVF->SetMaxQueueMemSize(maxMem));
 
     SendDlgItemMessage(m_Dlg, IDC_QUEUE_PACKETS, WM_GETTEXT, LANG_BUFFER_SIZE, reinterpret_cast<LPARAM>(buffer.data()));
-    const int maxPackets{ ::_wtoi(buffer.data()) };
+    maxPackets = ::_wtoi(buffer.data());
     CHECK_HR(hr = m_pLAVF->SetMaxQueueSize(maxPackets));
 
     SendDlgItemMessage(m_Dlg, IDC_STREAM_ANADUR, WM_GETTEXT, LANG_BUFFER_SIZE, reinterpret_cast<LPARAM>(buffer.data()));
-    const int duration{ ::_wtoi(buffer.data()) };
+    duration = ::_wtoi(buffer.data());
     CHECK_HR(hr = m_pLAVF->SetNetworkStreamAnalysisDuration(duration));
 
     bFlag = static_cast<BOOL>(SendDlgItemMessage(m_Dlg, IDC_TRAYICON, BM_GETCHECK, 0, 0));
@@ -146,28 +150,28 @@ void CLAVSplitterSettingsProp::UpdateSubtitleMode(LAVSubtitleMode mode)
 {
     if (mode == LAVSubtitleMode_NoSubs)
     {
-        WCHAR * note{ L"No subtitles: Subtitles are disabled and will not be loaded by default." };
+        const WCHAR * note{ L"No subtitles: Subtitles are disabled and will not be loaded by default." };
         SendDlgItemMessage(m_Dlg, IDC_SUBTITLE_NOTE, WM_SETTEXT, 0, reinterpret_cast<LPARAM>(note));
     }
     else if (mode == LAVSubtitleMode_ForcedOnly)
     {
-        WCHAR * note{ L"Only Forced Subtitles: Only subtitles marked as \"forced\" will be loaded." };
+        const WCHAR * note{ L"Only Forced Subtitles: Only subtitles marked as \"forced\" will be loaded." };
         SendDlgItemMessage(m_Dlg, IDC_SUBTITLE_NOTE, WM_SETTEXT, 0, reinterpret_cast<LPARAM>(note));
     }
     else if (mode == LAVSubtitleMode_Default)
     {
-        WCHAR *note{ L"Default Mode: Subtitles matching the preferred languages, as well as \"default\" and "
+        const WCHAR *note{ L"Default Mode: Subtitles matching the preferred languages, as well as \"default\" and "
                       L"\"forced\" subtitles will be loaded." };
         SendDlgItemMessage(m_Dlg, IDC_SUBTITLE_NOTE, WM_SETTEXT, 0, reinterpret_cast<LPARAM>(note));
     }
     else if (mode == LAVSubtitleMode_Advanced)
     {
-        WCHAR * note{ L"Advanced Mode: Refer to the README or the documentation on http://1f0.de for details." };
+        const WCHAR * note{ L"Advanced Mode: Refer to the README or the documentation on http://1f0.de for details." };
         SendDlgItemMessage(m_Dlg, IDC_SUBTITLE_NOTE, WM_SETTEXT, 0, reinterpret_cast<LPARAM>(note));
     }
     else
     {
-        WCHAR * empty{ L"" };
+        const WCHAR * empty{ L"" };
         SendDlgItemMessage(m_Dlg, IDC_SUBTITLE_NOTE, WM_SETTEXT, 0, reinterpret_cast<LPARAM>(empty));
     }
 

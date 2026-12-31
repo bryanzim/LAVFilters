@@ -55,7 +55,7 @@ class CDeCSSTransformInputPin
     , public CDeCSSPinHelper
 {
   public:
-    CDeCSSTransformInputPin(TCHAR *pObjectName, CTransformFilter *pFilter, HRESULT *phr, LPWSTR pName);
+    CDeCSSTransformInputPin(LPCTSTR pObjectName, CTransformFilter *pFilter, HRESULT *phr, LPCWSTR pName);
 
     DECLARE_IUNKNOWN
     STDMETHODIMP NonDelegatingQueryInterface(REFIID riid, void **ppv);

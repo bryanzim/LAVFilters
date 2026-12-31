@@ -31,7 +31,7 @@ class CLAVVideoSubtitleInputPin
     , public CDeCSSPinHelper
 {
   public:
-    CLAVVideoSubtitleInputPin(TCHAR *pObjectName, CLAVVideo *pFilter, CCritSec *pcsFilter, HRESULT *phr, LPWSTR pName);
+    CLAVVideoSubtitleInputPin(LPCTSTR pObjectName, CLAVVideo *pFilter, CCritSec *pcsFilter, HRESULT *phr, LPCWSTR pName);
     virtual ~CLAVVideoSubtitleInputPin(void);
 
     DECLARE_IUNKNOWN

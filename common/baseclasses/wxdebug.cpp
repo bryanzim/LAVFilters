@@ -69,7 +69,7 @@ bool g_fAutoRefreshLevels = false;
 
 LPCTSTR pBaseKey = TEXT("SOFTWARE\\Microsoft\\DirectShow\\Debug");
 LPCTSTR pGlobalKey = TEXT("GLOBAL");
-static CHAR *pUnknownName = "UNKNOWN";
+static LPCSTR pUnknownName = "UNKNOWN";
 
 LPCTSTR TimeoutName = TEXT("TIMEOUT");
 
@@ -1024,7 +1024,7 @@ GUID_STRING_ENTRY g_GuidNames[] = {
 CGuidNameList GuidNames;
 int g_cGuidNames = sizeof(g_GuidNames) / sizeof(g_GuidNames[0]);
 
-char *CGuidNameList::operator[](const GUID &guid)
+LPCSTR CGuidNameList::operator[](const GUID &guid)
 {
     for (int i = 0; i < g_cGuidNames; i++)
     {

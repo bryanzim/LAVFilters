@@ -28,7 +28,7 @@ class CVideoInputPin
     , public IPinSegmentEx
 {
   public:
-    CVideoInputPin(TCHAR *pObjectName, CLAVVideo *pFilter, HRESULT *phr, LPWSTR pName);
+    CVideoInputPin(LPCTSTR pObjectName, CLAVVideo *pFilter, HRESULT *phr, LPCWSTR pName);
 
     // CUnknown
     DECLARE_IUNKNOWN
@@ -60,7 +60,7 @@ class CVideoInputPin
     CCritSec m_csRateLock;
 
     int m_CorrectTS{ 0 };
-    AM_SimpleRateChange m_ratechange{ AM_SimpleRateChange{AV_NOPTS_VALUE, 10000} };
+    AM_SimpleRateChange m_ratechange{ AM_SimpleRateChange{ static_cast<REFERENCE_TIME>(AV_NOPTS_VALUE), 10000 } };
 
     BOOL m_bDynamicAllocator{ FALSE };
 };

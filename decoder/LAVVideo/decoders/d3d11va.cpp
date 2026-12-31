@@ -44,6 +44,10 @@ HRESULT VerifyD3D11Device(DWORD &dwIndex, DWORD dwDeviceId)
 {
     HRESULT hr{ S_OK };
     DXGI_ADAPTER_DESC desc;
+    PFN_CREATE_DXGI_FACTORY1 mCreateDXGIFactory1{ nullptr };
+    IDXGIAdapter *pDXGIAdapter{ nullptr };
+    IDXGIFactory1 *pDXGIFactory{ nullptr };
+    UINT i{ 0U };
 
     HMODULE dxgi{ LoadLibrary(L"dxgi.dll") };
     if (dxgi == nullptr)
@@ -52,15 +56,13 @@ HRESULT VerifyD3D11Device(DWORD &dwIndex, DWORD dwDeviceId)
         goto done;
     }
 
-    PFN_CREATE_DXGI_FACTORY1 mCreateDXGIFactory1{ reinterpret_cast<PFN_CREATE_DXGI_FACTORY1>(GetProcAddress(dxgi, "CreateDXGIFactory1")) };
+    mCreateDXGIFactory1 = reinterpret_cast<PFN_CREATE_DXGI_FACTORY1>(GetProcAddress(dxgi, "CreateDXGIFactory1"));
     if (mCreateDXGIFactory1 == nullptr)
     {
         hr = E_FAIL;
         goto done;
     }
 
-    IDXGIAdapter *pDXGIAdapter{ nullptr };
-    IDXGIFactory1 *pDXGIFactory{ nullptr };
 
     hr = mCreateDXGIFactory1(IID_IDXGIFactory1, reinterpret_cast<void **>(&pDXGIFactory));
     if (FAILED(hr)) {
@@ -82,7 +84,6 @@ HRESULT VerifyD3D11Device(DWORD &dwIndex, DWORD dwDeviceId)
     SafeRelease(&pDXGIAdapter);
 
     // try to find a device that matches this device id
-    UINT i{ 0U };
     while (SUCCEEDED(pDXGIFactory->EnumAdapters(i, &pDXGIAdapter)))
     {
         pDXGIAdapter->GetDesc(&desc);
@@ -372,6 +373,10 @@ STDMETHODIMP CDecD3D11::InitAllocator(IMemAllocator **ppAlloc)
 STDMETHODIMP CDecD3D11::CreateD3D11Device(UINT nDeviceIndex, ID3D11Device **ppDevice, DXGI_ADAPTER_DESC *pDesc)
 {
     ID3D11Device *pD3D11Device{ nullptr };
+    const UINT nCreationFlags{ D3D11_CREATE_DEVICE_VIDEO_SUPPORT | D3D11_CREATE_DEVICE_BGRA_SUPPORT };
+    D3D_FEATURE_LEVEL max_level{ D3D_FEATURE_LEVEL_12_1 };
+    D3D_FEATURE_LEVEL d3dFeatureLevel{};
+    ID3D10Multithread *pMultithread{ nullptr };
 
     // create DXGI factory
     IDXGIAdapter *pDXGIAdapter{ nullptr };
@@ -404,9 +409,6 @@ enum_adapter:
     }
 
     // Create a device with video support, and BGRA support for Direct2D interoperability (drawing UI, etc)
-    const UINT nCreationFlags{ D3D11_CREATE_DEVICE_VIDEO_SUPPORT | D3D11_CREATE_DEVICE_BGRA_SUPPORT };
-    D3D_FEATURE_LEVEL max_level{ D3D_FEATURE_LEVEL_12_1 };
-    D3D_FEATURE_LEVEL d3dFeatureLevel;
 
     do
     {
@@ -450,7 +452,6 @@ enum_adapter:
             (d3dFeatureLevel >> 8) & 0xF));
 
     // enable multithreaded protection
-    ID3D10Multithread *pMultithread{ nullptr };
     hr = pD3D11Device->QueryInterface(&pMultithread);
     if (SUCCEEDED(hr))
     {
@@ -478,6 +479,10 @@ STDMETHODIMP CDecD3D11::PostConnect(IPin *pPin)
 {
     DbgLog((LOG_TRACE, 10, L"CDecD3D11::PostConnect()"));
     HRESULT hr{ S_OK };
+    AVD3D11VADeviceContext *pDeviceContext{ nullptr };
+    ID3D11DecoderTextureConfiguration *pD3D11TextureConfig{ nullptr };
+    int ret{ 0 };
+    ID3D10Multithread *pMultithread{ nullptr };
 
     ID3D11DecoderConfiguration *pD3D11DecoderConfiguration{ nullptr };
     hr = pPin->QueryInterface(&pD3D11DecoderConfiguration);
@@ -524,11 +529,10 @@ STDMETHODIMP CDecD3D11::PostConnect(IPin *pPin)
 
     // allocate and fill device context
     m_pDevCtx = av_hwdevice_ctx_alloc(AV_HWDEVICE_TYPE_D3D11VA);
-    AVD3D11VADeviceContext * pDeviceContext{ reinterpret_cast<AVD3D11VADeviceContext *>((reinterpret_cast<AVHWDeviceContext *>(m_pDevCtx->data))->hwctx) };
+    pDeviceContext = reinterpret_cast<AVD3D11VADeviceContext *>((reinterpret_cast<AVHWDeviceContext *>(m_pDevCtx->data))->hwctx);
     pDeviceContext->device = pD3D11Device;
 
     // check for texture flags
-    ID3D11DecoderTextureConfiguration *pD3D11TextureConfig{ nullptr };
     if (pD3D11DecoderConfiguration)
     {
         hr = pPin->QueryInterface(&pD3D11TextureConfig);
@@ -556,7 +560,7 @@ STDMETHODIMP CDecD3D11::PostConnect(IPin *pPin)
     }
 
     // finalize the context
-    const int ret{ av_hwdevice_ctx_init(m_pDevCtx) };
+    ret = av_hwdevice_ctx_init(m_pDevCtx);
     if (ret < 0)
     {
         av_buffer_unref(&m_pDevCtx);
@@ -564,7 +568,6 @@ STDMETHODIMP CDecD3D11::PostConnect(IPin *pPin)
     }
 
     // enable multithreaded protection
-    ID3D10Multithread *pMultithread{ nullptr };
     hr = pDeviceContext->device_context->QueryInterface(&pMultithread);
     if (SUCCEEDED(hr))
     {

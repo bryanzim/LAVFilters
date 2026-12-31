@@ -116,7 +116,7 @@ STDMETHODIMP CSubRenderOptionsImpl::GetString(LPCSTR field, LPWSTR *value, int *
     GET_OPT_AND_VALIDATE(SROPT_TYPE_STRING)
     CheckPointer(chars, E_POINTER);
 
-    const LPWSTR string{ *reinterpret_cast<LPWSTR *>(((reinterpret_cast<std::uint8_t *>(context)) + o->offset)) };
+    const LPCWSTR string{ *reinterpret_cast<LPCWSTR *>(((reinterpret_cast<std::uint8_t *>(context)) + o->offset)) };
     if (!string)
     {
         *value = nullptr;

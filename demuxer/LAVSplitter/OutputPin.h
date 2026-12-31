@@ -155,7 +155,7 @@ class CLAVOutputPin
 
     void SetQueueSizes();
 
-    REFERENCE_TIME m_rtPrev{ AV_NOPTS_VALUE };
+    REFERENCE_TIME m_rtPrev{ static_cast<REFERENCE_TIME>(AV_NOPTS_VALUE) };
 
   protected:
     virtual HRESULT DeliverPacket(Packet *pPacket);

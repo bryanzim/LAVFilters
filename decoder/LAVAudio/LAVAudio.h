@@ -71,7 +71,7 @@ struct BufferDetails
     DWORD dwSamplesPerSec{ 0U };                       // Samples per second
     unsigned nSamples{ 0U };   // Samples in the buffer (every sample is sizeof(sfFormat) * nChannels in the buffer)
     AVChannelLayout layout{};
-    REFERENCE_TIME rtStart{ AV_NOPTS_VALUE }; // Start Time of the buffer
+    REFERENCE_TIME rtStart{ static_cast<REFERENCE_TIME>(AV_NOPTS_VALUE) }; // Start Time of the buffer
     BOOL bPlanar{ FALSE };                    // Planar (not used)
 
     explicit BufferDetails() { bBuffer = new GrowableArray<BYTE>(); };
@@ -293,11 +293,11 @@ class __declspec(uuid("E8E73B6B-4CB3-44A4-BE99-4F7BCB96E491")) CLAVAudio
     double m_dStartOffset{ 0.0 };
     double m_dRate{ 1.0 };
 
-    REFERENCE_TIME m_rtStartInput{ AV_NOPTS_VALUE };      // rtStart of the current input package
-    REFERENCE_TIME m_rtStopInput{ AV_NOPTS_VALUE };       // rtStop of the current input package
-    REFERENCE_TIME m_rtStartInputCache{ AV_NOPTS_VALUE }; // rtStart of the last input package
-    REFERENCE_TIME m_rtStopInputCache{ AV_NOPTS_VALUE };  // rtStop of the last input package
-    REFERENCE_TIME m_rtBitstreamCache{ AV_NOPTS_VALUE };  // Bitstreaming time cache
+    REFERENCE_TIME m_rtStartInput{ static_cast<REFERENCE_TIME>(AV_NOPTS_VALUE) };      // rtStart of the current input package
+    REFERENCE_TIME m_rtStopInput{ static_cast<REFERENCE_TIME>(AV_NOPTS_VALUE) };       // rtStop of the current input package
+    REFERENCE_TIME m_rtStartInputCache{ static_cast<REFERENCE_TIME>(AV_NOPTS_VALUE) }; // rtStart of the last input package
+    REFERENCE_TIME m_rtStopInputCache{ static_cast<REFERENCE_TIME>(AV_NOPTS_VALUE) };  // rtStop of the last input package
+    REFERENCE_TIME m_rtBitstreamCache{ static_cast<REFERENCE_TIME>(AV_NOPTS_VALUE) };  // Bitstreaming time cache
     BOOL m_bUpdateTimeCache{ TRUE };
 
     GrowableArray<BYTE> m_buff; // Input Buffer

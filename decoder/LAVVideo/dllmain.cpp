@@ -48,9 +48,9 @@
 
 // --- COM factory table and registration code --------------
 
-const AMOVIESETUP_PIN sudpPinsVideoDec[]{ {L"Input", FALSE, FALSE, FALSE, FALSE, &CLSID_NULL, nullptr,
+const AMOVIESETUP_PIN sudpPinsVideoDec[]{ {const_cast<LPWSTR>(L"Input"), FALSE, FALSE, FALSE, FALSE, &CLSID_NULL, nullptr,
                                              CLAVVideo::sudPinTypesInCount, CLAVVideo::sudPinTypesIn},
-                                            {L"Output", FALSE, TRUE, FALSE, FALSE, &CLSID_NULL, nullptr,
+                                            {const_cast<LPWSTR>(L"Output"), FALSE, TRUE, FALSE, FALSE, &CLSID_NULL, nullptr,
                                              CLAVVideo::sudPinTypesOutCount, CLAVVideo::sudPinTypesOut}};
 
 const AMOVIESETUP_FILTER sudFilterReg{ &__uuidof(CLAVVideo), // filter clsid

@@ -198,6 +198,7 @@ int CLAVAudio::BSWriteBuffer(void *opaque, const std::uint8_t *buf, int buf_size
 HRESULT CLAVAudio::CreateBitstreamContext(AVCodecID codec, WAVEFORMATEX *wfe)
 {
     int ret{ 0 };
+    AVStream *st{ nullptr };
 
     if (m_avBSContext) {
         FreeBitstreamContext();
@@ -233,7 +234,7 @@ HRESULT CLAVAudio::CreateBitstreamContext(AVCodecID codec, WAVEFORMATEX *wfe)
     // Strip one overflowing HD frame, then try HD again. -1 would keep sending core for the rest of the stream.
     av_opt_set_int(m_avBSContext->priv_data, "dtshd_fallback_time", 0, 0);
 
-    AVStream * st{ avformat_new_stream(m_avBSContext, nullptr) };
+    st = avformat_new_stream(m_avBSContext, nullptr);
     if (!st)
     {
         DbgLog((LOG_ERROR, 10, L"::CreateBitstreamContext() -- alloc of output stream failed"));
@@ -1108,7 +1109,7 @@ HRESULT CLAVAudio::DeliverBitstream(AVCodecID codec, const BYTE *buffer, DWORD d
     }
 
     REFERENCE_TIME rtStart{ m_rtStart };
-    REFERENCE_TIME rtStop{ AV_NOPTS_VALUE };
+    REFERENCE_TIME rtStop{ static_cast<REFERENCE_TIME>(AV_NOPTS_VALUE) };
     const REFERENCE_TIME rtOffset{ static_cast<REFERENCE_TIME>(std::round(DBL_SECOND_MULT * static_cast<double>(nSamplesOffset) / m_bsParser.m_dwSampleRate / m_dRate)) };
     const double dDuration{ DBL_SECOND_MULT * static_cast<double>(m_bsParser.m_dwSamples) / m_bsParser.m_dwSampleRate / m_dRate };
     m_dStartOffset += std::fmod(dDuration, 1.0);

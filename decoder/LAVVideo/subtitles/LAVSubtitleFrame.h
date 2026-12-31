@@ -74,8 +74,8 @@ class CLAVSubRect : public IUnknown
     }
 
   public:
-    REFERENCE_TIME rtStart{ AV_NOPTS_VALUE }; ///< Start Time
-    REFERENCE_TIME rtStop{ AV_NOPTS_VALUE };  ///< Stop time
+    REFERENCE_TIME rtStart{ static_cast<REFERENCE_TIME>(AV_NOPTS_VALUE) }; ///< Start Time
+    REFERENCE_TIME rtStop{ static_cast<REFERENCE_TIME>(AV_NOPTS_VALUE) };  ///< Stop time
     ULONGLONG id{ 0U };                        ///< Unique Identifier (same ID = same subtitle)
     POINT position;                          ///< Position (relative to outputRect)
     SIZE size;                               ///< Size

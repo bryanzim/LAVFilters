@@ -2323,6 +2323,7 @@ HRESULT CLAVAudio::Decode(const BYTE *pDataBuffer, int buffsize, int &consumed, 
     }
 
     const MediaSideDataFFMpeg *pFFSideData{ nullptr };
+    int ret2{ 0 };
 
     if (!bFlush &&
         ((m_raData.deint_id == MKBETAG('g', 'e', 'n', 'r')) || (m_raData.deint_id == MKBETAG('s', 'i', 'p', 'r'))))
@@ -2447,7 +2448,7 @@ HRESULT CLAVAudio::Decode(const BYTE *pDataBuffer, int buffsize, int &consumed, 
 
                 CopyMediaSideDataFF(m_pDecodePacket, &pFFSideData);
 
-                int ret2{ avcodec_send_packet(m_pAVCtx, m_pDecodePacket) };
+                ret2 = avcodec_send_packet(m_pAVCtx, m_pDecodePacket);
 
                 // decoder wants us to drain it first
                 if (ret2 == AVERROR(EAGAIN))
@@ -2488,7 +2489,7 @@ HRESULT CLAVAudio::Decode(const BYTE *pDataBuffer, int buffsize, int &consumed, 
 
             CopyMediaSideDataFF(m_pDecodePacket, &pFFSideData);
 
-            int ret2{ avcodec_send_packet(m_pAVCtx, m_pDecodePacket) };
+            ret2 = avcodec_send_packet(m_pAVCtx, m_pDecodePacket);
 
             // decoder wants us to drain it first
             if (ret2 == AVERROR(EAGAIN))

@@ -66,6 +66,18 @@ HRESULT CLAVVideo::Filter(LAVFrame *pFrame)
           (pFrame->format == LAVPixFmt_NV12) || (pFrame->format == LAVPixFmt_YUV422bX))))
     {
         const AVPixelFormat ff_pixfmt{ bFlush ? AV_PIX_FMT_NONE : getFFPixelFormatFromLAV(pFrame->format, pFrame->bpp) };
+        const BOOL bFramePerField{ m_filterDeintOutput == DeintOutput_FramePerField };
+        std::vector<AVFrame *> filteredFrames;
+        AVFrame *out_frame{ nullptr };
+        bool split{ false };
+        REFERENCE_TIME inputDuration{ 0 };
+        REFERENCE_TIME previousGap{ 0 };
+        HRESULT hrDeliver{ S_OK };
+        const auto toReferenceTime{ [this](std::int64_t timestamp) -> REFERENCE_TIME
+        {
+            return av_rescale(timestamp, m_pFilterBufferSink->inputs[0U]->time_base.num * 10000000LL,
+                              m_pFilterBufferSink->inputs[0U]->time_base.den);
+        } };
 
         // the bit depth selects the FFmpeg pixel format of the 422bX frames, so it needs a new graph as well
         if (!bFlush && (!m_pFilterGraph || (pFrame->format != m_filterPixFmt) || (pFrame->bpp != m_filterBpp) ||
@@ -289,10 +301,7 @@ HRESULT CLAVVideo::Filter(LAVFrame *pFrame)
         }
 
         // Use the output mode of the graph, the settings may have changed since it was created
-        const BOOL bFramePerField{ m_filterDeintOutput == DeintOutput_FramePerField };
-
-        std::vector<AVFrame *> filteredFrames;
-        AVFrame * out_frame{ av_frame_alloc() };
+        out_frame = av_frame_alloc();
         if (out_frame == nullptr)
         {
             av_frame_free(&in_frame);
@@ -320,21 +329,13 @@ HRESULT CLAVVideo::Filter(LAVFrame *pFrame)
             filteredFrames.push_back(held);
         }
 
-        const bool split{ (bFramePerField == TRUE) && (filteredFrames.size() > 1U) };
+        split = (bFramePerField == TRUE) && (filteredFrames.size() > 1U);
         if (split)
         {
             m_bDeintFieldRate = TRUE;
         }
 
-        const auto toReferenceTime{ [this](std::int64_t timestamp) -> REFERENCE_TIME
-        {
-            return av_rescale(timestamp, m_pFilterBufferSink->inputs[0U]->time_base.num * 10000000LL,
-                              m_pFilterBufferSink->inputs[0U]->time_base.den);
-        } };
-
-        const REFERENCE_TIME inputDuration{ pFrame->rtStop - pFrame->rtStart };
-        REFERENCE_TIME previousGap{ 0 };
-        HRESULT hrDeliver{ S_OK };
+        inputDuration = pFrame->rtStop - pFrame->rtStart;
         for (std::size_t index{ 0U }; (index < filteredFrames.size()) && SUCCEEDED(hrDeliver); ++index)
         {
             AVFrame * filtered{ filteredFrames[index] };

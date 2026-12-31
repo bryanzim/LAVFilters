@@ -297,6 +297,7 @@ IMFMediaBuffer *CDecWMV9MFT::CreateMediaBuffer(const BYTE *pData, DWORD dwDataLe
 {
     HRESULT hr{ S_OK };
     IMFMediaBuffer *pBuffer{ nullptr };
+    BYTE *pOutBuffer{ nullptr };
     hr = MF.CreateAlignedMemoryBuffer(dwDataLen, MF_16_BYTE_ALIGNMENT, &pBuffer);
     if (FAILED(hr))
     {
@@ -304,7 +305,6 @@ IMFMediaBuffer *CDecWMV9MFT::CreateMediaBuffer(const BYTE *pData, DWORD dwDataLe
         goto done;
     }
 
-    BYTE *pOutBuffer{ nullptr };
     hr = pBuffer->Lock(&pOutBuffer, nullptr, nullptr);
     if (FAILED(hr))
     {

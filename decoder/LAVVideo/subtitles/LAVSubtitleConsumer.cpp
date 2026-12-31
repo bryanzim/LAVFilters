@@ -300,18 +300,32 @@ STDMETHODIMP CLAVSubtitleConsumer::ProcessSubtitleBitmap(LAVPixelFormat pixFmt, 
 
     std::array<BYTE *, 4U> subData{ nullptr, nullptr, nullptr, nullptr};
     std::array<std::ptrdiff_t, 4U> subStride{0, 0, 0, 0};
+    std::uint8_t *tmpBuf{ nullptr };
+    AVPixelFormat avPixFmt{ AV_PIX_FMT_NONE };
+    RECT newRect{};
+    SIZE newSize{};
+    std::array<const std::uint8_t *, 4U> src{ nullptr, nullptr, nullptr, nullptr };
+    std::array<std::ptrdiff_t, 4U> srcStride{ 0, 0, 0, 0 };
+    int videoWidth{ 0 };
+    int videoHeight{ 0 };
+    std::ptrdiff_t yStride{ 0 };
+    std::ptrdiff_t uvStride{ 0 };
+    BYTE *yPlane{ nullptr };
+    BYTE *uPlane{ nullptr };
+    BYTE *vPlane{ nullptr };
+    BYTE *planar[4U]{ nullptr, nullptr, nullptr, nullptr };
+    std::ptrdiff_t planarStride[4U]{ 0, 0, 0, 0 };
 
     // If we need scaling (either scaling or pixel conversion), do it here before starting the blend process
     if (bNeedScaling)
     {
-        std::uint8_t *tmpBuf{ nullptr };
-        const AVPixelFormat avPixFmt{ getFFPixFmtForSubtitle(pixFmt) };
+        avPixFmt = getFFPixFmtForSubtitle(pixFmt);
 
         // Calculate scaled size
         // We must ensure that the scaled subs still fit into the video
 
         // HACK: Scale to video size. In the future, we should take AR and the likes into account
-        const RECT newRect{ videoRect };
+        newRect = videoRect;
         /*
         float subAR{ static_cast<float>(subRect.right) / static_cast<float>(subRect.bottom) };
         if (newRect.right != videoRect.right) {
@@ -323,7 +337,6 @@ STDMETHODIMP CLAVSubtitleConsumer::ProcessSubtitleBitmap(LAVPixelFormat pixFmt, 
           newRect.right = (LONG)(newRect.bottom * subAR);
         }*/
 
-        SIZE newSize;
         newSize.cx = static_cast<LONG>(av_rescale(subSize.cx, newRect.right, subRect.right));
         newSize.cy = static_cast<LONG>(av_rescale(subSize.cy, newRect.bottom, subRect.bottom));
 
@@ -335,8 +348,8 @@ STDMETHODIMP CLAVSubtitleConsumer::ProcessSubtitleBitmap(LAVPixelFormat pixFmt, 
             sws_getCachedContext(m_pSwsContext, subSize.cx, subSize.cy, AV_PIX_FMT_BGRA, newSize.cx, newSize.cy,
                                  avPixFmt, SWS_BILINEAR | SWS_FULL_CHR_H_INP, nullptr, nullptr, nullptr);
 
-        std::array<const std::uint8_t *, 4U> src{ reinterpret_cast<const std::uint8_t *>(rgbData), nullptr, nullptr, nullptr};
-        std::array<const std::ptrdiff_t, 4U> srcStride{pitch, 0, 0, 0};
+        src = { reinterpret_cast<const std::uint8_t *>(rgbData), nullptr, nullptr, nullptr};
+        srcStride[0U] = pitch;
 
         const LAVPixFmtDesc desc{ getFFSubPixelFormatDesc(avPixFmt) };
         const std::ptrdiff_t stride{ FFALIGN(newSize.cx, 64) * desc.codedbytes };
@@ -397,13 +410,13 @@ STDMETHODIMP CLAVSubtitleConsumer::ProcessSubtitleBitmap(LAVPixelFormat pixFmt, 
 
     if ((pixFmt == LAVPixFmt_YUY2) && (blend != nullptr) && (videoData[0U] != nullptr))
     {
-        const int videoWidth{ videoRect.right - videoRect.left };
-        const int videoHeight{ videoRect.bottom - videoRect.top };
-        const std::ptrdiff_t yStride{ videoWidth };
-        const std::ptrdiff_t uvStride{ videoWidth / 2 };
-        BYTE *yPlane{ reinterpret_cast<BYTE *>(av_mallocz(static_cast<std::size_t>(yStride * videoHeight) + AV_INPUT_BUFFER_PADDING_SIZE)) };
-        BYTE *uPlane{ reinterpret_cast<BYTE *>(av_mallocz(static_cast<std::size_t>(uvStride * videoHeight) + AV_INPUT_BUFFER_PADDING_SIZE)) };
-        BYTE *vPlane{ reinterpret_cast<BYTE *>(av_mallocz(static_cast<std::size_t>(uvStride * videoHeight) + AV_INPUT_BUFFER_PADDING_SIZE)) };
+        videoWidth = videoRect.right - videoRect.left;
+        videoHeight = videoRect.bottom - videoRect.top;
+        yStride = videoWidth;
+        uvStride = videoWidth / 2;
+        yPlane = reinterpret_cast<BYTE *>(av_mallocz(static_cast<std::size_t>(yStride * videoHeight) + AV_INPUT_BUFFER_PADDING_SIZE));
+        uPlane = reinterpret_cast<BYTE *>(av_mallocz(static_cast<std::size_t>(uvStride * videoHeight) + AV_INPUT_BUFFER_PADDING_SIZE));
+        vPlane = reinterpret_cast<BYTE *>(av_mallocz(static_cast<std::size_t>(uvStride * videoHeight) + AV_INPUT_BUFFER_PADDING_SIZE));
         if ((yPlane == nullptr) || (uPlane == nullptr) || (vPlane == nullptr))
         {
             av_freep(&yPlane);
@@ -428,8 +441,12 @@ STDMETHODIMP CLAVSubtitleConsumer::ProcessSubtitleBitmap(LAVPixelFormat pixFmt, 
             }
         }
 
-        BYTE *planar[4U]{ yPlane, uPlane, vPlane, nullptr };
-        std::ptrdiff_t planarStride[4U]{ yStride, uvStride, uvStride, 0 };
+        planar[0U] = yPlane;
+        planar[1U] = uPlane;
+        planar[2U] = vPlane;
+        planarStride[0U] = yStride;
+        planarStride[1U] = uvStride;
+        planarStride[2U] = uvStride;
         (this->*blend)(planar, planarStride, videoRect, subData.data(), subStride.data(), subPosition, subSize,
                        LAVPixFmt_YUV422, 8);
 

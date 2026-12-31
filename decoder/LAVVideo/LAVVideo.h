@@ -286,7 +286,7 @@ class __declspec(uuid("EE30215D-164F-4A92-A4EB-9D4C13390F9F")) CLAVVideo
 
     REFERENCE_TIME m_rtPrevStart{ 0 };
     REFERENCE_TIME m_rtPrevStop{ 0 };
-    REFERENCE_TIME m_rtAvgTimePerFrame{ AV_NOPTS_VALUE };
+    REFERENCE_TIME m_rtAvgTimePerFrame{ static_cast<REFERENCE_TIME>(AV_NOPTS_VALUE) };
 
     BOOL m_bForceInputAR{ FALSE };
     BOOL m_bSendMediaType{ FALSE };
@@ -344,7 +344,7 @@ class __declspec(uuid("EE30215D-164F-4A92-A4EB-9D4C13390F9F")) CLAVVideo
 
     LAVFrame *m_pLastSequenceFrame{ nullptr };
 
-    AM_SimpleRateChange m_DVDRate{ AM_SimpleRateChange{AV_NOPTS_VALUE, 10000} };
+    AM_SimpleRateChange m_DVDRate{ AM_SimpleRateChange{ static_cast<REFERENCE_TIME>(AV_NOPTS_VALUE), 10000 } };
 
     BOOL m_bRuntimeConfig{ FALSE };
     struct VideoSettings

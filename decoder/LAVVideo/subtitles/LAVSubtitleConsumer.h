@@ -37,8 +37,8 @@
 
 struct LAVSubtitleConsumerContext
 {
-    LPWSTR name;            ///< name of the Consumer
-    LPWSTR version;         ///< Version of the Consumer
+    LPCWSTR name;           ///< name of the Consumer
+    LPCWSTR version;        ///< Version of the Consumer
     SIZE originalVideoSize; ///< Size of the video
 };
 
