@@ -1689,6 +1689,57 @@ std::vector<BYTE> leftover_coreless_hd(const unsigned durationCode = 0U, const b
     out.resize(out.size() + 64U, 0);
     return out;
 }
+
+std::vector<BYTE> leftover_coreless_hd_optional()
+{
+    BitWriter w;
+    w.write(0x64, 8);
+    w.write(0x58, 8);
+    w.write(0x20, 8);
+    w.write(0x25, 8);
+    w.write(0, 8);
+    w.write(0, 2);
+    w.write(0, 1);
+    w.write(16, 8);
+    w.write(64, 16);
+    w.write(1, 1);
+    w.write(0, 2);
+    w.write(0, 3);
+    w.write(1, 1);
+    w.write(0, 4);
+    w.write(0, 32);
+    w.write(0, 3);
+    w.write(0, 3);
+    w.write(0, 1);
+    w.write(1, 1);
+    w.write(0, 2);
+    w.write(0, 2);
+    w.write(0, 2);
+    w.write(0, 4);
+    w.write(64, 16);
+    w.write(0, 9);
+    w.write(0, 3);
+    w.write(1, 1);
+    w.write(0, 4);
+    w.write(1, 1);
+    w.write(0, 24);
+    w.write(1, 1);
+    w.write(0, 10);
+    w.write(0x41, 8);
+    w.write(16, 5);
+    w.write(12, 4);
+    w.write(1, 8);
+    w.write(1, 1);
+    w.write(1, 1);
+    w.write(0, 2);
+    w.write(0x3, 4);
+    w.write(0, 3);
+    w.rbsp_trailing();
+    std::vector<BYTE> out{ 0x00, 0x00 };
+    out.insert(out.end(), w.bytes().begin(), w.bytes().end());
+    out.resize(out.size() + 64U, 0);
+    return out;
+}
 }
 
 LAV_TEST(nalu, leftover_clamp_ref_and_hevc)
@@ -1853,6 +1904,27 @@ LAV_TEST(audio_bitstream, leftover_coreless_hd)
     CBitstreamParser rateParser;
     CHECK_EQ(rateParser.Parse(AV_CODEC_ID_DTS, const_cast<BYTE *>(hd96Pad.data()), static_cast<DWORD>(hd96.size())), S_OK);
     CHECK_EQ(rateParser.m_dwSampleRate, 96000U);
+
+    DTSParserContext *optCtx{ nullptr };
+    CHECK_EQ(init_dts_parser(&optCtx), 0);
+    const std::vector<BYTE> hdOpt{ leftover_coreless_hd_optional() };
+    const std::vector<BYTE> hdOptPad{ padded(hdOpt) };
+    DTSHeader optHdr{};
+    parse_dts_header(optCtx, &optHdr, const_cast<BYTE *>(hdOptPad.data()), static_cast<unsigned>(hdOpt.size()));
+    CHECK_EQ(optHdr.HasCore, 0U);
+    CHECK_EQ(optHdr.IsHD, 1U);
+    CHECK_EQ(optHdr.Blocks, 16U);
+    CHECK_EQ(optHdr.SampleRate, 48000U);
+    CHECK_EQ(optHdr.HDTotalChannels, 2U);
+    CHECK_EQ(optHdr.HDSpeakerMask, 0x3U);
+    close_dts_parser(&optCtx);
+
+    CBitstreamParser optParser;
+    CHECK_EQ(optParser.Parse(AV_CODEC_ID_DTS, const_cast<BYTE *>(hdOptPad.data()), static_cast<DWORD>(hdOpt.size())),
+             S_OK);
+    CHECK_EQ(optParser.m_bDTSHD, TRUE);
+    CHECK_EQ(optParser.m_dwBlocks, 16U);
+    CHECK_EQ(optParser.m_dwSampleRate, 48000U);
 
     DTSParserContext *xchCtx{ nullptr };
     CHECK_EQ(init_dts_parser(&xchCtx), 0);
@@ -2478,4 +2550,69 @@ LAV_TEST(sequence, leftover_vui_scaling_hevc_and_vc1)
     const std::array<BYTE, 2U> shortWmv{{ 0x00, 0x00 }};
     CVC1HeaderParser shortWmvParser(shortWmv.data(), shortWmv.size(), AV_CODEC_ID_WMV3);
     CHECK_EQ(shortWmvParser.hdr.valid, 0);
+}
+
+LAV_TEST(sequence, remaining_gap_h264_444_present_list)
+{
+    CH264SequenceParser hp;
+    BitWriter scaled444;
+    scaled444.write(244, 8);
+    scaled444.write(0, 8);
+    scaled444.write(40, 8);
+    scaled444.write_ue(0);
+    scaled444.write_ue(3);
+    scaled444.write(0, 1);
+    scaled444.write_ue(0);
+    scaled444.write_ue(0);
+    scaled444.write(0, 1);
+    scaled444.write(1, 1);
+    for (int list{ 0 }; list < 8; ++list)
+    {
+        scaled444.write(0, 1);
+    }
+    scaled444.write(1, 1);
+    scaled444.write_se(0);
+    for (int i{ 0 }; i < 63; ++i)
+    {
+        scaled444.write_se(0);
+    }
+    for (int list{ 0 }; list < 3; ++list)
+    {
+        scaled444.write(0, 1);
+    }
+    scaled444.write_ue(0);
+    scaled444.write_ue(0);
+    scaled444.write_ue(0);
+    scaled444.write_ue(4);
+    scaled444.write(0, 1);
+    scaled444.write_ue(9);
+    scaled444.write_ue(7);
+    scaled444.write(0, 1);
+    scaled444.write(0, 1);
+    scaled444.write(1, 1);
+    scaled444.write(0, 1);
+    scaled444.write(1, 1);
+    scaled444.write(1, 1);
+    scaled444.write(1, 8);
+    scaled444.write(0, 1);
+    scaled444.write(1, 1);
+    scaled444.write(5, 3);
+    scaled444.write(1, 1);
+    scaled444.write(1, 1);
+    scaled444.write(1, 8);
+    scaled444.write(1, 8);
+    scaled444.write(1, 8);
+    scaled444.rbsp_trailing();
+    const std::vector<BYTE> scaled444Sps(scaled444.bytes().begin(), scaled444.bytes().end());
+    const std::vector<BYTE> annex{ annexb_nal(0x67, scaled444Sps, true) };
+    const std::vector<BYTE> annexPad{ padded(annex) };
+    CHECK_EQ(hp.ParseNALs(annexPad.data(), annex.size(), 0), S_OK);
+    CHECK(hp.sps.valid);
+    CHECK_EQ(hp.sps.profile, 244);
+    CHECK_EQ(hp.sps.chroma, 3);
+    CHECK(hp.sps.ar_present);
+    CHECK_EQ(hp.sps.primaries, 1);
+    CHECK_EQ(hp.sps.trc, 1);
+    CHECK_EQ(hp.sps.colorspace, 1);
+    CHECK_EQ(hp.sps.full_range, 1);
 }

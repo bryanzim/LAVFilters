@@ -407,6 +407,18 @@ LAV_TEST(pixfmt, mapping_and_frames)
     const AVPixelFormatMapping yuva444p{ getFFToLAVPixFmtMapping(AV_PIX_FMT_YUVA444P) };
     CHECK_EQ(yuva444p.lavpixfmt, LAVPixFmt_YUV444);
     CHECK(yuva444p.conversion);
+    const AVPixelFormatMapping yuv420p10{ getFFToLAVPixFmtMapping(AV_PIX_FMT_YUV420P10LE) };
+    CHECK_EQ(yuv420p10.lavpixfmt, LAVPixFmt_YUV420bX);
+    CHECK_EQ(yuv420p10.bpp, 10);
+    CHECK(!yuv420p10.conversion);
+    const AVPixelFormatMapping yuv422p10{ getFFToLAVPixFmtMapping(AV_PIX_FMT_YUV422P10LE) };
+    CHECK_EQ(yuv422p10.lavpixfmt, LAVPixFmt_YUV422bX);
+    CHECK_EQ(yuv422p10.bpp, 10);
+    CHECK(!yuv422p10.conversion);
+    const AVPixelFormatMapping yuv444p10{ getFFToLAVPixFmtMapping(AV_PIX_FMT_YUV444P10LE) };
+    CHECK_EQ(yuv444p10.lavpixfmt, LAVPixFmt_YUV444bX);
+    CHECK_EQ(yuv444p10.bpp, 10);
+    CHECK(!yuv444p10.conversion);
 
     LAVFrame frame{};
     frame.width = 64;
@@ -521,6 +533,14 @@ LAV_TEST(tables, video_media_and_helpers)
     CHECK_EQ(FindCodecId(&mt), AV_CODEC_ID_FFV1);
     mt.subtype = MEDIASUBTYPE_MPEG1Video;
     CHECK_EQ(FindCodecId(&mt), AV_CODEC_ID_MPEG1VIDEO);
+    mt.subtype = MEDIASUBTYPE_THEORA;
+    CHECK_EQ(FindCodecId(&mt), AV_CODEC_ID_THEORA);
+    mt.subtype = MEDIASUBTYPE_theora;
+    CHECK_EQ(FindCodecId(&mt), AV_CODEC_ID_THEORA);
+    mt.subtype = MEDIASUBTYPE_VP30;
+    CHECK_EQ(FindCodecId(&mt), AV_CODEC_ID_VP3);
+    mt.subtype = MEDIASUBTYPE_VP31;
+    CHECK_EQ(FindCodecId(&mt), AV_CODEC_ID_VP3);
     mt.subtype = MEDIASUBTYPE_NULL;
     CHECK_EQ(FindCodecId(&mt), AV_CODEC_ID_NONE);
 

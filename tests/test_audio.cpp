@@ -13,6 +13,8 @@ extern "C"
 #include "../decoder/LAVAudio/LAVAudio.h"
 #include "../decoder/LAVAudio/BitstreamParser.h"
 #include "../decoder/LAVAudio/Media.h"
+#include "IMediaSideDataFFmpeg.h"
+#include "MediaSampleSideData.h"
 #include "PostProcessor.h"
 #include "moreuuids.h"
 
@@ -248,6 +250,34 @@ LAV_TEST(channelmap, remap_and_scale)
     CHECK_EQ(*reinterpret_cast<const std::int32_t *>(s32.bBuffer->Ptr()), wide);
 }
 
+class StubAllocator : public CBaseAllocator
+{
+  public:
+    explicit StubAllocator(HRESULT *phr)
+        : CBaseAllocator(TEXT("lav_unit"), nullptr, phr, TRUE, TRUE)
+    {
+    }
+
+  protected:
+    void Free() override
+    {
+    }
+};
+
+class TestMediaSampleSideData : public CMediaSampleSideData
+{
+  public:
+    TestMediaSampleSideData(CBaseAllocator *allocator, HRESULT *phr, BYTE *buffer, const LONG length)
+        : CMediaSampleSideData(TEXT("unit"), allocator, phr, buffer, length)
+    {
+    }
+
+    STDMETHODIMP_(ULONG) AddRef() override
+    {
+        return CMediaSample::AddRef();
+    }
+};
+
 class LavUnitAudioAccess
 {
   public:
@@ -279,6 +309,12 @@ class LavUnitAudioAccess
     static HRESULT Decode(CLAVAudio &audio, const BYTE *data, const int size, int &consumed, HRESULT *hrDeliver)
     {
         return audio.Decode(data, size, consumed, hrDeliver, nullptr);
+    }
+
+    static HRESULT DecodeSample(CLAVAudio &audio, const BYTE *data, const int size, int &consumed, HRESULT *hrDeliver,
+                                IMediaSample *sample)
+    {
+        return audio.Decode(data, size, consumed, hrDeliver, sample);
     }
 
     static void MATWriteHeader(CLAVAudio &audio)
@@ -1041,6 +1077,22 @@ LAV_TEST(audiopost, input_headers_and_silence)
     CMediaType video{ pcm };
     video.majortype = MEDIATYPE_Video;
     CHECK_EQ(audio.CheckInputType(&video), VFW_E_TYPE_NOT_ACCEPTED);
+
+    CMediaType packAudio{ audio_wave_type(MEDIASUBTYPE_MPEG2_AUDIO) };
+    packAudio.majortype = MEDIATYPE_MPEG2_PACK;
+    CHECK_EQ(audio.CheckInputType(&packAudio), S_OK);
+    CMediaType pesAudio{ audio_wave_type(MEDIASUBTYPE_MPEG2_AUDIO) };
+    pesAudio.majortype = MEDIATYPE_MPEG2_PES;
+    CHECK_EQ(audio.CheckInputType(&pesAudio), S_OK);
+    CMediaType encAc3{ audio_wave_type(MEDIASUBTYPE_DOLBY_AC3) };
+    encAc3.majortype = MEDIATYPE_DVD_ENCRYPTED_PACK;
+    CHECK_EQ(audio.CheckInputType(&encAc3), S_OK);
+    CMediaType packDts{ audio_wave_type(MEDIASUBTYPE_DTS) };
+    packDts.majortype = MEDIATYPE_MPEG2_PACK;
+    CHECK_EQ(audio.CheckInputType(&packDts), S_OK);
+    CMediaType pesLpcm{ audio_wave_type(MEDIASUBTYPE_DVD_LPCM_AUDIO) };
+    pesLpcm.majortype = MEDIATYPE_MPEG2_PES;
+    CHECK_EQ(audio.CheckInputType(&pesLpcm), S_OK);
 
     WAVEFORMATEX_HDMV_LPCM bd;
     bd.nSamplesPerSec = 48000;
@@ -4761,6 +4813,81 @@ LAV_TEST(audiopost, leftover_expand_mix_mat_and_headers)
         CHECK_EQ(LavUnitAudioAccess::PostProcess(audio, &changed), S_OK);
         CHECK_EQ(changed.layout.u.mask, static_cast<std::uint64_t>(AV_CH_LAYOUT_5POINT1));
         CHECK_EQ(audio.SetSuppressFormatChanges(FALSE), S_OK);
+    }
+}
+
+LAV_TEST(audiopost, remaining_gap_u8p_and_side_data)
+{
+    HRESULT phr{ S_OK };
+    {
+        CLAVAudio audio(nullptr, &phr);
+        CHECK(SUCCEEDED(phr));
+        CHECK_EQ(audio.SetRuntimeConfig(TRUE), S_OK);
+        CMediaType planar;
+        planar.majortype = MEDIATYPE_Audio;
+        planar.subtype = MEDIASUBTYPE_FFMPEG_AUDIO;
+        planar.formattype = FORMAT_WaveFormatExFFMPEG;
+        WAVEFORMATEXFFMPEG wfexff{};
+        wfexff.wfex.wFormatTag = WAVE_FORMAT_PCM;
+        wfexff.wfex.nChannels = 2;
+        wfexff.wfex.nSamplesPerSec = 48000;
+        wfexff.wfex.wBitsPerSample = 8;
+        wfexff.wfex.nBlockAlign = 2;
+        wfexff.wfex.nAvgBytesPerSec = 96000;
+        wfexff.nCodecId = AV_CODEC_ID_PCM_S8_PLANAR;
+        planar.SetFormat(reinterpret_cast<BYTE *>(&wfexff), sizeof(wfexff));
+        CHECK_EQ(LavUnitAudioAccess::SetMediaType(audio, &planar), S_OK);
+        CHECK_EQ(LavUnitAudioAccess::CodecId(audio), AV_CODEC_ID_PCM_S8_PLANAR);
+        const BYTE samples[4U]{ 0x00, 0x10, 0x20, 0x30 };
+        int consumed{ 0 };
+        HRESULT hrDeliver{ S_OK };
+        CHECK(SUCCEEDED(LavUnitAudioAccess::Decode(audio, samples, 4, consumed, &hrDeliver)));
+        CHECK(LavUnitAudioAccess::OutputQueue(audio).nSamples > 0U);
+        CHECK_EQ(LavUnitAudioAccess::OutputQueue(audio).sfFormat, SampleFormat_U8);
+        CHECK(LavUnitAudioAccess::OutputQueue(audio).bBuffer != nullptr);
+        if (LavUnitAudioAccess::OutputQueue(audio).bBuffer)
+        {
+            const BYTE *out{ LavUnitAudioAccess::OutputQueue(audio).bBuffer->Ptr() };
+            CHECK_EQ(out[0U], 0x80);
+            CHECK_EQ(out[1U], 0xA0);
+            CHECK_EQ(out[2U], 0x90);
+            CHECK_EQ(out[3U], 0xB0);
+        }
+    }
+
+    {
+        CLAVAudio audio(nullptr, &phr);
+        CHECK(SUCCEEDED(phr));
+        CHECK_EQ(audio.SetRuntimeConfig(TRUE), S_OK);
+        const CMediaType pcm{ audio_wave_type(MEDIASUBTYPE_PCM_SOWT) };
+        CHECK_EQ(LavUnitAudioAccess::SetMediaType(audio, &pcm), S_OK);
+        const BYTE samples[8U]{ 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88 };
+        StubAllocator alloc(&phr);
+        BYTE sampleBuf[8U]{};
+        TestMediaSampleSideData sample(&alloc, &phr, sampleBuf, 8);
+        AVPacketSideData side{};
+        std::array<BYTE, 10U> skip{};
+        side.type = AV_PKT_DATA_SKIP_SAMPLES;
+        side.data = skip.data();
+        side.size = 10;
+        MediaSideDataFFMpeg ff{};
+        ff.side_data = &side;
+        ff.side_data_elems = 1;
+        CHECK_EQ(sample.SetSideData(IID_MediaSideDataFFMpeg, reinterpret_cast<const BYTE *>(&ff), sizeof(ff)), S_OK);
+        int consumed{ 0 };
+        HRESULT hrDeliver{ S_OK };
+        CHECK(SUCCEEDED(
+            LavUnitAudioAccess::DecodeSample(audio, samples, 8, consumed, &hrDeliver, &sample)));
+        CHECK(LavUnitAudioAccess::OutputQueue(audio).nSamples > 0U);
+
+        TestMediaSampleSideData badSample(&alloc, &phr, sampleBuf, 8);
+        const BYTE tiny[2U]{ 1, 2 };
+        CHECK_EQ(badSample.SetSideData(IID_MediaSideDataFFMpeg, tiny, 2), S_OK);
+        consumed = 0;
+        hrDeliver = S_OK;
+        CHECK(SUCCEEDED(
+            LavUnitAudioAccess::DecodeSample(audio, samples, 8, consumed, &hrDeliver, &badSample)));
+        CHECK(LavUnitAudioAccess::OutputQueue(audio).nSamples > 0U);
     }
 }
 

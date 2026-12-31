@@ -161,6 +161,11 @@ struct LavUnitDecoderAccess
         return decoder.m_pAVCtx;
     }
 
+    static AVCodecContext *MutableContext(CDecAvcodec &decoder)
+    {
+        return decoder.m_pAVCtx;
+    }
+
     static bool ApplyH264StartupConceal(CDecAvcodec &decoder, LAVFrame *frame)
     {
         return decoder.ApplyH264StartupConceal(frame);
@@ -1430,6 +1435,11 @@ LAV_TEST(decode, leftover_software_and_flags)
     callback.inputType = rle;
     CHECK_EQ(decoder->InitDecoder(AV_CODEC_ID_MSRLE, &callback.inputType, nullptr), S_OK);
     CHECK_EQ(LavUnitDecoderAccess::HasPalette(*decoder), TRUE);
+
+    callback.decodeFlags = LAV_VIDEO_DEC_FLAG_NO_MT | LAV_VIDEO_DEC_FLAG_LAVSPLITTER;
+    CHECK_EQ(decoder->InitDecoder(AV_CODEC_ID_MSRLE, &callback.inputType, nullptr), S_OK);
+    CHECK_EQ(LavUnitDecoderAccess::HasPalette(*decoder), FALSE);
+    callback.decodeFlags = LAV_VIDEO_DEC_FLAG_NO_MT;
 
     decoder->Flush();
     delete decoder;
@@ -5442,6 +5452,127 @@ LAV_TEST(decode, leftover_range_threads_conceal_and_raw)
         {
             CHECK_EQ(callback.frames.front()->data[0U][0U], 90);
         }
+    }
+
+    decoder->Flush();
+    delete decoder;
+}
+
+LAV_TEST(decode, remaining_gap_pixfmt_and_duration)
+{
+    StubVideoSettings settings;
+    StubVideoCallback callback;
+    CDecAvcodec *decoder{ static_cast<CDecAvcodec *>(CreateDecoderAVCodec()) };
+    CHECK(decoder != nullptr);
+    CHECK_EQ(decoder->InitInterfaces(&settings, &callback), S_OK);
+
+    std::array<BYTE, 16U> vpcc{};
+    vpcc[0U] = 'v';
+    vpcc[1U] = 'p';
+    vpcc[2U] = 'c';
+    vpcc[3U] = 'C';
+    vpcc[4U] = 1;
+    vpcc[8U] = 2;
+    vpcc[10U] = 0xA0;
+    callback.inputType = video_info_type(MEDIASUBTYPE_VP90, 64, 48, vpcc.data(), vpcc.size());
+    CHECK_EQ(decoder->InitDecoder(AV_CODEC_ID_VP9, &callback.inputType, nullptr), S_OK);
+    LAVPixelFormat pix{ LAVPixFmt_None };
+    int bpp{ 0 };
+    CHECK_EQ(decoder->GetPixelFormat(&pix, &bpp, nullptr), S_OK);
+    CHECK_EQ(pix, LAVPixFmt_YUV420bX);
+    CHECK_EQ(bpp, 10);
+
+    const std::array<BYTE, 4U> av1c10{ 0x81, 0x00, 0x4C, 0x00 };
+    callback.inputType = video_info_type(MEDIASUBTYPE_AV01, 64, 48, av1c10.data(), av1c10.size());
+    CHECK_EQ(decoder->InitDecoder(AV_CODEC_ID_AV1, &callback.inputType, nullptr), S_OK);
+    CHECK_EQ(decoder->GetPixelFormat(&pix, &bpp, nullptr), S_OK);
+    CHECK_EQ(pix, LAVPixFmt_YUV420bX);
+    CHECK_EQ(bpp, 10);
+
+    callback.inputType = video_info_type(MEDIASUBTYPE_AVdn, 64, 48, nullptr, 0U);
+    CHECK_EQ(decoder->InitDecoder(AV_CODEC_ID_DNXHD, &callback.inputType, nullptr), S_OK);
+    CHECK_EQ(decoder->GetPixelFormat(&pix, &bpp, nullptr), S_OK);
+    CHECK_EQ(pix, LAVPixFmt_YUV422bX);
+    CHECK_EQ(bpp, 10);
+
+    callback.inputType = lav_raw_type(32, 32, AV_PIX_FMT_UYVY422);
+    VIDEOINFOHEADER *uyvyVih{ reinterpret_cast<VIDEOINFOHEADER *>(callback.inputType.Format()) };
+    uyvyVih->bmiHeader.biBitCount = 16;
+    CHECK_EQ(decoder->InitDecoder(AV_CODEC_ID_RAWVIDEO, &callback.inputType, nullptr), S_OK);
+    CHECK_EQ(decoder->GetPixelFormat(&pix, &bpp, nullptr), S_OK);
+    CHECK_EQ(pix, LAVPixFmt_YUV422);
+    std::vector<BYTE> uyvy(32U * 32U * 2U, 0);
+    for (std::size_t i{ 0U }; i < (32U * 32U); i += 2U)
+    {
+        uyvy[i * 2U] = 90;
+        uyvy[(i * 2U) + 1U] = 80;
+        uyvy[(i * 2U) + 2U] = 160;
+        uyvy[(i * 2U) + 3U] = 81;
+    }
+    const std::vector<BYTE> uyvyPad{ padded(uyvy) };
+    CHECK(SUCCEEDED(decoder->Decode(uyvyPad.data(), static_cast<int>(uyvy.size()), 0, 400000, TRUE, FALSE, nullptr)));
+    decoder->EndOfStream();
+    CHECK(!callback.frames.empty());
+    if (!callback.frames.empty() && ((callback.frames.front()->flags & LAV_FRAME_FLAG_FLUSH) == 0))
+    {
+        CHECK_EQ(callback.frames.front()->format, LAVPixFmt_YUV422);
+        CHECK(callback.frames.front()->data[0U] != nullptr);
+        if (callback.frames.front()->data[0U])
+        {
+            CHECK_EQ(callback.frames.front()->data[0U][0U], 80);
+        }
+        CHECK(callback.frames.front()->data[1U] != nullptr);
+        if (callback.frames.front()->data[1U])
+        {
+            CHECK_EQ(callback.frames.front()->data[1U][0U], 90);
+        }
+        CHECK(callback.frames.front()->data[2U] != nullptr);
+        if (callback.frames.front()->data[2U])
+        {
+            CHECK_EQ(callback.frames.front()->data[2U][0U], 160);
+        }
+    }
+    decoder->Flush();
+    callback.ClearFrames();
+
+    callback.inputType = lav_raw_type(32, 32, AV_PIX_FMT_YUV420P10BE);
+    CHECK_EQ(decoder->InitDecoder(AV_CODEC_ID_RAWVIDEO, &callback.inputType, nullptr), S_OK);
+    CHECK_EQ(decoder->GetPixelFormat(&pix, &bpp, nullptr), S_OK);
+    CHECK_EQ(pix, LAVPixFmt_YUV420bX);
+    CHECK_EQ(bpp, 10);
+    std::vector<BYTE> p10be((32U * 32U * 3U), 0);
+    for (std::size_t i{ 0U }; i < (32U * 32U); ++i)
+    {
+        p10be[i * 2U] = 0x12;
+        p10be[(i * 2U) + 1U] = 0x34;
+    }
+    CHECK(SUCCEEDED(decoder->Decode(p10be.data(), static_cast<int>(p10be.size()), 0, 400000, TRUE, FALSE, nullptr)));
+    decoder->EndOfStream();
+    CHECK(!callback.frames.empty());
+    if (!callback.frames.empty() && ((callback.frames.front()->flags & LAV_FRAME_FLAG_FLUSH) == 0))
+    {
+        CHECK_EQ(callback.frames.front()->format, LAVPixFmt_YUV420bX);
+        CHECK_EQ(callback.frames.front()->bpp, 10);
+        CHECK_EQ(callback.frames.front()->data[0U][0U], 0x34);
+        CHECK_EQ(callback.frames.front()->data[0U][1U], 0x12);
+    }
+    decoder->Flush();
+    callback.ClearFrames();
+
+    callback.inputType = mpeg2_type(16, 16);
+    CHECK_EQ(decoder->InitDecoder(AV_CODEC_ID_MPEG2VIDEO, &callback.inputType, nullptr), S_OK);
+    AVCodecContext *ctx{ LavUnitDecoderAccess::MutableContext(*decoder) };
+    CHECK(ctx != nullptr);
+    if (ctx)
+    {
+        ctx->framerate.num = 0;
+        ctx->framerate.den = 0;
+        ctx->time_base.num = 1;
+        ctx->time_base.den = 25;
+        CHECK_EQ(decoder->GetFrameDuration(), static_cast<REFERENCE_TIME>(800000));
+        ctx->time_base.num = 0;
+        ctx->time_base.den = 0;
+        CHECK_EQ(decoder->GetFrameDuration(), static_cast<REFERENCE_TIME>(0));
     }
 
     decoder->Flush();

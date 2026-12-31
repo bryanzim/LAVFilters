@@ -228,6 +228,7 @@ class StubDemuxSettings : public ILAVFSettingsInternal
     BOOL pgsForced{ FALSE };
     BOOL pgsOnlyForced{ FALSE };
     int vc1TimestampMode{ 0 };
+    BOOL vc1CorrectionRequired{ FALSE };
     BOOL hearingImpaired{ FALSE };
     BOOL preferHighQuality{ TRUE };
 
@@ -338,7 +339,7 @@ class StubDemuxSettings : public ILAVFSettingsInternal
     STDMETHODIMP SetStreamSwitchReselectSubtitles(BOOL) override { return S_OK; }
     STDMETHODIMP_(BOOL) GetStreamSwitchReselectSubtitles() override { return FALSE; }
 
-    STDMETHODIMP_(BOOL) IsVC1CorrectionRequired() override { return FALSE; }
+    STDMETHODIMP_(BOOL) IsVC1CorrectionRequired() override { return vc1CorrectionRequired; }
     STDMETHODIMP_(LPCSTR) GetInputFormat() override { return nullptr; }
     STDMETHODIMP_(std::set<FormatInfo> &) GetInputFormats() override { return formats; }
     STDMETHODIMP_(CMediaType *) GetOutputMediatype(int stream) override
