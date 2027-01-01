@@ -43,6 +43,15 @@ endif()
 message(STATUS "LAV matrix generator: ${LAV_VS_GENERATOR}")
 
 include("${CMAKE_CURRENT_LIST_DIR}/FFmpegBuild.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/ThirdPartyBuild.cmake")
+
+lav_add_ffmpeg(msvc  x86 Win32)
+lav_add_ffmpeg(msvc  x64 x64)
+lav_add_ffmpeg(clang x86 Win32)
+lav_add_ffmpeg(clang x64 x64)
+
+add_custom_target(ffmpeg-all
+    DEPENDS ffmpeg-msvc-x86 ffmpeg-msvc-x64 ffmpeg-clang-x86 ffmpeg-clang-x64)
 
 if(POLICY CMP0225)
     cmake_policy(SET CMP0225 NEW)

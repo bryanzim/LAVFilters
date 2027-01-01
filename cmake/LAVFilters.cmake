@@ -127,7 +127,7 @@ function(lav_enable_sse2 target)
 endfunction()
 
 # ---------------------------------------------------------------------------
-# FFmpeg import libraries produced by build_ffmpeg.sh / build_ffmpeg_msvc.sh
+# FFmpeg import libraries produced by the CMake FFmpeg variants
 # ---------------------------------------------------------------------------
 
 set(LAV_FFMPEG_LIB_DIR "${LAV_ROOT}/${LAV_ARCH_BIN}/lib" CACHE PATH
@@ -157,9 +157,9 @@ endforeach()
 
 set(ffmpeg_message "")
 if(NOT LAV_FFMPEG_HEADERS_READY)
-    set(ffmpeg_message "FFmpeg has not been configured yet (libavutil/avconfig.h is missing). Build the matching FFmpeg variant (cmake --build <build> --target ffmpeg-msvc-x64, or the x86 / clang targets) or run build_ffmpeg_msvc.sh.")
+    set(ffmpeg_message "FFmpeg has not been configured yet (libavutil/avconfig.h is missing). Build the matching FFmpeg variant (cmake --build <build> --target ffmpeg-msvc-x64, or the x86 / clang targets).")
 elseif(NOT LAV_FFMPEG_FOUND)
-    set(ffmpeg_message "FFmpeg import libraries were not found in ${LAV_FFMPEG_LIB_DIR}. Build FFmpeg with build_ffmpeg.sh (or build_ffmpeg_msvc.sh) for this architecture first, or set LAV_FFMPEG_LIB_DIR.")
+    set(ffmpeg_message "FFmpeg import libraries were not found in ${LAV_FFMPEG_LIB_DIR}. Build the matching FFmpeg variant (cmake --build <build> --target ffmpeg-msvc-x64, or the x86 / clang targets), or set LAV_FFMPEG_LIB_DIR.")
 endif()
 if(ffmpeg_message)
     if(LAV_REQUIRE_FFMPEG)

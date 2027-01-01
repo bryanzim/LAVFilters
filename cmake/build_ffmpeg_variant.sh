@@ -1,7 +1,7 @@
 #!/bin/sh
 # Out-of-tree Release FFmpeg build for one compiler and one architecture.
 # Invoked from a Visual Studio environment (vcvarsall already ran):
-#   build_ffmpeg_variant.sh <msvc|clang> <x86|x64> <build-dir> <prefix> <source-root>
+#   build_ffmpeg_variant.sh <msvc|clang> <x86|x64> <build-dir> <prefix> <source-root> <thirdparty-prefix>
 set -e
 
 COMPILER=$1
@@ -9,9 +9,10 @@ ARCH=$2
 BUILD_DIR=$3
 PREFIX=$4
 SOURCE_ROOT=$5
+THIRDPARTY=$6
 
-if [ -z "$SOURCE_ROOT" ]; then
-    echo "usage: build_ffmpeg_variant.sh <msvc|clang> <x86|x64> <build-dir> <prefix> <source-root>"
+if [ -z "$THIRDPARTY" ]; then
+    echo "usage: build_ffmpeg_variant.sh <msvc|clang> <x86|x64> <build-dir> <prefix> <source-root> <thirdparty-prefix>"
     exit 1
 fi
 
@@ -56,8 +57,9 @@ cd "$BUILD_U"
 
 CC_ARGS=""
 # Dynamic CRT. -GS keeps stack cookies on in the shipped FFmpeg DLLs.
-EXTRA_CFLAGS="-D_WIN32_WINNT=0x0601 -DWINVER=0x0601 -Zo -GS -MD -I${SOURCE_ROOT}/thirdparty/${INC}/include"
-EXTRA_LDFLAGS="-NODEFAULTLIB:libcmt -LIBPATH:${SOURCE_ROOT}/thirdparty/${INC}/lib"
+# AviSynth headers stay in thirdparty; the codec extras come from the native prefix.
+EXTRA_CFLAGS="-D_WIN32_WINNT=0x0601 -DWINVER=0x0601 -Zo -GS -MD -I${SOURCE_ROOT}/thirdparty/${INC}/include -I${THIRDPARTY}/include -I${THIRDPARTY}/include/libxml2"
+EXTRA_LDFLAGS="-NODEFAULTLIB:libcmt -LIBPATH:${THIRDPARTY}/lib"
 
 ZCC="cl"
 if [ "$COMPILER" = "clang" ]; then
@@ -97,49 +99,17 @@ EOF
     fi
 fi
 
-# Upstream enables zlib, and this tree does not ship zlib headers or an MSVC lib.
-ZLIB_SRC_WIN="${SOURCE_ROOT}/build/zlib-1.3.1"
-ZLIB_SRC_U=$(to_unix "$ZLIB_SRC_WIN")
-ZLIB_OUT_WIN="${BUILD_DIR}/zlib"
-ZLIB_OUT_U=$(to_unix "$ZLIB_OUT_WIN")
-# Published SHA-256 of zlib-1.3.1.tar.gz from the v1.3.1 release tarball.
-ZLIB_SHA256=9a93b2b7dfdac77ceba5a558a580e74667dd6fede4585b91eefb60f03b72df23
-if [ ! -f "$ZLIB_SRC_U/zlib.h" ]; then
-    ZLIB_TGZ_U=$(to_unix "${SOURCE_ROOT}/build/zlib-1.3.1.tar.gz")
-    mkdir -p "$(dirname "$ZLIB_TGZ_U")"
-    if [ ! -f "$ZLIB_TGZ_U" ]; then
-        curl -fsSL -o "$ZLIB_TGZ_U" \
-            "https://github.com/madler/zlib/releases/download/v1.3.1/zlib-1.3.1.tar.gz"
-    fi
-    actual=$(sha256sum "$ZLIB_TGZ_U" | awk '{print $1}')
-    if [ "$actual" != "$ZLIB_SHA256" ]; then
-        echo "zlib-1.3.1.tar.gz checksum mismatch" >&2
-        rm -f "$ZLIB_TGZ_U"
-        exit 1
-    fi
-    tar -C "$(dirname "$ZLIB_TGZ_U")" -xzf "$ZLIB_TGZ_U"
+if [ ! -f "${THIRDPARTY}/lib/dav1d.lib" ]; then
+    echo "Native third-party libraries are missing from ${THIRDPARTY}" >&2
+    exit 1
 fi
-# FFmpeg's config.h defines HAVE_UNISTD_H as 0. zlib treats any definition
-# as "the header exists" and then includes unistd.h, which the Windows SDK
-# does not provide.
-sed -i 's/^#ifdef HAVE_UNISTD_H/#if defined(HAVE_UNISTD_H) \&\& HAVE_UNISTD_H/' \
-    "$ZLIB_SRC_U/zconf.h"
-if [ ! -f "$ZLIB_OUT_U/zlib.lib" ]; then
-    mkdir -p "$ZLIB_OUT_U"
-    for zsrc in adler32.c compress.c crc32.c deflate.c gzclose.c gzlib.c \
-        gzread.c gzwrite.c infback.c inffast.c inflate.c inftrees.c trees.c \
-        uncompr.c zutil.c; do
-        "$ZCC" /nologo /MD /O2 /c /D_CRT_SECURE_NO_WARNINGS /D_CRT_NONSTDC_NO_DEPRECATE \
-            "/I${ZLIB_SRC_WIN}" \
-            "/Fo${ZLIB_OUT_WIN}/${zsrc%.c}.obj" \
-            "${ZLIB_SRC_WIN}/${zsrc}"
-    done
-    (cd "$ZLIB_OUT_U" && lib.exe /nologo /out:zlib.lib ./*.obj)
-fi
-EXTRA_CFLAGS="${EXTRA_CFLAGS} -I${ZLIB_SRC_WIN}"
-EXTRA_LDFLAGS="${EXTRA_LDFLAGS} -LIBPATH:${ZLIB_OUT_WIN}"
 
-if [ ! -f config.h ]; then
+export PKG_CONFIG_PATH="$(to_unix "$THIRDPARTY")/lib/pkgconfig"
+CONFIGURE_FLAGS="msvc ${CC_ARGS} ${EXTRA_CFLAGS} ${EXTRA_LDFLAGS} ${THIRDPARTY} dav1d xml2 amr speex bz2 schannel"
+if [ ! -f config.h ] || [ ! -f lav-configure.stamp ] || [ "$(cat lav-configure.stamp)" != "$CONFIGURE_FLAGS" ]; then
+    if [ -f config.h ]; then
+        make distclean >/dev/null 2>&1 || true
+    fi
     # cl.exe and rc.exe get the source path exactly as configure recorded it,
     # and this build disables MSYS path conversion, so an /f/ path never
     # reaches them in a usable form. A src link in the build directory keeps
@@ -161,6 +131,7 @@ if [ ! -f config.h ]; then
         $CC_ARGS \
         --extra-cflags="${EXTRA_CFLAGS}" \
         --extra-ldflags="${EXTRA_LDFLAGS}" \
+        --pkg-config-flags="--static" \
         --enable-shared \
         --disable-static \
         --enable-gpl \
@@ -181,9 +152,15 @@ if [ ! -f config.h ]; then
         --disable-programs \
         --disable-doc \
         --enable-avisynth \
+        --enable-bzlib \
         --enable-d3d11va \
         --enable-dxva2 \
         --enable-schannel \
+        --enable-libdav1d \
+        --enable-libspeex \
+        --enable-libopencore-amrnb \
+        --enable-libopencore-amrwb \
+        --enable-libxml2 \
         --enable-zlib \
         --build-suffix=-lav \
         --disable-stripping \
@@ -194,6 +171,7 @@ if [ ! -f config.h ]; then
             exit 1
         }
     cat config.out
+    printf '%s\n' "$CONFIGURE_FLAGS" > lav-configure.stamp
 fi
 
 # FFmpeg appends -W3 after --extra-cflags, so /w has to land at the end of
