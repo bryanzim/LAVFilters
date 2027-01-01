@@ -46,13 +46,17 @@ message(STATUS "FFmpeg configure shell: ${LAV_MSYS_BASH}")
 function(lav_add_ffmpeg compiler vc_arch dist_arch)
     set(prefix "${CMAKE_SOURCE_DIR}/dist/${compiler}/${dist_arch}")
     set(build_dir "${CMAKE_BINARY_DIR}/ffmpeg/${compiler}-${vc_arch}")
+    set(thirdparty_prefix "${LAV_THIRDPARTY_${compiler}_${vc_arch}_PREFIX}")
+    if(thirdparty_prefix STREQUAL "")
+        message(FATAL_ERROR "Native third-party prefix for ${compiler} ${vc_arch} was not set.")
+    endif()
     file(MAKE_DIRECTORY "${build_dir}")
 
     set(llvm_path "")
     if(compiler STREQUAL "clang")
         set(llvm_path "set \"PATH=${LAV_LLVM_BIN};%PATH%\"\n")
     endif()
-    set(bash_line "\"${LAV_MSYS_BASH}\" --noprofile --norc \"${CMAKE_SOURCE_DIR}/cmake/build_ffmpeg_variant.sh\" ${compiler} ${vc_arch} \"${build_dir}\" \"${prefix}\" \"${CMAKE_SOURCE_DIR}\"")
+    set(bash_line "\"${LAV_MSYS_BASH}\" --noprofile --norc \"${CMAKE_SOURCE_DIR}/cmake/build_ffmpeg_variant.sh\" ${compiler} ${vc_arch} \"${build_dir}\" \"${prefix}\" \"${CMAKE_SOURCE_DIR}\" \"${thirdparty_prefix}\"")
 
     set(cmd_file "${build_dir}/build.cmd")
     file(WRITE "${cmd_file}"
@@ -67,17 +71,10 @@ exit /b %ERRORLEVEL%
         COMMAND cmd /c "${cmd_file}"
         WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
         COMMENT "Building FFmpeg ${compiler} ${vc_arch}"
+        DEPENDS thirdparty-${compiler}-${vc_arch}
         USES_TERMINAL
         VERBATIM)
 
     set(LAV_FFMPEG_${compiler}_${vc_arch}_BUILD "${build_dir}" PARENT_SCOPE)
     set(LAV_FFMPEG_${compiler}_${vc_arch}_PREFIX "${prefix}" PARENT_SCOPE)
 endfunction()
-
-lav_add_ffmpeg(msvc  x86 Win32)
-lav_add_ffmpeg(msvc  x64 x64)
-lav_add_ffmpeg(clang x86 Win32)
-lav_add_ffmpeg(clang x64 x64)
-
-add_custom_target(ffmpeg-all
-    DEPENDS ffmpeg-msvc-x86 ffmpeg-msvc-x64 ffmpeg-clang-x86 ffmpeg-clang-x64)

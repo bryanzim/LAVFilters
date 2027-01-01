@@ -1,18 +1,9 @@
 @ECHO OFF
 
-for /f "usebackq tokens=*" %%i in (`call "%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -version "[17.0,19.0)" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do (
-  set VSInstallDir=%%i
-)
-
-set "VSCMD_START_DIR=%CD%"
-call "%VSInstallDir%\Common7\Tools\VsDevCmd.bat" -no_logo -arch=x86 > NUL
-
-sh build_ffmpeg.sh x86 || EXIT /B 1
-MSBuild.exe LAVFilters.sln /nologo /m /t:Rebuild /property:Configuration=Release;Platform=Win32
+cmake -S . -B build\all -DLAV_BUILD_ALL=ON
 IF ERRORLEVEL 1 EXIT /B 1
 
-sh build_ffmpeg.sh x64 || EXIT /B 1
-MSBuild.exe LAVFilters.sln /nologo /m /t:Rebuild /property:Configuration=Release;Platform=x64
+cmake --build build\all --config Release
 IF ERRORLEVEL 1 EXIT /B 1
 
 PAUSE
